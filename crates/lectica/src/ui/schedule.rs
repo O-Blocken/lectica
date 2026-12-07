@@ -1,10 +1,12 @@
 //! Schedule view (DESIGN §6.2): Week grid (Mon–Fri, auto-expanding hour axis) and Day view.
 //! Lesson blocks carry the diff states of DESIGN §2: cancelled, room/time changed, added and
 //! the muted minor-change badge, plus the live "now" line and the current-lesson highlight.
+//! All wording comes from the message catalogs.
 
 use super::theme::{CURRENT_MIX, Theme, radius, space, ty};
 use super::widgets::{Glyph, badge, dot, glyph, muted_badge};
 use crate::app::{App, Mode};
+use crate::i18n::{self, I18n, k, p};
 use crate::timeline::{self, Marks, Placed};
 use jiff::civil::Date;
 use rune::{Color, El, ScrollSpec, col, el, row, text};
@@ -52,18 +54,26 @@ pub fn schedule(s: &App, t: &Theme, narrow: bool) -> El {
         )
 }
 
-/// `Wednesday, Dec 9, today`: how a day is named to assistive technology.
-fn day_label(d: Date, today: bool) -> String {
-    format!(
-        "{}, {} {}{}",
-        timeline::long_weekday(d),
-        timeline::short_month(d),
-        d.day(),
-        if today { ", today" } else { "" }
+/// `Wednesday, Dec 9, today` / `onsdag 9. dec., i dag`: how a day is named to assistive
+/// technology.
+fn day_label(tr: &I18n, d: Date, today: bool) -> String {
+    i18n::fmt(
+        tr,
+        if today {
+            k::DAY_LABEL_TODAY
+        } else {
+            k::DAY_LABEL
+        },
+        &[
+            ("weekday", &timeline::long_weekday(tr, d)),
+            ("month", &timeline::short_month(tr, d)),
+            ("day", &d.day()),
+        ],
     )
 }
 
 fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
+    let tr = s.tr();
     let today = s.now.date();
     let mut r = row()
         .w_full()
@@ -95,14 +105,14 @@ fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
                 .key(format!("day-head/{d}"))
                 .role("heading")
                 .level(2)
-                .label(day_label(d, is_today))
+                .label(day_label(tr, d, is_today))
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
                 .center()
                 .gap(space::S2)
                 .child(
-                    text(timeline::short_weekday(d).to_uppercase())
+                    text(timeline::short_weekday(tr, d).to_uppercase())
                         .font(rune::tok::TextStyle::new(11.0, 600.0).tracking(0.6))
                         .color(if is_today {
                             t.accent_primary
@@ -130,6 +140,7 @@ fn grid<'a>(
     lessons_of: &dyn Fn(Date) -> Vec<&'a Lesson>,
     narrow: bool,
 ) -> El {
+    let tr = s.tr();
     let total = (h1 - h0) as f32 * HOUR_H + PAD_Y * 2.0;
     let detailed = s.mode == Mode::Day;
     let now_min = timeline::minute_of_day(s.now);
@@ -192,18 +203,17 @@ fn grid<'a>(
             column = column.fill(t.accent_primary.alpha(0.035));
         }
         let lessons = lessons_of(d);
-        let name = day_label(d, d == s.now.date());
+        let name = day_label(tr, d, d == s.now.date());
         column = if lessons.is_empty() {
-            column.role("group").label(format!("{name}: no lessons"))
+            column
+                .role("group")
+                .label(i18n::fmt(tr, k::SCHEDULE_DAY_COL_EMPTY, &[("day", &name)]))
         } else {
-            column.role("list").label(format!(
-                "{name}: {} {}",
-                lessons.len(),
-                if lessons.len() == 1 {
-                    "lesson"
-                } else {
-                    "lessons"
-                }
+            let count = i18n::count(tr, p::COUNT_LESSON, lessons.len() as u64, &[]);
+            column.role("list").label(i18n::fmt(
+                tr,
+                k::SCHEDULE_DAY_COL,
+                &[("day", &name), ("lessons", &count)],
             ))
         };
         if lessons.is_empty() && detailed {
@@ -219,7 +229,7 @@ fn grid<'a>(
                         t.border_subtle.mix(t.text_secondary, 0.5),
                     ))
                     .child(
-                        text("No lessons")
+                        text(i18n::t(tr, k::SCHEDULE_NO_LESSONS))
                             .font(ty::base(500.0))
                             .color(t.text_secondary),
                     ),
@@ -335,28 +345,38 @@ fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> 
 /// every state in words (`cancelled`, `in progress`, what changed from what), never by colour
 /// alone.
 fn a11y_label(s: &App, lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
-    let mut parts = vec![
-        lesson.subject.clone(),
-        timeline::speakable(&format!(
-            "{}, {}",
-            timeline::long_weekday(lesson.time.date()),
-            timeline::clock_range(&lesson.time)
-        )),
-    ];
+    let tr = s.tr();
+    let when = i18n::fmt(
+        tr,
+        k::A11Y_WHEN_COMMA,
+        &[
+            ("weekday", &timeline::long_weekday(tr, lesson.time.date())),
+            ("time", &timeline::clock_range(&lesson.time)),
+        ],
+    );
+    let mut parts = vec![lesson.subject.clone(), timeline::speakable(tr, &when)];
     if !lesson.rooms.is_empty() {
-        parts.push(format!("room {}", timeline::rooms(&lesson.rooms)));
+        parts.push(i18n::fmt(
+            tr,
+            k::A11Y_ROOM,
+            &[("rooms", &timeline::rooms(&lesson.rooms))],
+        ));
     }
     if !lesson.teachers.is_empty() {
-        parts.push(format!("teacher {}", timeline::teachers(&lesson.teachers)));
+        parts.push(i18n::fmt(
+            tr,
+            k::A11Y_TEACHER,
+            &[("teachers", &timeline::teachers(&lesson.teachers))],
+        ));
     }
     if cancelled {
-        parts.push("cancelled".to_owned());
+        parts.push(i18n::t(tr, k::A11Y_CANCELLED));
     } else if lesson.time.start <= s.now && s.now < lesson.time.end {
-        parts.push("in progress".to_owned());
+        parts.push(i18n::t(tr, k::A11Y_IN_PROGRESS));
     }
-    parts.extend(marks.spoken());
+    parts.extend(marks.spoken(tr));
     if lesson.has_homework {
-        parts.push("homework attached".to_owned());
+        parts.push(i18n::t(tr, k::A11Y_HOMEWORK));
     }
     parts.join(", ")
 }
@@ -380,6 +400,7 @@ fn lesson_block(
     height: f32,
     (detailed, narrow): (bool, bool),
 ) -> El {
+    let tr = s.tr();
     // Narrow week blocks stack: the subject alone on row 1, the room leading row 2.
     let stacked = narrow && !detailed;
     let cancelled = lesson.is_cancelled() || marks.cancelled;
@@ -439,13 +460,18 @@ fn lesson_block(
     // Badges: the change that matters most first.
     let mut badges: Vec<(El, usize)> = Vec::new();
     if cancelled {
+        let label = i18n::t(tr, k::CHANGE_CANCELLED);
         badges.push((
-            badge("Cancelled", t.status_cancelled, t.status_cancelled_text),
-            9,
+            badge(&label, t.status_cancelled, t.status_cancelled_text),
+            label.chars().count(),
         ));
     }
     if marks.added {
-        badges.push((badge("NEW", t.status_added, t.status_added_text), 3));
+        let label = i18n::t(tr, k::CHANGE_NEW);
+        badges.push((
+            badge(&label, t.status_added, t.status_added_text),
+            label.chars().count(),
+        ));
     }
     if let Some(d) = &marks.room_delta {
         badges.push((
@@ -464,12 +490,13 @@ fn lesson_block(
         ));
     }
     if let Some(d) = &marks.teacher_delta {
-        let label = format!("Teacher: {d}");
+        let label = i18n::fmt(tr, k::CHANGE_TEACHER, &[("delta", &d)]);
         let n = label.chars().count();
         badges.push((muted_badge(t, &label), n));
     }
     if marks.note_updated {
-        badges.push((muted_badge(t, "Note updated"), 12));
+        let label = i18n::t(tr, k::CHANGE_NOTE_UPDATED);
+        badges.push((muted_badge(t, &label), label.chars().count()));
     }
     let homework = lesson
         .has_homework
@@ -506,11 +533,11 @@ fn lesson_block(
                     .min_w(0.0),
             );
             if homework.is_some() {
-                note_row = note_row.child(homework_chip(t));
+                note_row = note_row.child(homework_chip(tr, t));
             }
             faded = faded.child(note_row.mt(2.0));
         } else if homework.is_some() && height >= 50.0 {
-            faded = faded.child(row().child(homework_chip(t)).mt(2.0));
+            faded = faded.child(row().child(homework_chip(tr, t)).mt(2.0));
         }
         content = content.child(faded);
     } else {
@@ -597,10 +624,14 @@ fn lesson_block(
         .child(content)
 }
 
-fn homework_chip(t: &Theme) -> El {
+fn homework_chip(tr: &I18n, t: &Theme) -> El {
     row()
         .center_y()
         .gap(space::S1)
         .child(glyph(Glyph::Book, 13.0, t.homework))
-        .child(text("Homework").font(ty::xs(600.0)).color(t.homework_text))
+        .child(
+            text(i18n::t(tr, k::LESSON_HOMEWORK))
+                .font(ty::xs(600.0))
+                .color(t.homework_text),
+        )
 }

@@ -1,10 +1,14 @@
 //! Pure date and grid-geometry helpers for the schedule views. No Rune types in here, so the
 //! maths (week ranges, auto-expanding hour axis, overlap lanes, change badges) is unit-tested
-//! without a window.
+//! without a window. Date words come from the message catalogs: every helper takes the
+//! translator (`&rune_i18n::I18n`) so tests can render any locale.
 
 use jiff::Span;
 use jiff::civil::{Date, DateTime, Weekday};
+use rune_i18n::I18n;
 use studica_core::model::{Lesson, LessonId, ScheduleEvent, TimeRange};
+
+use crate::i18n::{self, k};
 
 /// The grid always covers at least these hours (DESIGN §6.2); lessons outside widen it.
 pub const MIN_START_HOUR: i32 = 8;
@@ -71,74 +75,80 @@ pub fn iso_week(date: Date) -> i8 {
     date.iso_week_date().week()
 }
 
-pub fn short_weekday(date: Date) -> &'static str {
-    match date.weekday() {
-        Weekday::Monday => "Mon",
-        Weekday::Tuesday => "Tue",
-        Weekday::Wednesday => "Wed",
-        Weekday::Thursday => "Thu",
-        Weekday::Friday => "Fri",
-        Weekday::Saturday => "Sat",
-        Weekday::Sunday => "Sun",
-    }
+/// `Mon` / `man.`.
+pub fn short_weekday(tr: &I18n, date: Date) -> String {
+    i18n::weekday_short(tr, date)
 }
 
-pub fn long_weekday(date: Date) -> &'static str {
-    match date.weekday() {
-        Weekday::Monday => "Monday",
-        Weekday::Tuesday => "Tuesday",
-        Weekday::Wednesday => "Wednesday",
-        Weekday::Thursday => "Thursday",
-        Weekday::Friday => "Friday",
-        Weekday::Saturday => "Saturday",
-        Weekday::Sunday => "Sunday",
-    }
+/// `Monday` / `mandag`.
+pub fn long_weekday(tr: &I18n, date: Date) -> String {
+    i18n::weekday_long(tr, date)
 }
 
-pub fn short_month(date: Date) -> &'static str {
-    const NAMES: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    NAMES
-        .get(usize::try_from(date.month() - 1).unwrap_or(0))
-        .copied()
-        .unwrap_or("")
+/// `Dec` / `dec.`.
+pub fn short_month(tr: &I18n, date: Date) -> String {
+    i18n::month_short(tr, date)
 }
 
-/// `Week 50 · Dec 2026` (months spelled out when the school week straddles two).
-pub fn week_title(date: Date) -> String {
+/// `Week 50 · Dec 2026` / `Uge 50 · dec. 2026` (months spelled out when the school week
+/// straddles two).
+pub fn week_title(tr: &I18n, date: Date) -> String {
     let [mon, .., fri] = week_days(date);
     let week = iso_week(mon);
     let span = if (mon.year(), mon.month()) == (fri.year(), fri.month()) {
-        format!("{} {}", short_month(mon), mon.year())
+        i18n::fmt(
+            tr,
+            k::DATE_MONTH_YEAR,
+            &[("month", &short_month(tr, mon)), ("year", &mon.year())],
+        )
     } else if mon.year() == fri.year() {
-        format!("{}–{} {}", short_month(mon), short_month(fri), fri.year())
+        i18n::fmt(
+            tr,
+            k::DATE_MONTHS_SAME_YEAR,
+            &[
+                ("from", &short_month(tr, mon)),
+                ("to", &short_month(tr, fri)),
+                ("year", &fri.year()),
+            ],
+        )
     } else {
-        format!(
-            "{} {}–{} {}",
-            short_month(mon),
-            mon.year(),
-            short_month(fri),
-            fri.year()
+        i18n::fmt(
+            tr,
+            k::DATE_MONTHS_CROSS_YEAR,
+            &[
+                ("from", &short_month(tr, mon)),
+                ("from_year", &mon.year()),
+                ("to", &short_month(tr, fri)),
+                ("to_year", &fri.year()),
+            ],
         )
     };
-    format!("Week {week} · {span}")
+    i18n::fmt(tr, k::DATE_WEEK_TITLE, &[("week", &week), ("span", &span)])
 }
 
-/// `Wednesday, Dec 9`.
-pub fn day_title(date: Date) -> String {
-    format!(
-        "{}, {} {}",
-        long_weekday(date),
-        short_month(date),
-        date.day()
+/// `Wednesday, Dec 9` / `onsdag 9. dec.` — the day-month order follows the language.
+pub fn day_title(tr: &I18n, date: Date) -> String {
+    day_label_on(tr, date, k::DATE_DAY_TITLE)
+}
+
+fn day_label_on(tr: &I18n, date: Date, key: i18n::Key) -> String {
+    i18n::fmt(
+        tr,
+        key,
+        &[
+            ("weekday", &long_weekday(tr, date)),
+            ("month", &short_month(tr, date)),
+            ("day", &date.day()),
+        ],
     )
 }
 
+/// `08:15` (24-hour in every language).
 pub fn clock(dt: DateTime) -> String {
     format!("{:02}:{:02}", dt.hour(), dt.minute())
 }
 
+/// `08:15–09:45` (24-hour, en dash; language-neutral).
 pub fn clock_range(range: &TimeRange) -> String {
     format!("{}–{}", clock(range.start), clock(range.end))
 }
@@ -270,35 +280,48 @@ impl Marks {
 
     /// What changed, in words a screen reader can say (`room changed from B12 to C04`), most
     /// important first. A cancellation is the lesson's own status, so callers say it themselves.
-    pub fn spoken(&self) -> Vec<String> {
+    pub fn spoken(&self, tr: &I18n) -> Vec<String> {
         let mut parts = Vec::new();
         if self.added {
-            parts.push("new lesson".to_owned());
+            parts.push(i18n::t(tr, k::A11Y_NEW_LESSON));
         }
         if let Some(d) = &self.room_delta {
             let (from, to) = delta_sides(d);
-            parts.push(format!("room changed from {from} to {to}"));
+            parts.push(i18n::fmt(
+                tr,
+                k::A11Y_ROOM_CHANGED,
+                &[("from", &from), ("to", &to)],
+            ));
         }
         if let Some(d) = &self.time_delta {
-            parts.push(format!("time changed, was {}", speakable(delta_sides(d).0)));
+            parts.push(i18n::fmt(
+                tr,
+                k::A11Y_TIME_CHANGED,
+                &[("from", &speakable(tr, delta_sides(d).0))],
+            ));
         }
         if let Some(d) = &self.teacher_delta {
             let (from, to) = delta_sides(d);
-            parts.push(format!("teacher changed from {from} to {to}"));
+            parts.push(i18n::fmt(
+                tr,
+                k::A11Y_TEACHER_CHANGED,
+                &[("from", &from), ("to", &to)],
+            ));
         }
         if self.note_updated {
-            parts.push("note updated".to_owned());
+            parts.push(i18n::t(tr, k::A11Y_NOTE_UPDATED));
         }
         parts
     }
 }
 
 /// The visual shorthand of a label as a screen reader should say it: `10:05–11:35` becomes
-/// `10:05 to 11:35`, `B12 → C04` becomes `B12 to C04` and the middle dot becomes a comma, so
-/// no punctuation symbol is read out by name.
-pub fn speakable(text: &str) -> String {
-    text.replace(" → ", " to ")
-        .replace(['→', '–'], " to ")
+/// `10:05 to 11:35` (`… til …` in Danish), `B12 → C04` becomes `B12 to C04` and the middle dot
+/// becomes a comma, so no punctuation symbol is read out by name.
+pub fn speakable(tr: &I18n, text: &str) -> String {
+    let to = format!(" {} ", i18n::t(tr, k::SPEAKABLE_TO));
+    text.replace(" → ", &to)
+        .replace(['→', '–'], &to)
         .replace(" · ", ", ")
         .replace('·', ",")
         .replace(['“', '”'], "")
@@ -332,6 +355,17 @@ mod tests {
     use jiff::civil::{date, datetime};
     use studica_core::model::LessonStatus;
 
+    /// The source (English) translator: the default of every helper under test.
+    fn en() -> I18n {
+        i18n::translator()
+    }
+
+    fn da() -> I18n {
+        let tr = i18n::translator();
+        tr.set_locale(tr.find_locale("da").expect("da locale"));
+        tr
+    }
+
     fn lesson(id: &str, start: DateTime, end: DateTime) -> Lesson {
         Lesson {
             id: LessonId(id.to_owned()),
@@ -346,18 +380,26 @@ mod tests {
     }
 
     #[test]
-    fn week_helpers_follow_iso_weeks() {
+    fn week_helpers_follow_iso_weeks_in_both_languages() {
         let wed = date(2026, 12, 9);
         assert_eq!(week_start(wed), date(2026, 12, 7));
         assert_eq!(iso_week(wed), 50);
-        assert_eq!(week_title(wed), "Week 50 · Dec 2026");
+        assert_eq!(week_title(&en(), wed), "Week 50 · Dec 2026");
+        assert_eq!(week_title(&da(), wed), "Uge 50 · dec. 2026");
         assert_eq!(week_days(wed)[4], date(2026, 12, 11));
         assert_eq!(week_start(date(2026, 12, 13)), date(2026, 12, 7));
-        assert_eq!(week_title(date(2027, 1, 28)), "Week 4 · Jan 2027");
+        assert_eq!(week_title(&en(), date(2027, 1, 28)), "Week 4 · Jan 2027");
         assert_eq!(
-            week_title(date(2026, 12, 30)),
+            week_title(&en(), date(2026, 12, 30)),
             "Week 53 · Dec 2026–Jan 2027"
         );
+    }
+
+    #[test]
+    fn day_titles_follow_the_language_date_order() {
+        let wed = date(2026, 12, 9);
+        assert_eq!(day_title(&en(), wed), "Wednesday, Dec 9");
+        assert_eq!(day_title(&da(), wed), "onsdag 9. dec.");
     }
 
     #[test]
@@ -436,14 +478,51 @@ mod tests {
     }
 
     #[test]
-    fn speakable_spells_out_symbols() {
-        assert_eq!(speakable("10:05–11:35"), "10:05 to 11:35");
-        assert_eq!(speakable("B12 → C04"), "B12 to C04");
+    fn spoken_marks_say_the_change_in_the_current_language() {
+        let day = date(2026, 12, 9);
+        let l = lesson("a", day.at(12, 10, 0, 0), day.at(13, 40, 0, 0));
+        let events = vec![
+            ScheduleEvent::RoomChanged {
+                lesson: l.clone(),
+                from: vec!["B12".to_owned()],
+                to: vec!["C04".to_owned()],
+            },
+            ScheduleEvent::TimeShifted {
+                lesson: l.clone(),
+                from: TimeRange::new(day.at(12, 10, 0, 0), day.at(13, 40, 0, 0)),
+                to: TimeRange::new(day.at(13, 55, 0, 0), day.at(15, 25, 0, 0)),
+            },
+        ];
+        let marks = Marks::for_lesson(&l.id, &events);
         assert_eq!(
-            speakable("Wed 12:10–13:40 · Lab 2 → C04"),
+            marks.spoken(&en()),
+            [
+                "room changed from B12 to C04",
+                "time changed, was 12:10 to 13:40"
+            ]
+        );
+        assert_eq!(
+            marks.spoken(&da()),
+            [
+                "lokale ændret fra B12 til C04",
+                "tidspunkt ændret, var 12:10 til 13:40"
+            ]
+        );
+    }
+
+    #[test]
+    fn speakable_spells_out_symbols_in_the_current_language() {
+        assert_eq!(speakable(&en(), "10:05–11:35"), "10:05 to 11:35");
+        assert_eq!(speakable(&en(), "B12 → C04"), "B12 to C04");
+        assert_eq!(
+            speakable(&en(), "Wed 12:10–13:40 · Lab 2 → C04"),
             "Wed 12:10 to 13:40, Lab 2 to C04"
         );
-        assert_eq!(speakable("Mon · “Bring a laptop”"), "Mon, Bring a laptop");
+        assert_eq!(
+            speakable(&en(), "Mon · “Bring a laptop”"),
+            "Mon, Bring a laptop"
+        );
+        assert_eq!(speakable(&da(), "10:05–11:35"), "10:05 til 11:35");
         assert_eq!(delta_sides("B12 → C04"), ("B12", "C04"));
         assert_eq!(delta_sides("B12"), ("B12", "B12"));
     }

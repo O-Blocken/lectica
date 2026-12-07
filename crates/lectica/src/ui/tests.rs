@@ -4,7 +4,7 @@ use super::login_flow::{ChallengeKind, LoginError};
 use super::view;
 use crate::app::{self, App, LoginStep, Mode, Screen, Session, View};
 use crate::scenes;
-use crate::settings::Settings;
+use crate::settings::{LanguagePref, Settings};
 use crate::timeline;
 use rune::{Cx, El, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,6 +14,22 @@ const VIEWPORT: (f32, f32) = (1100.0, 720.0);
 fn runtime_for(scene: fn(&mut App)) -> Runtime<App> {
     let mut app = App::fixed_demo();
     scene(&mut app);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, view, VIEWPORT, env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    rt.frame(0.0);
+    rt
+}
+
+/// The same in Danish (fixed demo scenes are English unless a language is forced).
+fn danish_runtime_for(scene: fn(&mut App)) -> Runtime<App> {
+    let mut app = App::fixed_demo();
+    scene(&mut app);
+    app.set_language(LanguagePref::Danish);
     let env = Env {
         system_dark: true,
         scale: 1.0,
@@ -167,13 +183,14 @@ fn sync_key_and_button_stamp_the_status() {
 }
 
 #[test]
-fn the_login_card_is_380_wide_and_centered() {
+fn the_login_card_is_centered() {
+    // The card's width is the login redesign's business (asserted in `ui::login::tests`);
+    // this side keeps the invariant every state shares.
     let rt = runtime_for(scenes::login_qr);
     let card = element(&rt, "login/card").map(|e| e.rect);
     let Some(card) = card else {
         panic!("card is laid out");
     };
-    assert_eq!(card[2].round(), 380.0);
     let centre = card[0] + card[2] / 2.0;
     assert!((centre - VIEWPORT.0 / 2.0).abs() < 1.0, "centred: {centre}");
 }
@@ -702,6 +719,7 @@ fn the_login_card_clears_the_demo_strip_at_the_minimum_window_size() {
         };
         let mut rt = Runtime::new(app, view, (900.0, 600.0), env);
         rt.frame(0.0);
+        settle(&mut rt);
         let (Some(card), Some(strip)) = (element(&rt, "login/card"), element(&rt, "login/demo"))
         else {
             panic!("card and demo strip are laid out");
@@ -713,5 +731,106 @@ fn the_login_card_clears_the_demo_strip_at_the_minimum_window_size() {
             card.rect,
             strip.rect
         );
+    }
+}
+
+// --- language ------------------------------------------------------------------------------------------
+
+fn texts(rt: &Runtime<App>) -> Vec<String> {
+    rt.elements()
+        .into_iter()
+        .filter(|e| !e.exiting)
+        .filter_map(|e| e.text)
+        .collect()
+}
+
+#[test]
+fn switching_the_language_in_settings_applies_immediately() {
+    let mut rt = runtime_for(scenes::settings);
+    assert!(
+        texts(&rt).iter().any(|t| t == "Pause notifications"),
+        "{:?}",
+        texts(&rt)
+    );
+    rt.click("settings/language/da");
+    settle(&mut rt);
+    assert_eq!(rt.state.settings.language, LanguagePref::Danish);
+    assert!(
+        texts(&rt)
+            .iter()
+            .any(|t| t == "Sæt notifikationer på pause"),
+        "{:?}",
+        texts(&rt)
+    );
+    rt.click("settings/language/en");
+    settle(&mut rt);
+    assert_eq!(rt.state.settings.language, LanguagePref::English);
+    assert!(texts(&rt).iter().any(|t| t == "Pause notifications"));
+    rt.click("settings/language/system");
+    settle(&mut rt);
+    assert_eq!(rt.state.settings.language, LanguagePref::System);
+}
+
+/// Danish strings are longer than English ones: nothing may be cut or escape its block in any
+/// scene when the interface is Danish — at the default text size and at a large OS text size in
+/// the smallest window the app allows.
+#[test]
+fn no_scene_clips_or_overflows_text_in_danish() {
+    for (name, scene) in scenes::ALL {
+        let rt = danish_runtime_for(*scene);
+        let elements = rt.elements();
+        for e in &elements {
+            if e.text.is_some() && e.text_cut {
+                panic!("{name}: text {:?} is cut off", e.text);
+            }
+        }
+        for block in elements
+            .iter()
+            .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("lesson/")))
+        {
+            for t in elements
+                .iter()
+                .filter(|t| t.text.is_some() && t.path.starts_with(&block.path))
+            {
+                let (b, r) = (block.rect, t.rect);
+                let inside = r[0] >= b[0] - 0.5
+                    && r[1] >= b[1] - 0.5
+                    && r[0] + r[2] <= b[0] + b[2] + 0.5
+                    && r[1] + r[3] <= b[1] + b[3] + 0.5;
+                assert!(inside, "{name}: {:?} {r:?} escapes {b:?}", t.text);
+            }
+        }
+    }
+    // 125% OS text in the 900x600 minimum window: only a lesson's subject may end in an
+    // ellipsis (its full name is the accessible name and the slide-over).
+    for (name, scene) in scenes::ALL {
+        let mut app = App::fixed_demo();
+        scene(&mut app);
+        app.set_language(LanguagePref::Danish);
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut rt = Runtime::new(app, view, (900.0, 600.0), env);
+        rt.on_key = Some(app::on_key);
+        rt.poll = Some(app::poll);
+        rt.frame(0.0);
+        rt.set_system_text_scale(1.25);
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+        let elements = rt.elements();
+        let blocks: Vec<_> = elements
+            .iter()
+            .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("lesson/")))
+            .collect();
+        for e in elements.iter().filter(|e| !e.exiting && e.text.is_some()) {
+            let in_block = blocks.iter().any(|b| e.path.starts_with(&b.path));
+            assert!(
+                in_block || !e.text_cut,
+                "{name} da at 1.25 in 900x600: {:?} is cut",
+                e.text
+            );
+        }
     }
 }

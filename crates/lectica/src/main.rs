@@ -6,6 +6,7 @@
 mod app;
 mod backend;
 mod demo;
+mod i18n;
 mod platform;
 mod real;
 mod scenes;
@@ -60,14 +61,21 @@ fn run_native() {
         }
     };
     let settings = settings::load(&paths.settings_toml);
-    if let Some(parent) = paths.cache_db.parent()
-        && let Err(error) = std::fs::create_dir_all(parent)
+    let demo_changes = backend::demo_changes_requested();
+    let demo_mode = backend::demo_requested();
+    let cache_path = paths.cache_path(demo_mode).to_path_buf();
+    tracing::debug!(
+        cache = if demo_mode { "demo" } else { "real" },
+        "schedule cache file selected"
+    );
+    if let Some(parent) = cache_path.parent()
+        && let Err(error) = backend::prepare_cache_directory(parent)
     {
         tracing::error!(%error, "cache directory could not be created");
         return;
     }
-    let cache_existed = backend::cache_file_existed(&paths.cache_db);
-    let cache = match Cache::open(&paths.cache_db) {
+    let cache_existed = backend::cache_file_existed(&cache_path);
+    let cache = match Cache::open(&cache_path) {
         Ok(cache) => cache,
         Err(error) => {
             tracing::error!(%error, "schedule cache could not be opened");
@@ -75,12 +83,16 @@ fn run_native() {
         }
     };
     tracing::info!(created = !cache_existed, "schedule cache ready");
-    let demo_changes = backend::demo_changes_requested();
-    let demo_mode = backend::demo_requested();
     let pending = if demo_mode {
         backend::demo(cache, settings.clone(), paths.settings_toml, demo_changes)
     } else {
-        backend::real(cache, settings.clone(), paths.settings_toml)
+        backend::real(
+            cache,
+            settings.clone(),
+            paths.settings_toml,
+            cache_path,
+            paths.signed_out_marker,
+        )
     };
     let (pending, connection, initial) = match pending {
         Ok(backend) => backend,

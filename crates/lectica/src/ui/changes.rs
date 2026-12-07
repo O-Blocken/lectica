@@ -1,13 +1,15 @@
 //! Change Log view (DESIGN §6.4): newest-first feed of every diff the poller detected. High
 //! priority changes are prominent cards; low priority ones (teacher, note) are muted rows.
+//! All wording comes from the message catalogs.
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, glyph};
 use crate::app::{App, ChangeEntry};
+use crate::i18n::{self, I18n, k};
 use crate::timeline;
 use jiff::civil::DateTime;
 use rune::{Color, El, ScrollSpec, col, el, row, text};
-use studica_core::model::{Priority, ScheduleEvent};
+use studica_core::model::{Lesson, Priority, ScheduleEvent};
 
 /// How one event is presented, shared by the feed and the detail slide-over.
 pub struct Described {
@@ -16,63 +18,88 @@ pub struct Described {
     pub color: Color,
     /// The same hue for text on the card (4.5:1 on every surface the card can sit on).
     pub ink: Color,
-    pub title: &'static str,
+    pub title: String,
     pub detail: String,
     /// `detail` as a screen reader should say it: weekdays in full, no arrows or dashes.
     pub spoken: String,
 }
 
-pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
-    let when = |lesson: &studica_core::model::Lesson| {
+pub fn describe(tr: &I18n, t: &Theme, event: &ScheduleEvent) -> Described {
+    let when = |lesson: &Lesson| {
         format!(
             "{} {}",
-            timeline::short_weekday(lesson.time.date()),
+            timeline::short_weekday(tr, lesson.time.date()),
             timeline::clock_range(&lesson.time)
         )
     };
-    let said_when = |lesson: &studica_core::model::Lesson| {
-        timeline::speakable(&format!(
-            "{} {}",
-            timeline::long_weekday(lesson.time.date()),
-            timeline::clock_range(&lesson.time)
-        ))
+    let said_when = |lesson: &Lesson| {
+        timeline::speakable(
+            tr,
+            &i18n::fmt(
+                tr,
+                k::A11Y_WHEN_SPACE,
+                &[
+                    ("weekday", &timeline::long_weekday(tr, lesson.time.date())),
+                    ("time", &timeline::clock_range(&lesson.time)),
+                ],
+            ),
+        )
     };
-    let mut described = describe_visual(t, event, &when);
+    let mut described = describe_visual(tr, t, event, &when);
     described.spoken = match event {
         ScheduleEvent::RoomChanged { lesson, from, to } => format!(
-            "{}, room changed from {} to {}",
+            "{}, {}",
             said_when(lesson),
-            timeline::rooms(from),
-            timeline::rooms(to)
+            i18n::fmt(
+                tr,
+                k::A11Y_ROOM_CHANGED,
+                &[
+                    ("from", &timeline::rooms(from)),
+                    ("to", &timeline::rooms(to)),
+                ],
+            )
         ),
-        ScheduleEvent::TimeShifted { lesson, from, to } => format!(
-            "{}, was {}, now {}",
-            timeline::long_weekday(lesson.time.date()),
-            timeline::speakable(&timeline::clock_range(from)),
-            timeline::speakable(&timeline::clock_range(to))
+        ScheduleEvent::TimeShifted { lesson, from, to } => i18n::fmt(
+            tr,
+            k::CHANGE_TIME_WAS_NOW,
+            &[
+                ("weekday", &timeline::long_weekday(tr, lesson.time.date())),
+                (
+                    "from",
+                    &timeline::speakable(tr, &timeline::clock_range(from)),
+                ),
+                ("to", &timeline::speakable(tr, &timeline::clock_range(to))),
+            ],
         ),
         ScheduleEvent::TeacherChanged { lesson, from, to } => format!(
-            "{}, teacher changed from {} to {}",
+            "{}, {}",
             said_when(lesson),
-            timeline::teachers(from),
-            timeline::teachers(to)
+            i18n::fmt(
+                tr,
+                k::A11Y_TEACHER_CHANGED,
+                &[
+                    ("from", &timeline::teachers(from)),
+                    ("to", &timeline::teachers(to)),
+                ],
+            )
         ),
-        _ => timeline::speakable(&described.detail),
+        _ => timeline::speakable(tr, &described.detail),
     };
     described
 }
 
 fn describe_visual(
+    tr: &I18n,
     t: &Theme,
     event: &ScheduleEvent,
-    when: &dyn Fn(&studica_core::model::Lesson) -> String,
+    when: &dyn Fn(&Lesson) -> String,
 ) -> Described {
     match event {
         ScheduleEvent::LessonCancelled { lesson } => Described {
             glyph: Glyph::Close,
             color: t.status_cancelled,
             ink: t.status_cancelled_text,
-            title: "Cancelled",
+            title: i18n::t(tr, k::CHANGE_CANCELLED),
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
             spoken: String::new(),
         },
@@ -80,7 +107,7 @@ fn describe_visual(
             glyph: Glyph::Pin,
             color: t.status_changed,
             ink: t.status_changed,
-            title: "Room changed",
+            title: i18n::t(tr, k::CHANGE_ROOM_CHANGED),
             detail: format!(
                 "{} · {} → {}",
                 when(lesson),
@@ -93,10 +120,10 @@ fn describe_visual(
             glyph: Glyph::Clock,
             color: t.status_changed,
             ink: t.status_changed,
-            title: "Time shifted",
+            title: i18n::t(tr, k::CHANGE_TIME_SHIFTED),
             detail: format!(
                 "{} · {} → {}",
-                timeline::short_weekday(lesson.time.date()),
+                when(lesson),
                 timeline::clock_range(from),
                 timeline::clock_range(to)
             ),
@@ -106,7 +133,7 @@ fn describe_visual(
             glyph: Glyph::Plus,
             color: t.status_added,
             ink: t.status_added_text,
-            title: "Lesson added",
+            title: i18n::t(tr, k::CHANGE_LESSON_ADDED),
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
             spoken: String::new(),
         },
@@ -114,7 +141,7 @@ fn describe_visual(
             glyph: Glyph::User,
             color: t.text_secondary,
             ink: t.text_secondary,
-            title: "Teacher changed",
+            title: i18n::t(tr, k::CHANGE_TEACHER_CHANGED),
             detail: format!(
                 "{} · {} → {}",
                 when(lesson),
@@ -127,56 +154,55 @@ fn describe_visual(
             glyph: Glyph::Note,
             color: t.text_secondary,
             ink: t.text_secondary,
-            title: "Note updated",
+            title: i18n::t(tr, k::CHANGE_NOTE_UPDATED),
             detail: match to {
                 Some(note) => format!("{} · “{}”", when(lesson), note),
-                None => format!("{} · note removed", when(lesson)),
+                None => format!("{} · {}", when(lesson), i18n::t(tr, k::CHANGE_NOTE_REMOVED)),
             },
             spoken: String::new(),
         },
     }
 }
 
-/// `Today 08:02`, `Yesterday 16:47`, `Mon Dec 7, 15:10`.
-pub fn when_detected(now: DateTime, at: DateTime) -> String {
+/// `Today 08:02`, `Yesterday 16:47`, `Mon Dec 7, 15:10` (localized day words and date order).
+pub fn when_detected(tr: &I18n, now: DateTime, at: DateTime) -> String {
     let day = at.date();
     let today = now.date();
     if day == today {
-        format!("Today {}", timeline::clock(at))
+        i18n::fmt(tr, k::STAMP_TODAY, &[("time", &timeline::clock(at))])
     } else if day == timeline::add_days(today, -1) {
-        format!("Yesterday {}", timeline::clock(at))
+        i18n::fmt(tr, k::STAMP_YESTERDAY, &[("time", &timeline::clock(at))])
     } else {
-        format!(
-            "{} {} {}, {}",
-            timeline::short_weekday(day),
-            timeline::short_month(day),
-            day.day(),
-            timeline::clock(at)
+        i18n::fmt(
+            tr,
+            k::STAMP_DATE,
+            &[
+                ("weekday", &timeline::short_weekday(tr, day)),
+                ("month", &timeline::short_month(tr, day)),
+                ("day", &day.day()),
+                ("time", &timeline::clock(at)),
+            ],
         )
     }
 }
 
-fn day_heading(now: DateTime, at: DateTime) -> String {
+fn day_heading(tr: &I18n, now: DateTime, at: DateTime) -> String {
     let day = at.date();
     if day == now.date() {
-        "Today".to_owned()
+        i18n::t(tr, k::DAY_TODAY)
     } else if day == timeline::add_days(now.date(), -1) {
-        "Yesterday".to_owned()
+        i18n::t(tr, k::DAY_YESTERDAY)
     } else {
-        format!(
-            "{}, {} {}",
-            timeline::long_weekday(day),
-            timeline::short_month(day),
-            day.day()
-        )
+        timeline::day_title(tr, day)
     }
 }
 
 pub fn changes(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
     let mut feed = col()
         .key("changes/feed")
         .role("group")
-        .label("Schedule changes, newest first")
+        .label(i18n::t(tr, k::CHANGES_FEED_LABEL))
         .w_full()
         .max_w(820.0)
         .px(space::S6)
@@ -196,7 +222,7 @@ pub fn changes(s: &App, t: &Theme) -> El {
                 if let Some((_, head, list)) = previous {
                     feed = feed.child(col().gap(space::S2).child(head).child(list));
                 }
-                let label = day_heading(s.now, entry.detected_at);
+                let label = day_heading(tr, s.now, entry.detected_at);
                 let head = text(label)
                     .key(format!("changes/day/{day}"))
                     .role("heading")
@@ -215,7 +241,7 @@ pub fn changes(s: &App, t: &Theme) -> El {
     }
     if s.changes.is_empty() {
         feed = feed.child(
-            text("No schedule changes yet. New ones show up here after each sync.")
+            text(i18n::t(tr, k::CHANGES_EMPTY))
                 .font(ty::base(400.0))
                 .color(t.text_secondary),
         );
@@ -231,19 +257,30 @@ pub fn changes(s: &App, t: &Theme) -> El {
 }
 
 fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
-    let d = describe(t, &entry.event);
+    let tr = s.tr();
+    let d = describe(tr, t, &entry.event);
     let lesson = entry.event.lesson();
     let high = entry.event.priority() == Priority::High;
     let id = lesson.id.clone();
-    let stamp = when_detected(s.now, entry.detected_at);
+    let stamp = when_detected(tr, s.now, entry.detected_at);
     // Priority is said in words (the card styling is only a second cue), then the change.
-    let label = format!(
-        "{}, {}, {} priority. {}. Detected {}",
-        lesson.subject,
-        d.title.to_lowercase(),
-        if high { "high" } else { "low" },
-        d.spoken.trim_end_matches(['.', ' ']),
-        timeline::speakable(&stamp)
+    let label = i18n::fmt(
+        tr,
+        k::CHANGES_ENTRY_LABEL,
+        &[
+            ("subject", &lesson.subject),
+            ("change", &d.title.to_lowercase()),
+            (
+                "priority",
+                &if high {
+                    i18n::t(tr, k::PRIORITY_HIGH)
+                } else {
+                    i18n::t(tr, k::PRIORITY_LOW)
+                },
+            ),
+            ("detail", &d.spoken.trim_end_matches(['.', ' '])),
+            ("detected", &timeline::speakable(tr, &stamp)),
+        ],
     );
 
     let chip = row()
@@ -272,7 +309,7 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
                     t.text_secondary
                 }),
         )
-        .child(text(d.title).font(ty::sm(600.0)).color(if high {
+        .child(text(d.title.clone()).font(ty::sm(600.0)).color(if high {
             d.ink
         } else {
             t.text_secondary

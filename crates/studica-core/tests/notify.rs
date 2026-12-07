@@ -1,14 +1,16 @@
 mod common;
 
 use common::{datetime, lesson};
-use studica_core::{Priority, ScheduleEvent, TimeRange, coalesce};
+use studica_core::{
+    ChangeKind, Content, DayRelation, Priority, RoomDetail, ScheduleEvent, TimeRange, coalesce,
+};
 
 const NOW: &str = "2026-12-07T07:00:00";
 const START: &str = "2026-12-07T08:15:00";
 const END: &str = "2026-12-07T09:45:00";
 
 #[test]
-fn single_cancellation_uses_the_design_format() {
+fn single_cancellation_is_structured_for_the_app_to_render() {
     let mut cancelled = lesson("ma-1", START, END);
     cancelled.status = studica_core::LessonStatus::Cancelled;
 
@@ -19,10 +21,22 @@ fn single_cancellation_uses_the_design_format() {
 
     assert_eq!(notifications.len(), 1);
     let notification = &notifications[0];
-    assert_eq!(notification.title, "Matematik A — Cancelled");
-    assert_eq!(notification.body, "Today 08:15–09:45 (originally Lok. 214)");
+    assert_eq!(notification.day, DayRelation::Today);
     assert_eq!(notification.priority, Priority::High);
     assert_eq!(notification.events.len(), 1);
+    let Content::Single(change) = &notification.content else {
+        panic!(
+            "one event becomes a single change: {:?}",
+            notification.content
+        );
+    };
+    assert_eq!(change.kind, ChangeKind::Cancelled);
+    assert_eq!(change.subject, "Matematik A");
+    assert_eq!(change.time.start, datetime(START));
+    assert_eq!(change.time.end, datetime(END));
+    assert_eq!(change.rooms, ["214"]);
+    assert_eq!(change.previous_rooms, None);
+    assert_eq!(change.previous_time, None);
 }
 
 #[test]
@@ -56,12 +70,26 @@ fn multiple_changes_on_one_day_become_one_summary() {
     let expected = coalesce(&events, datetime(NOW));
     assert_eq!(coalesce(&reversed, datetime(NOW)), expected);
     assert_eq!(expected.len(), 1);
-    assert_eq!(expected[0].title, "3 schedule changes today");
+    let notification = &expected[0];
+    assert_eq!(notification.day, DayRelation::Today);
+    assert_eq!(notification.events.len(), 3);
+    let Content::Summary(summary) = &notification.content else {
+        panic!(
+            "several events become a summary: {:?}",
+            notification.content
+        );
+    };
+    assert_eq!(summary.cancelled, 2);
+    assert_eq!(summary.time_shifted, 0);
+    assert_eq!(summary.room_changed, 1);
+    assert_eq!(summary.added, 0);
     assert_eq!(
-        expected[0].body,
-        "2 lessons cancelled, 1 room change (Fysik B -> Lab 2)"
+        summary.room_details,
+        [RoomDetail {
+            subject: "Fysik B".to_owned(),
+            rooms: vec!["Lab 2".to_owned()],
+        }]
     );
-    assert_eq!(expected[0].events.len(), 3);
 }
 
 #[test]
@@ -108,11 +136,13 @@ fn room_changes_are_toasts_only_for_today() {
     let cancelled = ScheduleEvent::LessonCancelled { lesson: tomorrow };
     let notifications = coalesce(&[cancelled], datetime(NOW));
     assert_eq!(notifications.len(), 1);
-    assert_eq!(notifications[0].title, "Matematik A — Cancelled");
-    assert_eq!(
-        notifications[0].body,
-        "Tomorrow 08:15–09:45 (originally Lok. 214)"
-    );
+    assert_eq!(notifications[0].day, DayRelation::Tomorrow);
+    let Content::Single(change) = &notifications[0].content else {
+        panic!("one event becomes a single change");
+    };
+    assert_eq!(change.kind, ChangeKind::Cancelled);
+    assert_eq!(change.subject, "Matematik A");
+    assert_eq!(change.rooms, ["214"]);
 }
 
 #[test]
@@ -134,30 +164,45 @@ fn different_days_produce_separate_notifications_in_date_order() {
         },
         ScheduleEvent::LessonAdded { lesson: today },
     ];
-
     let notifications = coalesce(&events, datetime(NOW));
     assert_eq!(notifications.len(), 2);
-    assert!(notifications[0].body.starts_with("Today "));
-    assert!(notifications[1].body.starts_with("Tomorrow "));
+    assert_eq!(notifications[0].day, DayRelation::Today);
+    assert_eq!(notifications[1].day, DayRelation::Tomorrow);
+
+    let Content::Single(added) = &notifications[0].content else {
+        panic!("single added lesson");
+    };
+    assert_eq!(added.kind, ChangeKind::Added);
+    let Content::Single(shifted) = &notifications[1].content else {
+        panic!("single time change");
+    };
+    assert_eq!(shifted.kind, ChangeKind::TimeShifted);
+    assert_eq!(shifted.previous_time, Some(tomorrow_old_time));
 }
 
 #[test]
-fn summaries_use_weekday_and_date_beyond_tomorrow() {
+fn summaries_carry_the_day_beyond_tomorrow() {
     let first = lesson("ma-1", "2026-12-09T08:15:00", "2026-12-09T09:45:00");
     let second = lesson("ma-2", "2026-12-09T10:05:00", "2026-12-09T11:35:00");
     let events = vec![
         ScheduleEvent::LessonAdded { lesson: first },
         ScheduleEvent::LessonAdded { lesson: second },
     ];
-
     let notifications = coalesce(&events, datetime(NOW));
     assert_eq!(notifications.len(), 1);
-    assert_eq!(notifications[0].title, "2 schedule changes Wednesday 9 Dec");
-    assert_eq!(notifications[0].body, "2 lessons added");
+    assert_eq!(
+        notifications[0].day,
+        DayRelation::Date(datetime("2026-12-09T00:00:00").date())
+    );
+    let Content::Summary(summary) = &notifications[0].content else {
+        panic!("two events become a summary");
+    };
+    assert_eq!(summary.added, 2);
+    assert_eq!(summary.cancelled, 0);
 }
 
 #[test]
-fn remaining_single_change_formats_cover_all_toast_variants() {
+fn every_toast_variant_carries_the_fields_the_renderer_needs() {
     let current = lesson("ma-1", START, END);
     let old_time = TimeRange::new(
         datetime("2026-12-07T07:00:00"),
@@ -173,8 +218,7 @@ fn remaining_single_change_formats_cover_all_toast_variants() {
                 from: vec![" 214 ".to_owned()],
                 to: vec!["Lab 2".to_owned()],
             },
-            "Matematik A — Room changed",
-            "Today 08:15–09:45 (214 -> Lab 2)",
+            ChangeKind::RoomChanged,
         ),
         (
             ScheduleEvent::TimeShifted {
@@ -182,20 +226,36 @@ fn remaining_single_change_formats_cover_all_toast_variants() {
                 from: old_time,
                 to: current.time,
             },
-            "Matematik A — Time changed",
-            "Today 08:15–09:45 (was 07:00–08:30)",
+            ChangeKind::TimeShifted,
         ),
         (
             ScheduleEvent::LessonAdded { lesson: current },
-            "Matematik A — Lesson added",
-            "Today 08:15–09:45 (Lok. 214)",
+            ChangeKind::Added,
         ),
     ];
-
-    for (event, title, body) in cases {
+    for (event, kind) in cases {
         let notifications = coalesce(&[event], datetime(NOW));
         assert_eq!(notifications.len(), 1);
-        assert_eq!(notifications[0].title, title);
-        assert_eq!(notifications[0].body, body);
+        let Content::Single(change) = &notifications[0].content else {
+            panic!("single change for {kind:?}");
+        };
+        assert_eq!(change.kind, kind);
+        assert_eq!(change.subject, "Matematik A");
+        assert_eq!(change.time.start, datetime(START));
+        match kind {
+            ChangeKind::RoomChanged => {
+                // Raw rooms, untrimmed: the renderer trims for display.
+                assert_eq!(change.previous_rooms, Some(vec![" 214 ".to_owned()]));
+                assert_eq!(change.rooms, ["Lab 2"]);
+            }
+            ChangeKind::TimeShifted => {
+                assert_eq!(change.previous_time, Some(old_time));
+            }
+            _ => {
+                assert_eq!(change.previous_rooms, None);
+                assert_eq!(change.previous_time, None);
+                assert_eq!(change.rooms, ["214"]);
+            }
+        }
     }
 }

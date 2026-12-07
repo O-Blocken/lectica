@@ -4,9 +4,10 @@
 
 use crate::backend::{BackendCommand, BackendConnection, BackendEvent, SnapshotData};
 use crate::demo;
+use crate::i18n::{self, I18n};
 use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
-use crate::settings::Settings;
+use crate::settings::{LanguagePref, Settings};
 use crate::timeline;
 pub use crate::ui::login_flow::{Login, LoginStep};
 use jiff::civil::{Date, DateTime};
@@ -36,12 +37,12 @@ impl View {
     /// The numbered primary views (Settings is reached from the utility strip).
     pub const ALL: [View; 3] = [View::Schedule, View::Assignments, View::Changes];
 
-    pub fn title(self) -> &'static str {
+    pub fn title_key(self) -> crate::i18n::Key {
         match self {
-            View::Schedule => "Schedule",
-            View::Assignments => "Assignments",
-            View::Changes => "Changes",
-            View::Settings => "Settings",
+            View::Schedule => i18n::k::VIEW_SCHEDULE,
+            View::Assignments => i18n::k::VIEW_ASSIGNMENTS,
+            View::Changes => i18n::k::VIEW_CHANGES,
+            View::Settings => i18n::k::VIEW_SETTINGS,
         }
     }
 
@@ -120,6 +121,9 @@ pub struct App {
     pub session: Session,
     pub login: Login,
     pub settings: Settings,
+    /// The message catalogs and the current locale. Owned per `App` so tests can render any
+    /// language in parallel.
+    i18n: I18n,
     /// The view Settings returns to on Escape or Back.
     pub settings_from: View,
     pub sync_status: SyncStatus,
@@ -142,14 +146,18 @@ impl Default for App {
 }
 
 impl App {
-    /// Deterministic demo state: fixed "now", fixed week. Used by every headless scene.
+    /// Deterministic demo state: fixed "now", fixed week, English. Used by every headless
+    /// scene (scenes may force another locale through `scenes::base`).
     pub fn fixed_demo() -> App {
         App::from_demo(Clock::Fixed, demo::fixed_now())
     }
 
-    /// Demo data re-based onto the current week, with "now" following the system clock.
+    /// Demo data re-based onto the current week, with "now" following the system clock and the
+    /// language negotiated from the OS's preferred languages.
     pub fn live_demo() -> App {
-        App::from_demo(Clock::System, system_now())
+        let mut app = App::from_demo(Clock::System, system_now());
+        app.set_language(LanguagePref::System);
+        app
     }
 
     fn from_demo(clock: Clock, now: DateTime) -> App {
@@ -170,6 +178,7 @@ impl App {
             session: Session::Active,
             login: Login::new(),
             settings: Settings::default(),
+            i18n: i18n::translator(),
             settings_from: View::Schedule,
             sync_status: SyncStatus::Idle,
             last_error: None,
@@ -217,18 +226,32 @@ impl App {
         app.sign_out_sent = startup_session == Session::SignedOut;
         app.resume_needed = startup_session == Session::Expired;
         if startup_session == Session::Expired {
-            app.notifications.session_expired();
+            app.notifications.session_expired(&app.i18n);
         }
         app
     }
 
-    /// Adopts loaded preferences: the remembered Week/Day mode applies at once.
+    /// The message catalogs at the current locale: every user-facing string goes through here.
+    pub fn tr(&self) -> &I18n {
+        &self.i18n
+    }
+
+    /// Switches the interface language at once (Settings: System / Dansk / English). The next
+    /// frame renders in the new language; the preference is persisted like any other setting.
+    pub fn set_language(&mut self, language: LanguagePref) {
+        self.settings.language = language;
+        self.i18n.set_locale(i18n::locale_for(language, &self.i18n));
+    }
+
+    /// Adopts loaded preferences: the remembered Week/Day mode and language apply at once.
     pub fn apply_settings(&mut self, settings: Settings) {
         self.mode = if settings.week_view {
             Mode::Week
         } else {
             Mode::Day
         };
+        self.i18n
+            .set_locale(i18n::locale_for(settings.language, &self.i18n));
         self.settings = settings;
     }
 
@@ -429,14 +452,19 @@ impl App {
                     changed = true;
                 }
                 BackendEvent::Notifications(notifications) => {
-                    self.notifications
-                        .schedule(&notifications, self.settings.notifications_paused);
+                    self.notifications.schedule(
+                        &self.i18n,
+                        &notifications,
+                        self.settings.notifications_paused,
+                    );
                 }
                 BackendEvent::SyncFailed { error, retry_in } => {
                     self.sync_status = SyncStatus::Failed;
-                    self.last_error = Some(format!(
-                        "{error}; retrying in {} seconds",
-                        retry_in.as_secs()
+                    self.last_error = Some(i18n::count(
+                        &self.i18n,
+                        i18n::p::SYNC_RETRY,
+                        retry_in.as_secs(),
+                        &[("error", &error)],
                     ));
                     changed = true;
                 }
@@ -445,7 +473,7 @@ impl App {
                     self.sync_status = SyncStatus::Paused;
                     self.resume_needed = true;
                     self.open_login();
-                    self.notifications.session_expired();
+                    self.notifications.session_expired(&self.i18n);
                     changed = true;
                 }
                 BackendEvent::SignedOut => {
@@ -505,7 +533,7 @@ impl App {
         if disconnected {
             self.backend = None;
             self.sync_status = SyncStatus::Failed;
-            self.last_error = Some("background runtime disconnected".to_owned());
+            self.last_error = Some(i18n::t(&self.i18n, i18n::k::ERROR_BACKEND_DISCONNECTED));
             changed = true;
         }
         changed
@@ -555,6 +583,7 @@ impl App {
     fn update_tray(&mut self) {
         if let Some(tray) = self.tray.as_mut() {
             tray.update(
+                &self.i18n,
                 &self.snapshot,
                 self.now,
                 self.session,

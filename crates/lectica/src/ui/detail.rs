@@ -1,11 +1,13 @@
 //! Lesson detail slide-over (DESIGN §6.2): notes, homework flag, teachers and the change
 //! history of one lesson, without leaving the grid. Escape, the close button or a click on the
-//! dimmed area dismisses it; while it is open the rest of the window is inert.
+//! dimmed area dismisses it; while it is open the rest of the window is inert. All wording
+//! comes from the message catalogs.
 
 use super::changes::{describe, when_detected};
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, badge, eyebrow_at, glyph, icon_button, muted_badge, rule};
 use crate::app::App;
+use crate::i18n::{self, I18n, k};
 use crate::timeline::{self, Marks};
 use rune::{El, ScrollSpec, col, el, row, text};
 use studica_core::model::Lesson;
@@ -29,6 +31,7 @@ pub fn slide_over(s: &App, t: &Theme) -> Option<El> {
 }
 
 fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
+    let tr = s.tr();
     let events = s.events();
     let marks = Marks::for_lesson(&lesson.id, &events);
     let cancelled = lesson.is_cancelled() || marks.cancelled;
@@ -37,17 +40,21 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     let mut push = |b: El| chips.push(b);
     if cancelled {
         push(badge(
-            "Cancelled",
+            &i18n::t(tr, k::CHANGE_CANCELLED),
             t.status_cancelled,
             t.status_cancelled_text,
         ));
     }
     if marks.added {
-        push(badge("NEW", t.status_added, t.status_added_text));
+        push(badge(
+            &i18n::t(tr, k::CHANGE_NEW),
+            t.status_added,
+            t.status_added_text,
+        ));
     }
     if let Some(d) = &marks.room_delta {
         push(badge(
-            &format!("Room {d}"),
+            &i18n::fmt(tr, k::CHANGE_ROOM_DELTA, &[("delta", &d)]),
             t.status_changed,
             t.status_changed_text,
         ));
@@ -56,10 +63,13 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         push(badge(d, t.status_changed, t.status_changed_text));
     }
     if let Some(d) = &marks.teacher_delta {
-        push(muted_badge(t, &format!("Teacher: {d}")));
+        push(muted_badge(
+            t,
+            &i18n::fmt(tr, k::CHANGE_TEACHER, &[("delta", &d)]),
+        ));
     }
     if marks.note_updated {
-        push(muted_badge(t, "Note updated"));
+        push(muted_badge(t, &i18n::t(tr, k::CHANGE_NOTE_UPDATED)));
     }
 
     let any_badge = !chips.is_empty();
@@ -68,9 +78,9 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     let badges = row().a11y_hidden().gap(space::S2).children(chips);
     let mut said = Vec::new();
     if cancelled {
-        said.push("cancelled".to_owned());
+        said.push(i18n::t(tr, k::A11Y_CANCELLED));
     }
-    said.extend(marks.spoken());
+    said.extend(marks.spoken(tr));
 
     let mut subject = text(lesson.subject.clone())
         .role("heading")
@@ -92,14 +102,9 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
                 .gap(space::S1)
                 .child(subject)
                 .child(
-                    text(format!(
-                        "{}, {} {}",
-                        timeline::long_weekday(lesson.time.date()),
-                        timeline::short_month(lesson.time.date()),
-                        lesson.time.date().day()
-                    ))
-                    .font(ty::sm(500.0))
-                    .color(t.text_secondary),
+                    text(timeline::day_title(tr, lesson.time.date()))
+                        .font(ty::sm(500.0))
+                        .color(t.text_secondary),
                 ),
         )
         .child(
@@ -107,7 +112,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
             icon_button(
                 t,
                 "detail/close",
-                "Close details (Esc)",
+                &i18n::t(tr, k::DETAIL_CLOSE),
                 Glyph::Close,
                 CLOSE_SIZE,
             )
@@ -122,32 +127,43 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         .px(space::S6)
         .gap(space::S3)
         .child(fact(
+            tr,
             t,
-            "Time",
+            &i18n::t(tr, k::LESSON_TIME),
             timeline::clock_range(&lesson.time),
             Glyph::Clock,
         ))
-        .child(fact(t, "Room", timeline::rooms(&lesson.rooms), Glyph::Pin))
         .child(fact(
+            tr,
             t,
-            if lesson.teachers.len() == 1 {
-                "Teacher"
-            } else {
-                "Teachers"
-            },
+            &i18n::t(tr, k::LESSON_ROOM),
+            timeline::rooms(&lesson.rooms),
+            Glyph::Pin,
+        ))
+        .child(fact(
+            tr,
+            t,
+            &i18n::t(
+                tr,
+                if lesson.teachers.len() == 1 {
+                    k::LESSON_TEACHER
+                } else {
+                    k::LESSON_TEACHERS
+                },
+            ),
             timeline::teachers(&lesson.teachers),
             Glyph::User,
         ));
 
     let note = section(
         t,
-        "Note",
+        &i18n::t(tr, k::LESSON_NOTE),
         match &lesson.note {
             Some(n) => text(n.clone())
                 .font(ty::base(400.0))
                 .color(t.text_primary)
                 .wrap(),
-            None => text("No note for this lesson.")
+            None => text(i18n::t(tr, k::DETAIL_NO_NOTE))
                 .font(ty::sm(400.0))
                 .color(t.text_secondary),
         },
@@ -155,7 +171,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
 
     let homework = section(
         t,
-        "Homework",
+        &i18n::t(tr, k::LESSON_HOMEWORK),
         if lesson.has_homework {
             row()
                 .gap(space::S2)
@@ -164,19 +180,19 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
                     col()
                         .gap(2.0)
                         .child(
-                            text("Homework attached")
+                            text(i18n::t(tr, k::DETAIL_HOMEWORK_ATTACHED))
                                 .font(ty::base(600.0))
                                 .color(t.homework_text),
                         )
                         .child(
-                            text("Details arrive once Studica sync is connected.")
+                            text(i18n::t(tr, k::DETAIL_HOMEWORK_PENDING))
                                 .font(ty::sm(400.0))
                                 .color(t.text_secondary),
                         ),
                 )
         } else {
             row().child(
-                text("No homework attached.")
+                text(i18n::t(tr, k::DETAIL_NO_HOMEWORK))
                     .font(ty::sm(400.0))
                     .color(t.text_secondary),
             )
@@ -202,7 +218,11 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     col()
         .key("detail")
         .role("dialog")
-        .label(format!("Lesson details: {}", lesson.subject))
+        .label(i18n::fmt(
+            tr,
+            k::DETAIL_DIALOG_LABEL,
+            &[("subject", &lesson.subject)],
+        ))
         .description(said.join(", "))
         .focus_return(format!("lesson/{id}"))
         .modal(true, |s: &mut App| {
@@ -217,7 +237,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         .child(body)
 }
 
-fn fact(t: &Theme, label: &str, value: String, g: Glyph) -> El {
+fn fact(tr: &I18n, t: &Theme, label: &str, value: String, g: Glyph) -> El {
     row()
         .center_y()
         .gap(space::S3)
@@ -231,7 +251,7 @@ fn fact(t: &Theme, label: &str, value: String, g: Glyph) -> El {
         )
         .child(
             text(value.clone())
-                .label(timeline::speakable(&value))
+                .label(timeline::speakable(tr, &value))
                 .font(ty::base(500.0))
                 .color(t.text_primary),
         )
@@ -254,17 +274,18 @@ fn section(t: &Theme, title: &str, content: El) -> El {
 }
 
 fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
+    let tr = s.tr();
     let entries = s.history(&lesson.id);
     let mut list = col().role("list").gap(space::S3);
     if entries.is_empty() {
         list = list.child(
-            text("No changes detected for this lesson.")
+            text(i18n::t(tr, k::DETAIL_NO_HISTORY))
                 .font(ty::sm(400.0))
                 .color(t.text_secondary),
         );
     }
     for (i, entry) in entries.iter().enumerate() {
-        let d = describe(t, &entry.event);
+        let d = describe(tr, t, &entry.event);
         list = list.child(
             row()
                 .key(format!("detail/history/{i}"))
@@ -292,7 +313,7 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
                                 .wrap(),
                         )
                         .child(
-                            text(when_detected(s.now, entry.detected_at))
+                            text(when_detected(tr, s.now, entry.detected_at))
                                 .font(ty::xs(500.0))
                                 .color(t.text_secondary),
                         ),
@@ -302,6 +323,6 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
     col()
         .px(space::S6)
         .gap(space::S3)
-        .child(eyebrow_at(t, "Change history", 3))
+        .child(eyebrow_at(t, &i18n::t(tr, k::DETAIL_HISTORY), 3))
         .child(list)
 }

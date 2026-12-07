@@ -11,8 +11,9 @@ use jiff::civil::Date;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use studica_core::{
-    Cache, PauseReason, PollCommand, PollMessage, PollOutcome, Poller, ScheduleEvent,
-    ScheduleSnapshot, ScheduleSource, SourceError, base_interval, fetch_window, with_jitter,
+    Cache, ChangeKind, Content, PauseReason, PollCommand, PollMessage, PollOutcome, Poller,
+    ScheduleEvent, ScheduleSnapshot, ScheduleSource, SourceError, base_interval, fetch_window,
+    with_jitter,
 };
 use tokio::sync::mpsc;
 
@@ -195,7 +196,12 @@ async fn successful_sync_updates_cache_change_log_metadata_and_notifications() {
     match message_rx.recv().await {
         Some(PollMessage::Notifications(notifications)) => {
             assert_eq!(notifications.len(), 1);
-            assert_eq!(notifications[0].title, "Matematik A — Cancelled");
+            // Structured data only; the desktop app renders the wording.
+            let Content::Single(change) = &notifications[0].content else {
+                panic!("one event becomes a single change");
+            };
+            assert_eq!(change.kind, ChangeKind::Cancelled);
+            assert_eq!(change.subject, "Matematik A");
         }
         other => panic!("unexpected message: {other:?}"),
     }

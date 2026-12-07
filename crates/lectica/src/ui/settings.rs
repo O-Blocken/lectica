@@ -1,17 +1,22 @@
-//! Settings view: notification pause, opt-in autostart, the default Week/Day mode, the session
-//! (Sign out) and an About block. The toggles flip fields of `App::settings`; the backend
-//! persists them and applies their side effects.
+//! Settings view: notification pause, opt-in autostart, the interface language, the default
+//! Week/Day mode, the session (Sign out) and an About block. The toggles flip fields of
+//! `App::settings`; the backend persists them and applies their side effects. All wording
+//! comes from the message catalogs.
 
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{ButtonKind, Glyph, button, eyebrow, glyph, rule, toggle_row};
+use super::widgets::{
+    ButtonKind, Glyph, button, eyebrow, glyph, rule, segment, segmented, toggle_row,
+};
 use crate::app::{App, Mode, Session};
+use crate::i18n::{self, I18n, k};
+use crate::settings::LanguagePref;
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const DISCLAIMER: &str = "Unofficial, not affiliated with KMD, Studica, STIL or MitID.";
 
 pub fn settings(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
     let page = col()
         .key("settings/page")
         .w_full()
@@ -21,36 +26,45 @@ pub fn settings(s: &App, t: &Theme) -> El {
         .gap(space::S6)
         .child(section(
             t,
-            "Notifications",
+            "notifications",
+            &i18n::t(tr, k::SETTINGS_NOTIFICATIONS),
             vec![toggle_row(
                 t,
                 "settings/pause-notifications",
-                "Pause notifications",
-                "Stop desktop alerts for schedule changes. They are still recorded in the Changes view.",
+                &i18n::t(tr, k::SETTINGS_PAUSE),
+                &i18n::t(tr, k::SETTINGS_PAUSE_DESC),
                 s.settings.notifications_paused,
                 |s: &mut App| s.settings.notifications_paused = !s.settings.notifications_paused,
             )],
         ))
         .child(section(
             t,
-            "Startup",
+            "startup",
+            &i18n::t(tr, k::SETTINGS_STARTUP),
             vec![toggle_row(
                 t,
                 "settings/start-with-os",
-                "Start Lectica when I log in",
-                "Off unless you turn it on. Lectica then runs in the tray and keeps checking for changes.",
+                &i18n::t(tr, k::SETTINGS_START_WITH_OS),
+                &i18n::t(tr, k::SETTINGS_START_WITH_OS_DESC),
                 s.settings.start_with_os,
                 |s: &mut App| s.settings.start_with_os = !s.settings.start_with_os,
             )],
         ))
         .child(section(
             t,
-            "Schedule",
+            "language",
+            &i18n::t(tr, k::SETTINGS_LANGUAGE),
+            vec![language_row(s, tr, t)],
+        ))
+        .child(section(
+            t,
+            "schedule",
+            &i18n::t(tr, k::VIEW_SCHEDULE),
             vec![toggle_row(
                 t,
                 "settings/week-view",
-                "Week view by default",
-                "Open the schedule as a Monday–Friday grid. Turn off to open the single-day view.",
+                &i18n::t(tr, k::SETTINGS_WEEK_VIEW),
+                &i18n::t(tr, k::SETTINGS_WEEK_VIEW_DESC),
                 s.settings.week_view,
                 |s: &mut App| {
                     let week = !s.settings.week_view;
@@ -58,8 +72,8 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 },
             )],
         ))
-        .child(session_section(s, t))
-        .child(about_section(t));
+        .child(session_section(s, tr, t))
+        .child(about_section(tr, t));
 
     col()
         .key("settings/view")
@@ -71,10 +85,11 @@ pub fn settings(s: &App, t: &Theme) -> El {
         .child(page)
 }
 
-/// An eyebrow title over a bordered card of rows separated by hairlines.
-fn section(t: &Theme, title: &str, rows: Vec<El>) -> El {
+/// An eyebrow title over a bordered card of rows separated by hairlines. The `key` is
+/// language-neutral (the title is not).
+fn section(t: &Theme, key: &str, title: &str, rows: Vec<El>) -> El {
     let mut card = col()
-        .key(format!("settings/section/{}", title.to_lowercase()))
+        .key(format!("settings/section/{key}"))
         .role("group")
         .label(title)
         .w_full()
@@ -95,14 +110,76 @@ fn section(t: &Theme, title: &str, rows: Vec<El>) -> El {
         .child(card)
 }
 
-fn session_section(s: &App, t: &Theme) -> El {
-    let (status, detail) = match s.session {
-        Session::Active => ("Signed in", "Your MitID session is active on this device."),
-        Session::Expired => (
-            "Session expired",
-            "Sign in again to keep your schedule up to date.",
+/// System / Dansk / English: a one-Tab-stop radio group that applies the language at once.
+/// The language names come from the catalog locales in their own language.
+fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
+    let options = [
+        (
+            LanguagePref::System,
+            "settings/language/system",
+            i18n::t(tr, k::SETTINGS_LANGUAGE_SYSTEM),
         ),
-        Session::SignedOut => ("Signed out", "Sign in to load your schedule."),
+        (
+            LanguagePref::Danish,
+            "settings/language/da",
+            i18n::locale_label(tr, "da").to_owned(),
+        ),
+        (
+            LanguagePref::English,
+            "settings/language/en",
+            i18n::locale_label(tr, "en").to_owned(),
+        ),
+    ];
+    let label = i18n::t(tr, k::SETTINGS_LANGUAGE);
+    let segments = options
+        .into_iter()
+        .map(|(pref, key, option)| {
+            segment(t, key, &option, s.settings.language == pref)
+                .on_press(move |s: &mut App| s.set_language(pref))
+        })
+        .collect();
+    row()
+        .key("settings/language-row")
+        .w_full()
+        .min_h(52.0)
+        .px(space::S4)
+        .py(space::S3)
+        .center_y()
+        .gap(space::S4)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(label.clone())
+                        .font(ty::base(600.0))
+                        .color(t.text_primary),
+                )
+                .child(
+                    text(i18n::t(tr, k::SETTINGS_LANGUAGE_DESC))
+                        .font(ty::sm(400.0))
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        )
+        .child(segmented(t, &label, segments))
+}
+
+fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    let (status, detail) = match s.session {
+        Session::Active => (
+            i18n::t(tr, k::SETTINGS_SESSION_ACTIVE),
+            i18n::t(tr, k::SETTINGS_SESSION_ACTIVE_DESC),
+        ),
+        Session::Expired => (
+            i18n::t(tr, k::SETTINGS_SESSION_EXPIRED),
+            i18n::t(tr, k::SETTINGS_SESSION_EXPIRED_DESC),
+        ),
+        Session::SignedOut => (
+            i18n::t(tr, k::SETTINGS_SESSION_SIGNED_OUT),
+            i18n::t(tr, k::SETTINGS_SESSION_SIGNED_OUT_DESC),
+        ),
     };
     let info = row()
         .grow(1.0)
@@ -128,15 +205,21 @@ fn session_section(s: &App, t: &Theme) -> El {
                         .wrap(),
                 ),
         );
-    let sign_out = button(t, "settings/sign-out", "Sign out", ButtonKind::Ghost)
-        .border(1.0, t.border_subtle)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
-            s.sign_out();
-            tx.focus_when_shown("login/username", false);
-        });
+    let sign_out = button(
+        t,
+        "settings/sign-out",
+        &i18n::t(tr, k::SETTINGS_SIGN_OUT),
+        ButtonKind::Ghost,
+    )
+    .border(1.0, t.border_subtle)
+    .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        s.sign_out();
+        tx.focus_when_shown("login/username", false);
+    });
     section(
         t,
-        "Session",
+        "session",
+        &i18n::t(tr, k::SETTINGS_SESSION),
         vec![
             row()
                 .w_full()
@@ -151,8 +234,8 @@ fn session_section(s: &App, t: &Theme) -> El {
     )
 }
 
-fn about_section(t: &Theme) -> El {
-    let line = |label: &str, value: &str, key: &str| {
+fn about_section(tr: &I18n, t: &Theme) -> El {
+    let line = |label: String, value: &str, key: &str| {
         row()
             .key(key)
             .w_full()
@@ -167,10 +250,19 @@ fn about_section(t: &Theme) -> El {
     };
     section(
         t,
-        "About",
+        "about",
+        &i18n::t(tr, k::SETTINGS_ABOUT),
         vec![
-            line("Version", VERSION, "settings/version"),
-            line("Licence", "GPL-3.0", "settings/licence"),
+            line(
+                i18n::t(tr, k::SETTINGS_VERSION),
+                VERSION,
+                "settings/version",
+            ),
+            line(
+                i18n::t(tr, k::SETTINGS_LICENCE),
+                "GPL-3.0",
+                "settings/licence",
+            ),
             row()
                 .key("settings/disclaimer")
                 .w_full()
@@ -179,7 +271,7 @@ fn about_section(t: &Theme) -> El {
                 .gap(space::S3)
                 .child(glyph(Glyph::Info, 16.0, t.text_secondary))
                 .child(
-                    text(DISCLAIMER)
+                    text(i18n::t(tr, k::SETTINGS_DISCLAIMER))
                         .font(ty::sm(400.0))
                         .color(t.text_secondary)
                         .wrap()

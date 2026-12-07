@@ -23,9 +23,14 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 jiff = { workspace = true }
 rune = { workspace = true }
+rune-i18n = { workspace = true }
 rune-notify = { workspace = true }
 rand = { workspace = true }
 tempfile = { workspace = true }
+
+[build-dependencies]
+serde_json = { workspace = true }
+rune-i18n = { workspace = true, features = ["codegen"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

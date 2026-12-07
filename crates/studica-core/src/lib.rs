@@ -16,7 +16,9 @@ pub use diff::diff;
 pub use model::{
     Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
 };
-pub use notify::{Notification, coalesce};
+pub use notify::{
+    ChangeKind, Content, DayRelation, Notification, RoomDetail, SingleChange, Summary, coalesce,
+};
 pub use poller::{
     PauseReason, PollCommand, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError,
     base_interval, fetch_window, with_jitter,

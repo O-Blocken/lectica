@@ -13,6 +13,7 @@ pub mod theme;
 pub mod widgets;
 
 use crate::app::{App, Screen, View};
+use crate::i18n;
 use rune::{Cx, El, col, el, row};
 use theme::Theme;
 
@@ -29,7 +30,7 @@ fn main_view(s: &App, t: &Theme, width: f32) -> El {
     let compact = width < shell::COMPACT_W;
     let body = match s.view {
         View::Schedule => schedule::schedule(s, t, width < schedule::NARROW_W),
-        View::Assignments => assignments::assignments(t),
+        View::Assignments => assignments::assignments(s.tr(), t),
         View::Changes => changes::changes(s, t),
         View::Settings => settings::settings(s, t),
     };
@@ -42,7 +43,7 @@ fn main_view(s: &App, t: &Theme, width: f32) -> El {
         .child(
             col()
                 .role("main")
-                .label(s.view.title())
+                .label(i18n::t(s.tr(), s.view.title_key()))
                 .grow(1.0)
                 .min_h(0.0)
                 .child(body),

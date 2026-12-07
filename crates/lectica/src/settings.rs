@@ -69,10 +69,26 @@ pub struct Settings {
     pub sidebar_collapsed: bool,
     /// Schedule opens in week view (`true`) or day view (`false`); remembered between launches.
     pub week_view: bool,
+    /// Interface language: follow the OS, or one of the catalog locales. Older settings files
+    /// without this key load as [`LanguagePref::System`].
+    pub language: LanguagePref,
     /// Non-secret Studica school selection. Refresh tokens never belong in this file.
     pub school_code: Option<String>,
     /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
     pub student_entity_id: Option<String>,
+}
+
+/// The interface language (DESIGN §2a). `System` follows the OS's preferred languages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum LanguagePref {
+    /// Negotiate the OS's preferred languages against the catalog locales.
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "da")]
+    Danish,
+    #[serde(rename = "en")]
+    English,
 }
 
 impl Settings {
@@ -89,6 +105,7 @@ impl Default for Settings {
             start_with_os: false,
             sidebar_collapsed: false,
             week_view: true,
+            language: LanguagePref::System,
             school_code: None,
             student_entity_id: None,
         }
@@ -146,6 +163,7 @@ mod tests {
             start_with_os: true,
             sidebar_collapsed: true,
             week_view: false,
+            language: LanguagePref::Danish,
             school_code: Some("<school-code>".to_owned()),
             student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
         };
@@ -171,5 +189,32 @@ mod tests {
         assert!(!loaded.week_view);
         assert!(!loaded.notifications_paused);
         assert!(!loaded.start_with_os);
+    }
+
+    #[test]
+    fn language_round_trips_and_older_files_still_load() {
+        let dir = TestDir::new();
+        let path = dir.settings();
+        // A settings file from before the language field loads as System.
+        std::fs::write(&path, "week_view = false\nstart_with_os = true\n").unwrap();
+        assert_eq!(load(&path).language, LanguagePref::System);
+
+        for (pref, toml_value) in [
+            (LanguagePref::System, "system"),
+            (LanguagePref::Danish, "da"),
+            (LanguagePref::English, "en"),
+        ] {
+            let settings = Settings {
+                language: pref,
+                ..Settings::default()
+            };
+            save(&path, &settings).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(
+                text.contains(&format!("language = \"{toml_value}\"")),
+                "{pref:?} persisted as {toml_value}: {text}"
+            );
+            assert_eq!(load(&path), settings);
+        }
     }
 }

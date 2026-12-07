@@ -58,9 +58,11 @@ v1.0 ships Dark Mode only; the Light Mode column is defined now so the token set
 ## 2a. Language
 
 - All UI text, tray labels and notification text come from message catalogs via `rune-i18n` (one JSON catalog per language under `crates/lectica/i18n/`, keys checked at compile time, CLDR plurals). No user-facing string is hard-coded in a view.
-- v1.0: Danish (`da`) and English (`en`). The app follows the OS's preferred languages and falls back to English; Settings has a Language selector (System / Dansk / English). More languages are added as catalog files.
-- Lay views out for text that is longer than English (Danish and German often are): no fixed-width labels that clip, and truncate with a tooltip where space is tight.
-- Dates, weekday names and week labels follow the selected language (e.g. "Uge 50 · dec. 2026" / "Week 50 · Dec 2026"); times stay 24-hour.
+- v1.0: Danish (`da`) and English (`en`). The app follows the OS's preferred languages and falls back to English; Settings has a Language selector (System / Dansk / English) that applies immediately, without a restart. More languages are added as catalog files: one `<id>.json` in `crates/lectica/i18n/app/` plus one entry in `crates/lectica/i18n/locales.json`; the picker and locale negotiation pick it up from the generated locale list.
+- The app name never appears inside a catalog message: messages say `{{app}}` and one constant fills it in, so renaming the product touches exactly one place.
+- `studica-core` stays Rune-free and language-free: notifications arrive as structured data (what changed, lesson subject/time/rooms, counts per kind, day relation) and the app renders DESIGN §7's wording from the catalogs.
+- Lay views out for text that is longer than English (Danish and German often are): no fixed-width labels that clip, and truncate with a tooltip where space is tight. Headless renders can force a language with `LECTICA_LANG=da` (or `en`); default scenes stay English so snapshot comparisons keep their meaning.
+- Dates, weekday names and week labels follow the selected language and its date order (e.g. "Uge 50 · dec. 2026" / "Week 50 · Dec 2026", "onsdag 9. dec." / "Wednesday, Dec 9"); times stay 24-hour.
 
 ## 3. Typography & Spacing
 
@@ -218,12 +220,15 @@ h = 5
   - `tray-alert`: Red/amber dot badge when a session expires (`401`) or an unread high-priority change occurs.
 
 ### Notification Formatting
+
+Rendered from the message catalogs in the interface language (§2a), from the structured notification the core produces:
+
 - **Single Change:**
-  - Title: `Matematik A — Cancelled`
-  - Body: `Today 08:15–09:45 (originally Lok. 214)`
+  - Title: `Matematik A — Cancelled` / `Matematik A — Aflyst`
+  - Body: `Today 08:15–09:45 (originally Lok. 214)` / `I dag 08:15–09:45 (oprindeligt Lok. 214)`
 - **Coalesced Changes:**
-  - Title: `3 schedule changes today`
-  - Body: `2 lessons cancelled, 1 room change (Fysik B -> Lab 2)`
+  - Title: `3 schedule changes today` / `3 ændringer i skemaet i dag`
+  - Body: `2 lessons cancelled, 1 room change (Fysik B -> Lab 2)` / `2 lektioner aflyst, 1 lokaleændring (Fysik B → Lab 2)`
 
 ---
 

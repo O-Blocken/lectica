@@ -1,9 +1,10 @@
 //! App shell (DESIGN §6): 200 px sidebar with the primary views and a utility strip, a 48 px
-//! top context bar, and the content area.
+//! top context bar, and the content area. All wording comes from the message catalogs.
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, dot, glyph, icon_button, keycap, segment, segmented};
 use crate::app::{App, Mode, Session, View};
+use crate::i18n::{self, k};
 use crate::timeline;
 use rune::{Color, Current, El, LiveRegion, Tx, col, el, row, text};
 
@@ -23,15 +24,21 @@ pub fn sidebar_width(rail: bool) -> f32 {
 }
 
 fn brand_tile(t: &Theme) -> El {
+    let letter = i18n::APP_NAME.chars().next().unwrap_or('L');
     row()
         .size(24.0, 24.0)
         .center()
         .radius(7.0)
         .fill(t.accent_solid)
-        .child(text("L").font(ty::base(700.0)).color(t.on_accent))
+        .child(
+            text(letter.to_string())
+                .font(ty::base(700.0))
+                .color(t.on_accent),
+        )
 }
 
 pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
+    let tr = s.tr();
     let rail = s.settings.sidebar_collapsed || compact;
     let brand = if rail {
         row()
@@ -48,12 +55,16 @@ pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
             .center_y()
             .gap(space::S3)
             .child(brand_tile(t))
-            .child(text("Lectica").font(ty::base(700.0)).color(t.text_primary))
+            .child(
+                text(i18n::APP_NAME)
+                    .font(ty::base(700.0))
+                    .color(t.text_primary),
+            )
     };
 
     let mut nav = col()
         .role("navigation")
-        .label("Primary views")
+        .label(i18n::t(tr, k::NAV_PRIMARY_VIEWS))
         .px(space::S2)
         .gap(2.0);
     for view in View::ALL {
@@ -82,6 +93,7 @@ fn nav_glyph(view: View) -> Glyph {
 }
 
 fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
+    let tr = s.tr();
     let active = s.view == view;
     let ink = if active {
         t.text_primary
@@ -95,13 +107,15 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
         0
     };
     // The amber dot is a visual hint only; the name carries the same fact in words.
+    let view_name = i18n::t(tr, view.title_key());
     let title = if alerts > 0 {
-        format!(
-            "{}, {alerts} high priority (press {key_hint})",
-            view.title()
+        i18n::fmt(
+            tr,
+            k::NAV_ITEM_ALERTS,
+            &[("view", &view_name), ("count", &alerts), ("key", &key_hint)],
         )
     } else {
-        format!("{} (press {key_hint})", view.title())
+        i18n::fmt(tr, k::NAV_ITEM, &[("view", &view_name), ("key", &key_hint)])
     };
     let mut item = row()
         .key(view.key())
@@ -132,7 +146,7 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
         item = item.w_full().center().help(title);
     } else {
         item = item.px(space::S3).center_y().gap(space::S3).child(
-            text(view.title())
+            text(view_name)
                 .font(ty::base(if active { 600.0 } else { 500.0 }))
                 .color(ink)
                 .grow(1.0),
@@ -206,33 +220,38 @@ fn open_login_if_signed_out(s: &mut App, tx: &mut Tx) {
 /// Sync status + manual refresh, settings and session status (DESIGN §6, bottom strip), plus the
 /// collapse toggle. On the rail every row is an icon whose tooltip is its label.
 fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
+    let tr = s.tr();
     let sync_text = match s.last_sync {
-        Some(at) => format!("Synced {}", timeline::clock(at)),
-        None => "Not synced yet".to_owned(),
+        Some(at) => i18n::fmt(tr, k::SYNC_SYNCED, &[("time", &timeline::clock(at))]),
+        None => i18n::t(tr, k::SYNC_NEVER),
     };
     let settings_active = s.view == View::Settings;
     let (session_label, session_ink, session_dot) = match s.session {
         Session::Active => (
-            "Signed in · session active",
+            i18n::t(tr, k::SESSION_ACTIVE),
             t.text_secondary,
             t.status_added,
         ),
         Session::Expired => (
-            "Session expired · sign in",
+            i18n::t(tr, k::SESSION_EXPIRED),
             t.status_changed,
             t.status_changed,
         ),
-        Session::SignedOut => ("Signed out · sign in", t.text_secondary, t.status_changed),
+        Session::SignedOut => (
+            i18n::t(tr, k::SESSION_SIGNED_OUT),
+            t.text_secondary,
+            t.status_changed,
+        ),
     };
     let session_a11y = match s.session {
-        Session::Active => "Session active",
-        Session::Expired => "Session expired. Sign in again",
-        Session::SignedOut => "Signed out. Sign in again",
+        Session::Active => i18n::t(tr, k::SESSION_A11Y_ACTIVE),
+        Session::Expired => i18n::t(tr, k::SESSION_A11Y_EXPIRED),
+        Session::SignedOut => i18n::t(tr, k::SESSION_A11Y_SIGNED_OUT),
     };
     let toggle_label = if rail {
-        "Expand sidebar"
+        i18n::t(tr, k::SIDEBAR_EXPAND)
     } else {
-        "Collapse sidebar"
+        i18n::t(tr, k::SIDEBAR_COLLAPSE)
     };
     let toggle_glyph = if rail {
         Glyph::SidebarExpand
@@ -254,8 +273,8 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
         let sync = row()
             .key("sync/refresh")
             .role("button")
-            .label("Sync now (R)")
-            .help(format!("{sync_text}. Sync now (R)"))
+            .label(i18n::t(tr, k::SYNC_NOW))
+            .help(i18n::fmt(tr, k::SYNC_HELP, &[("status", &sync_text)]))
             .focusable(true)
             .w_full()
             .h(32.0)
@@ -271,7 +290,13 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
             .child(sync)
             .child(
                 mark_current(
-                    rail_button(t, "settings", "Settings", Glyph::Sliders, t.text_secondary),
+                    rail_button(
+                        t,
+                        "settings",
+                        &i18n::t(tr, k::VIEW_SETTINGS),
+                        Glyph::Sliders,
+                        t.text_secondary,
+                    ),
                     settings_active,
                 )
                 .fill(selected_fill)
@@ -281,7 +306,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
                 rail_button(
                     t,
                     "session",
-                    session_label,
+                    &session_label,
                     if s.session == Session::Active {
                         Glyph::User
                     } else {
@@ -302,7 +327,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
                 rail_button(
                     t,
                     "sidebar/toggle",
-                    toggle_label,
+                    &toggle_label,
                     toggle_glyph,
                     t.text_secondary,
                 )
@@ -325,14 +350,20 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
                 .grow(1.0),
         )
         .child(
-            icon_button(t, "sync/refresh", "Sync now (R)", Glyph::Refresh, 28.0)
-                .on_press(|s: &mut App| s.request_sync()),
+            icon_button(
+                t,
+                "sync/refresh",
+                &i18n::t(tr, k::SYNC_NOW),
+                Glyph::Refresh,
+                28.0,
+            )
+            .on_press(|s: &mut App| s.request_sync()),
         );
 
     let settings = row()
         .key("settings")
         .role("button")
-        .label("Settings")
+        .label(i18n::t(tr, k::VIEW_SETTINGS))
         .focusable(true)
         .mx(space::S2)
         .px(space::S3)
@@ -345,7 +376,11 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
         .press_fill(t.border_subtle)
         .on_press(|s: &mut App| s.open_settings())
         .child(glyph(Glyph::Sliders, 15.0, t.text_secondary))
-        .child(text("Settings").font(ty::sm(500.0)).color(t.text_secondary));
+        .child(
+            text(i18n::t(tr, k::VIEW_SETTINGS))
+                .font(ty::sm(500.0))
+                .color(t.text_secondary),
+        );
     let settings = mark_current(settings, settings_active);
 
     let session = row()
@@ -368,7 +403,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
     let collapse = row()
         .key("sidebar/toggle")
         .role("button")
-        .label(toggle_label)
+        .label(toggle_label.clone())
         .focusable(true)
         .mx(space::S2)
         .px(space::S3)
@@ -395,10 +430,11 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
 
 /// The 48 px context bar: view title on the left, view-specific controls on the right.
 pub fn topbar(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
     let title = match (s.view, s.mode) {
-        (View::Schedule, Mode::Week) => timeline::week_title(s.anchor),
-        (View::Schedule, Mode::Day) => timeline::day_title(s.anchor),
-        (view, _) => view.title().to_owned(),
+        (View::Schedule, Mode::Week) => timeline::week_title(tr, s.anchor),
+        (View::Schedule, Mode::Day) => timeline::day_title(tr, s.anchor),
+        (view, _) => i18n::t(tr, view.title_key()),
     };
     let mut left = row().center_y().gap(space::S3).child(
         text(title)
@@ -415,31 +451,48 @@ pub fn topbar(s: &App, t: &Theme) -> El {
         View::Schedule => {
             if s.mode == Mode::Day {
                 left = left.child(
-                    text(format!("Week {}", timeline::iso_week(s.anchor)))
-                        .key("topbar/week")
-                        .font(ty::sm(500.0))
-                        .color(t.text_secondary),
+                    text(i18n::fmt(
+                        tr,
+                        k::WEEK_SHORT,
+                        &[("week", &timeline::iso_week(s.anchor))],
+                    ))
+                    .key("topbar/week")
+                    .font(ty::sm(500.0))
+                    .color(t.text_secondary),
                 );
             }
             right = right
                 .child(segmented(
                     t,
-                    "Schedule range",
+                    &i18n::t(tr, k::SCHEDULE_RANGE),
                     vec![
-                        segment(t, "mode/week", "Week", s.mode == Mode::Week)
-                            .on_press(|s: &mut App| s.set_mode(Mode::Week)),
-                        segment(t, "mode/day", "Day", s.mode == Mode::Day)
-                            .on_press(|s: &mut App| s.set_mode(Mode::Day)),
+                        segment(
+                            t,
+                            "mode/week",
+                            &i18n::t(tr, k::MODE_WEEK),
+                            s.mode == Mode::Week,
+                        )
+                        .on_press(|s: &mut App| s.set_mode(Mode::Week)),
+                        segment(
+                            t,
+                            "mode/day",
+                            &i18n::t(tr, k::MODE_DAY),
+                            s.mode == Mode::Day,
+                        )
+                        .on_press(|s: &mut App| s.set_mode(Mode::Day)),
                     ],
                 ))
                 .child(period_selector(s, t));
         }
         View::Changes => {
             right = right.child(
-                text(format!(
-                    "{} high priority · {} total",
-                    s.high_priority_count(),
-                    s.changes.len()
+                text(i18n::fmt(
+                    tr,
+                    k::CHANGES_COUNTS,
+                    &[
+                        ("high", &s.high_priority_count()),
+                        ("total", &s.changes.len()),
+                    ],
                 ))
                 .font(ty::sm(500.0))
                 .color(t.text_secondary),
@@ -451,7 +504,7 @@ pub fn topbar(s: &App, t: &Theme) -> El {
                 row()
                     .key("settings/back")
                     .role("button")
-                    .label("Back (Esc)")
+                    .label(i18n::t(tr, k::BACK_A11Y))
                     .focusable(true)
                     .h(28.0)
                     .px(space::S3)
@@ -463,7 +516,11 @@ pub fn topbar(s: &App, t: &Theme) -> El {
                     .press_fill(t.border_subtle)
                     .on_press(|s: &mut App| s.close_settings())
                     .child(glyph(Glyph::ChevronLeft, 14.0, t.text_secondary))
-                    .child(text("Back").font(ty::sm(600.0)).color(t.text_primary))
+                    .child(
+                        text(i18n::t(tr, k::BACK_LABEL))
+                            .font(ty::sm(600.0))
+                            .color(t.text_primary),
+                    )
                     .child(keycap(t, "Esc")),
             );
         }
@@ -484,15 +541,16 @@ pub fn topbar(s: &App, t: &Theme) -> El {
 
 /// `<` · Today · `>`.
 fn period_selector(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
     let unit = match s.mode {
-        Mode::Week => "week",
-        Mode::Day => "day",
+        Mode::Week => i18n::t(tr, k::UNIT_WEEK),
+        Mode::Day => i18n::t(tr, k::UNIT_DAY),
     };
     let on_today = s.is_on_today();
     let today = row()
         .key("period/today")
         .role("button")
-        .label("Jump to today (T)")
+        .label(i18n::t(tr, k::PERIOD_TODAY_LABEL))
         .focusable(true)
         .h(28.0)
         .px(space::S3)
@@ -501,15 +559,19 @@ fn period_selector(s: &App, t: &Theme) -> El {
         .hover_fill(t.bg_elevated)
         .press_fill(t.border_subtle)
         .on_press(|s: &mut App| s.go_today())
-        .child(text("Today").font(ty::sm(600.0)).color(if on_today {
-            t.text_secondary
-        } else {
-            t.text_primary
-        }));
+        .child(
+            text(i18n::t(tr, k::PERIOD_TODAY))
+                .font(ty::sm(600.0))
+                .color(if on_today {
+                    t.text_secondary
+                } else {
+                    t.text_primary
+                }),
+        );
     row()
         .key("topbar/period")
         .role("group")
-        .label(format!("Change {unit}"))
+        .label(i18n::fmt(tr, k::PERIOD_CHANGE, &[("unit", &unit)]))
         .center_y()
         .gap(2.0)
         .padding(2.0)
@@ -519,7 +581,7 @@ fn period_selector(s: &App, t: &Theme) -> El {
             icon_button(
                 t,
                 "period/prev",
-                &format!("Previous {unit} (Left)"),
+                &i18n::fmt(tr, k::PERIOD_PREV, &[("unit", &unit)]),
                 Glyph::ChevronLeft,
                 28.0,
             )
@@ -530,7 +592,7 @@ fn period_selector(s: &App, t: &Theme) -> El {
             icon_button(
                 t,
                 "period/next",
-                &format!("Next {unit} (Right)"),
+                &i18n::fmt(tr, k::PERIOD_NEXT, &[("unit", &unit)]),
                 Glyph::ChevronRight,
                 28.0,
             )

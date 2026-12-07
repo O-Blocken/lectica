@@ -5,7 +5,9 @@
 use super::theme::Theme;
 use super::view;
 use crate::app::{self, App, Mode, View};
+use crate::i18n;
 use crate::scenes;
+use crate::settings::LanguagePref;
 use crate::timeline;
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
@@ -40,8 +42,18 @@ fn short_lessons(s: &mut App) {
 }
 
 fn runtime_sized(scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
+    runtime_sized_in(LanguagePref::English, scene, size)
+}
+
+/// The same, in an explicit interface language (Danish accessibility names need this).
+fn runtime_sized_in(language: LanguagePref, scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
     let mut app = App::fixed_demo();
     scene(&mut app);
+    // `App::fixed_demo` is English already; only a forced language needs switching (which also
+    // records the preference in `settings`).
+    if language != LanguagePref::English {
+        app.set_language(language);
+    }
     let env = Env {
         system_dark: true,
         scale: 1.0,
@@ -55,6 +67,10 @@ fn runtime_sized(scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
 
 fn runtime_for(scene: fn(&mut App)) -> Runtime<App> {
     runtime_sized(scene, VIEWPORT)
+}
+
+fn runtime_in(language: LanguagePref, scene: fn(&mut App)) -> Runtime<App> {
+    runtime_sized_in(language, scene, VIEWPORT)
 }
 
 fn settle(rt: &mut Runtime<App>) {
@@ -178,16 +194,18 @@ fn lesson_name(tree: &Value, id: &str) -> String {
 
 #[test]
 fn every_focusable_control_in_every_view_has_a_name() {
-    for (scene_name, scene) in views() {
-        let rt = runtime_for(*scene);
-        let tree = rt.accessibility_json();
-        for n in nodes(&tree).into_iter().filter(|n| can_focus(n)) {
-            assert!(
-                !name(n).trim().is_empty(),
-                "{scene_name}: focusable {:?} ({}) has no accessible name",
-                n.get("key"),
-                role(n)
-            );
+    for language in [LanguagePref::English, LanguagePref::Danish] {
+        for (scene_name, scene) in views() {
+            let rt = runtime_in(language, *scene);
+            let tree = rt.accessibility_json();
+            for n in nodes(&tree).into_iter().filter(|n| can_focus(n)) {
+                assert!(
+                    !name(n).trim().is_empty(),
+                    "{scene_name} ({language:?}): focusable {:?} ({}) has no accessible name",
+                    n.get("key"),
+                    role(n)
+                );
+            }
         }
     }
 }
@@ -295,7 +313,11 @@ fn landmarks_frame_every_view() {
             .iter()
             .find(|n| role(n) == "main")
             .unwrap_or_else(|| panic!("{scene_name}: no main landmark"));
-        assert_eq!(name(main), rt.state.view.title(), "{scene_name}");
+        assert_eq!(
+            name(main),
+            i18n::t(rt.state.tr(), rt.state.view.title_key()),
+            "{scene_name}"
+        );
         let nav = all.iter().find(|n| role(n) == "navigation");
         assert_eq!(nav.map(|n| name(n)), Some("Primary views"));
     }
@@ -442,7 +464,14 @@ fn settings_switches_have_names_descriptions_and_state() {
         assert_eq!(has_state(n, "checked"), on, "{key}");
     }
     // Sections are named groups under level-2 headings; the page title is level 1.
-    for section in ["notifications", "startup", "schedule", "session", "about"] {
+    for section in [
+        "notifications",
+        "startup",
+        "language",
+        "schedule",
+        "session",
+        "about",
+    ] {
         let g = node(&t, &format!("settings/section/{section}"));
         assert_eq!(role(g), "group");
         assert!(name(g).eq_ignore_ascii_case(section), "{}", name(g));
@@ -582,6 +611,8 @@ fn tab_order_in_the_other_views() {
                 "settings/back",
                 "settings/pause-notifications",
                 "settings/start-with-os",
+                // The language radio group is one Tab stop (on the selected option).
+                "settings/language/system",
                 "settings/week-view",
                 "settings/sign-out",
             ]
@@ -954,5 +985,115 @@ fn short_blocks_keep_a_state_word_on_screen() {
                 e.text
             );
         }
+    }
+}
+
+// --- Danish (the second catalog) ---------------------------------------------------------------------
+
+#[test]
+fn danish_lesson_and_day_names_are_localized() {
+    let rt = runtime_in(LanguagePref::Danish, scenes::week);
+    let t = rt.accessibility_json();
+    // Subject, weekday, spoken time range, room, teacher — all in Danish, no spelled-out symbols.
+    assert_eq!(
+        lesson_name(&t, "demo-1-2"),
+        "Matematik A, tirsdag 12:10 til 13:40, lokale 214, lærer ABC"
+    );
+    let cancelled = lesson_name(&t, "demo-3-1");
+    assert!(cancelled.ends_with("lærer JKL, aflyst"), "{cancelled}");
+    let room = lesson_name(&t, "demo-2-2");
+    assert!(room.contains("lokale ændret fra B12 til C04"), "{room}");
+    let time = lesson_name(&t, "demo-1-3");
+    assert!(
+        time.contains("tidspunkt ændret, var 13:55 til 15:25"),
+        "{time}"
+    );
+    assert!(lesson_name(&t, "demo-2-1").contains("i gang"));
+    assert!(lesson_name(&t, "demo-0-1").contains("lektier tilknyttet"));
+    // Day headings and columns follow the Danish date order.
+    assert_eq!(
+        name(node(&t, "day-head/2026-12-09")),
+        "onsdag 9. dec., i dag"
+    );
+    assert_eq!(
+        name(node(&t, "day/2026-12-09")),
+        "onsdag 9. dec., i dag: 4 lektioner"
+    );
+    // Navigation and the week title.
+    assert_eq!(name(node(&t, "nav/schedule")), "Skema (tryk 2)");
+    assert_eq!(
+        name(node(&t, "nav/changes")),
+        "Ændringer, 4 med høj prioritet (tryk 4)"
+    );
+    assert_eq!(name(node(&t, "topbar/title")), "Uge 50 · dec. 2026");
+}
+
+#[test]
+fn danish_change_log_names_are_localized() {
+    let rt = runtime_in(LanguagePref::Danish, scenes::changes);
+    let t = rt.accessibility_json();
+    let all = nodes(&t);
+    let entries: Vec<_> = all
+        .iter()
+        .filter(|n| key_of(n).starts_with("change/"))
+        .collect();
+    assert_eq!(
+        name(entries[0]),
+        "Fysik B, lokale ændret, høj prioritet. onsdag 12:10 til 13:40, \
+         lokale ændret fra B12 til C04. Opdaget i dag 08:02"
+    );
+    let headings: Vec<_> = all
+        .iter()
+        .filter(|n| role(n) == "heading" && level(n) == Some(2))
+        .map(|n| name(n).to_owned())
+        .collect();
+    assert_eq!(headings, ["I dag", "I går", "mandag 7. dec."]);
+}
+
+#[test]
+fn danish_settings_and_dialog_names_are_localized() {
+    let rt = runtime_in(LanguagePref::Danish, scenes::settings);
+    let t = rt.accessibility_json();
+    assert_eq!(
+        name(node(&t, "settings/pause-notifications")),
+        "Sæt notifikationer på pause"
+    );
+    assert_eq!(
+        name(node(&t, "settings/start-with-os")),
+        "Start Lectica, når jeg logger ind"
+    );
+    assert_eq!(name(node(&t, "settings/sign-out")), "Log ud");
+    // The language picker names each option in its own language.
+    assert_eq!(name(node(&t, "settings/language/system")), "System");
+    assert_eq!(name(node(&t, "settings/language/da")), "Dansk");
+    assert_eq!(name(node(&t, "settings/language/en")), "English");
+    // Section keys stay language-neutral; the titles are Danish.
+    for (key, title) in [
+        ("notifications", "Notifikationer"),
+        ("startup", "Opstart"),
+        ("language", "Sprog"),
+        ("schedule", "Skema"),
+        ("session", "Session"),
+        ("about", "Om"),
+    ] {
+        let g = node(&t, &format!("settings/section/{key}"));
+        assert_eq!(role(g), "group", "{key}");
+        assert_eq!(name(g), title, "{key}");
+    }
+
+    let rt = runtime_in(LanguagePref::Danish, scenes::detail);
+    let t = rt.accessibility_json();
+    assert_eq!(name(node(&t, "detail")), "Lektionsdetaljer: Fysik B");
+    let all = nodes(&t);
+    let headings: Vec<_> = all
+        .iter()
+        .filter(|n| role(n) == "heading")
+        .map(|n| (name(n).to_owned(), level(n)))
+        .collect();
+    for section in ["Note", "Lektier", "Ændringshistorik"] {
+        assert!(
+            headings.contains(&(section.to_owned(), Some(3))),
+            "{section}: {headings:?}"
+        );
     }
 }
