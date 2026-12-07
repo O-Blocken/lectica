@@ -48,8 +48,17 @@ crates/
 ### How to Run
 
 #### Prerequisites
-- [Rust](https://rustup.rs/) (latest stable)
+- [Rustup](https://rustup.rs/) installs the Rust version pinned in `rust-toolchain.toml`.
 - **Windows:** If building Rune from source requires `dlltool`, install [MSYS2](https://www.msys2.org/) and run `pacman -S mingw-w64-ucrt-x86_64-binutils`, then add `C:\msys64\ucrt64\bin` to your `PATH`.
+
+**Linux (Ubuntu 24.04 LTS)**
+
+```bash
+sudo apt update
+sudo apt install build-essential git ca-certificates
+```
+
+For a desktop window, use a Wayland or X11 session. See the [contributing guide](.github/CONTRIBUTING.md#setting-up) for runtime packages on a minimal install. For headless screenshots on a machine without a Vulkan-capable GPU, install `libvulkan1` and `mesa-vulkan-drivers`.
 
 #### Build & Launch
 
@@ -133,8 +142,17 @@ Projektet er opbygget som et Cargo workspace med fire adskilte crates:
 ### Sådan kører du det
 
 #### Krav
-- [Rust](https://rustup.rs/) (seneste stable)
+- [Rustup](https://rustup.rs/) installerer den Rust-version, der er fastlagt i `rust-toolchain.toml`.
 - **Windows:** Hvis kompilering af Rune kræver `dlltool`, installer [MSYS2](https://www.msys2.org/), kør `pacman -S mingw-w64-ucrt-x86_64-binutils`, og tilføj `C:\msys64\ucrt64\bin` til din `PATH`.
+
+**Linux (Ubuntu 24.04 LTS)**
+
+```bash
+sudo apt update
+sudo apt install build-essential git ca-certificates
+```
+
+Brug en Wayland- eller X11-session til at åbne appens vindue. Se [guiden til bidragydere](.github/CONTRIBUTING.md#setting-up) for de pakker, der skal til på en minimal installation. Hvis du vil tage skærmbilleder i headless-tilstand på en maskine uden en GPU med Vulkan-understøttelse, så installer `libvulkan1` og `mesa-vulkan-drivers`.
 
 #### Byg & start
 
