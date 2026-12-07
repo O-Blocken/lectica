@@ -236,7 +236,7 @@ fn grid<'a>(
             );
         }
         for placed in timeline::layout_day(lessons, h0, HOUR_H) {
-            let marks = Marks::for_lesson(&placed.lesson.id, events);
+            let marks = Marks::for_lesson(tr, &placed.lesson.id, events);
             column = column.child(placed_block(s, t, &placed, &marks, (detailed, narrow)));
         }
         columns = columns.child(column);

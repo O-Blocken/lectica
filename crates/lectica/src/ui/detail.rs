@@ -33,7 +33,7 @@ pub fn slide_over(s: &App, t: &Theme) -> Option<El> {
 fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     let tr = s.tr();
     let events = s.events();
-    let marks = Marks::for_lesson(&lesson.id, &events);
+    let marks = Marks::for_lesson(tr, &lesson.id, &events);
     let cancelled = lesson.is_cancelled() || marks.cancelled;
 
     let mut chips: Vec<El> = Vec::new();

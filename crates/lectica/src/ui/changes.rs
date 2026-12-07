@@ -66,7 +66,7 @@ pub fn describe(tr: &I18n, t: &Theme, event: &ScheduleEvent) -> Described {
                 ("weekday", &timeline::long_weekday(tr, lesson.time.date())),
                 (
                     "from",
-                    &timeline::speakable(tr, &timeline::clock_range(from)),
+                    &timeline::speakable(tr, &timeline::spoken_range_from(tr, from, to)),
                 ),
                 ("to", &timeline::speakable(tr, &timeline::clock_range(to))),
             ],
@@ -124,7 +124,7 @@ fn describe_visual(
             detail: format!(
                 "{} · {} → {}",
                 when(lesson),
-                timeline::clock_range(from),
+                timeline::clock_range_from(tr, from, to),
                 timeline::clock_range(to)
             ),
             spoken: String::new(),

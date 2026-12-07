@@ -111,7 +111,7 @@ fn render_single(tr: &I18n, day: DayRelation, change: &SingleChange) -> (String,
         ChangeKind::TimeShifted => {
             let previous = change
                 .previous_time
-                .map(|range| timeline::clock_range(&range))
+                .map(|range| timeline::clock_range_from(tr, &range, &change.time))
                 .unwrap_or_default();
             i18n::fmt(
                 tr,

@@ -57,11 +57,21 @@ pub fn school_day(date: Date) -> Date {
 }
 
 /// The next (`dir > 0`) or previous (`dir < 0`) school day, skipping weekends.
+///
+/// `dir == 0` stays put (mapping a weekend to its school day), and a saturating `Date::MIN` /
+/// `Date::MAX` edge ends the walk instead of looping forever.
 pub fn step_school_day(date: Date, dir: i32) -> Date {
     let dir = dir.signum();
+    if dir == 0 {
+        return school_day(date);
+    }
     let mut d = add_days(date, dir);
     while is_weekend(d) {
-        d = add_days(d, dir);
+        let next = add_days(d, dir);
+        if next == d {
+            return d;
+        }
+        d = next;
     }
     d
 }
@@ -153,6 +163,25 @@ pub fn clock_range(range: &TimeRange) -> String {
     format!("{}–{}", clock(range.start), clock(range.end))
 }
 
+/// `08:15–09:45`, prefixed with the short weekday (`Tue 08:15–09:45`) when the range falls on
+/// a different day than `other`: a cross-day shift must say which day it came from.
+pub fn clock_range_from(tr: &I18n, range: &TimeRange, other: &TimeRange) -> String {
+    if range.date() == other.date() {
+        clock_range(range)
+    } else {
+        format!("{} {}", short_weekday(tr, range.date()), clock_range(range))
+    }
+}
+
+/// Like [`clock_range_from`], but with the full weekday for screen readers.
+pub fn spoken_range_from(tr: &I18n, range: &TimeRange, other: &TimeRange) -> String {
+    if range.date() == other.date() {
+        clock_range(range)
+    } else {
+        format!("{} {}", long_weekday(tr, range.date()), clock_range(range))
+    }
+}
+
 pub fn minute_of_day(dt: DateTime) -> i32 {
     i32::from(dt.hour()) * 60 + i32::from(dt.minute())
 }
@@ -218,7 +247,13 @@ pub fn layout_day<'a>(
         }
         cluster_end = Some(cluster_end.map_or(lesson.time.end, |e| e.max(lesson.time.end)));
         let from = (minute_of_day(lesson.time.start) - start_hour * 60) as f32;
-        let minutes = (minute_of_day(lesson.time.end) - minute_of_day(lesson.time.start)).max(15);
+        let end_min = if lesson.time.end.date() > lesson.time.start.date() {
+            // A lesson that spans midnight runs to the end of the day, matching `hour_range`.
+            24 * 60
+        } else {
+            minute_of_day(lesson.time.end)
+        };
+        let minutes = (end_min - minute_of_day(lesson.time.start)).max(15);
         placed.push(Placed {
             lesson,
             lane,
@@ -251,17 +286,29 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn for_lesson(id: &LessonId, events: &[ScheduleEvent]) -> Marks {
+    /// Fold the change events that mention one lesson into its marks.
+    ///
+    /// Events arrive newest first (the change log's order) and are folded oldest first, so the
+    /// newest change of each kind wins over stale deltas, and a later `LessonAdded` reinstates a
+    /// lesson an earlier cancellation had marked.
+    pub fn for_lesson(tr: &I18n, id: &LessonId, events: &[ScheduleEvent]) -> Marks {
         let mut marks = Marks::default();
-        for event in events.iter().filter(|e| &e.lesson().id == id) {
+        for event in events.iter().rev().filter(|e| &e.lesson().id == id) {
             match event {
                 ScheduleEvent::LessonCancelled { .. } => marks.cancelled = true,
-                ScheduleEvent::LessonAdded { .. } => marks.added = true,
+                ScheduleEvent::LessonAdded { .. } => {
+                    marks.added = true;
+                    marks.cancelled = false;
+                }
                 ScheduleEvent::RoomChanged { from, to, .. } => {
                     marks.room_delta = Some(format!("{} → {}", rooms(from), rooms(to)));
                 }
                 ScheduleEvent::TimeShifted { from, to, .. } => {
-                    marks.time_delta = Some(format!("{} → {}", clock_range(from), clock_range(to)));
+                    marks.time_delta = Some(format!(
+                        "{} → {}",
+                        clock_range_from(tr, from, to),
+                        clock_range(to)
+                    ));
                     marks.time_short = Some(format!("{} → {}", clock(from.start), clock(to.start)));
                 }
                 ScheduleEvent::TeacherChanged { from, to, .. } => {
@@ -411,6 +458,30 @@ mod tests {
     }
 
     #[test]
+    fn school_day_stepping_never_loops() {
+        // A zero step on a weekend used to spin forever in the weekend-skipping loop.
+        assert_eq!(step_school_day(date(2026, 12, 12), 0), date(2026, 12, 14));
+        assert_eq!(step_school_day(date(2026, 12, 13), 0), date(2026, 12, 14));
+        assert_eq!(step_school_day(date(2026, 12, 9), 0), date(2026, 12, 9));
+    }
+
+    #[test]
+    fn midnight_spanning_lessons_keep_their_height() {
+        let late = lesson(
+            "late",
+            date(2026, 12, 9).at(23, 0, 0, 0),
+            date(2026, 12, 10).at(0, 30, 0, 0),
+        );
+        assert_eq!(hour_range([&late]), (8, 24), "the axis widens to midnight");
+        let placed = layout_day(vec![&late], 23, 60.0);
+        let height = placed[0].height;
+        assert!(
+            (height - 60.0).abs() < 0.01,
+            "23:00 to midnight is one full hour, not the 15-minute minimum: {height}"
+        );
+    }
+
+    #[test]
     fn hour_range_defaults_and_expands() {
         let day = date(2026, 12, 9);
         let normal = lesson("a", day.at(8, 15, 0, 0), day.at(9, 45, 0, 0));
@@ -456,25 +527,89 @@ mod tests {
     fn marks_fold_events_by_lesson() {
         let day = date(2026, 12, 9);
         let l = lesson("a", day.at(12, 10, 0, 0), day.at(13, 40, 0, 0));
+        // Newest first, like the change log hands them out.
+        let events = vec![
+            ScheduleEvent::NoteUpdated {
+                lesson: l.clone(),
+                from: None,
+                to: Some("x".to_owned()),
+            },
+            ScheduleEvent::RoomChanged {
+                lesson: l.clone(),
+                from: vec!["B12".to_owned()],
+                to: vec!["C04".to_owned()],
+            },
+        ];
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
+        assert_eq!(marks.room_delta.as_deref(), Some("B12 → C04"));
+        assert!(marks.changed() && marks.note_updated && !marks.cancelled && !marks.added);
+        assert_eq!(
+            Marks::for_lesson(&en(), &LessonId("zzz".into()), &events),
+            Marks::default()
+        );
+    }
+
+    #[test]
+    fn marks_keep_the_newest_delta_and_reinstate_readded_lessons() {
+        let day = date(2026, 12, 9);
+        let l = lesson("a", day.at(12, 10, 0, 0), day.at(13, 40, 0, 0));
+        // A room change yesterday and another today: the newest one must win.
         let events = vec![
             ScheduleEvent::RoomChanged {
                 lesson: l.clone(),
                 from: vec!["B12".to_owned()],
                 to: vec!["C04".to_owned()],
             },
-            ScheduleEvent::NoteUpdated {
+            ScheduleEvent::RoomChanged {
                 lesson: l.clone(),
-                from: None,
-                to: Some("x".to_owned()),
+                from: vec!["A1".to_owned()],
+                to: vec!["B12".to_owned()],
             },
         ];
-        let marks = Marks::for_lesson(&l.id, &events);
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
         assert_eq!(marks.room_delta.as_deref(), Some("B12 → C04"));
-        assert!(marks.changed() && marks.note_updated && !marks.cancelled && !marks.added);
-        assert_eq!(
-            Marks::for_lesson(&LessonId("zzz".into()), &events),
-            Marks::default()
+
+        // Cancelled, then reinstated: the lesson is active again and must not render cancelled.
+        let events = vec![
+            ScheduleEvent::LessonAdded { lesson: l.clone() },
+            ScheduleEvent::LessonCancelled { lesson: l.clone() },
+        ];
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
+        assert!(marks.added);
+        assert!(!marks.cancelled, "a later addition reinstates the lesson");
+
+        // Cancelled after being added stays cancelled.
+        let events = vec![
+            ScheduleEvent::LessonCancelled { lesson: l.clone() },
+            ScheduleEvent::LessonAdded { lesson: l.clone() },
+        ];
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
+        assert!(marks.cancelled && marks.added);
+    }
+
+    #[test]
+    fn cross_day_time_shifts_name_the_day_they_came_from() {
+        let wed = date(2026, 12, 9);
+        let l = lesson("a", wed.at(8, 15, 0, 0), wed.at(9, 45, 0, 0));
+        let from = TimeRange::new(
+            date(2026, 12, 8).at(8, 15, 0, 0),
+            date(2026, 12, 8).at(9, 45, 0, 0),
         );
+        let events = vec![ScheduleEvent::TimeShifted {
+            lesson: l.clone(),
+            from,
+            to: l.time,
+        }];
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
+        assert_eq!(
+            marks.time_delta.as_deref(),
+            Some("Tue 08:15–09:45 → 08:15–09:45"),
+            "a cross-day shift names the old day; the lesson header already names the new one"
+        );
+
+        let same_day = TimeRange::new(wed.at(12, 10, 0, 0), wed.at(13, 40, 0, 0));
+        assert_eq!(clock_range_from(&en(), &same_day, &l.time), "12:10–13:40");
+        assert_eq!(clock_range_from(&en(), &from, &l.time), "Tue 08:15–09:45");
     }
 
     #[test]
@@ -493,7 +628,7 @@ mod tests {
                 to: TimeRange::new(day.at(13, 55, 0, 0), day.at(15, 25, 0, 0)),
             },
         ];
-        let marks = Marks::for_lesson(&l.id, &events);
+        let marks = Marks::for_lesson(&en(), &l.id, &events);
         assert_eq!(
             marks.spoken(&en()),
             [
