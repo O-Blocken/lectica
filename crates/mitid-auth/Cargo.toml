@@ -25,7 +25,11 @@ hex = { workspace = true }
 qrcode = { workspace = true }
 html5gum = { workspace = true }
 
+[features]
+fuzzing = []
+
 [dev-dependencies]
+proptest = { workspace = true }
 tokio = { workspace = true }
 
 [lints]
