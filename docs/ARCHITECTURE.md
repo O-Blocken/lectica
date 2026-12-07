@@ -5,8 +5,10 @@
 > Status: early implementation. The workspace builds and its offline tests pass. The Studica schedule API,
 > KMD OAuth2 and the MitID-route login chain (Studica -> KMD identity -> Unilogin -> NemLog-in -> MitID) are
 > mapped from sanitized captures and implemented. The desktop app wires the real login, token refresh and
-> Studica schedule source, with replayed fixtures and loopback mocks covering the full chain. No live login
-> has completed yet (the first attempt reached MitID's app step). `LECTICA_DEMO=1` keeps the deterministic demo source and scripted login for demos and tests.
+> Studica schedule source, with replayed fixtures and loopback mocks covering the full chain. A live owner
+> run completed MitID approval, SRP/verify, finalization, SAML return, state validation and the KMD OAuth
+> token exchange; the post-exchange session bootstrap is still being verified. `LECTICA_DEMO=1` keeps the
+> deterministic demo source and scripted login for demos and tests.
 > Update the "Current contents" column as files land. Rows marked *Planned* are paths the specs name that do not exist yet.
 
 | Path | Purpose | Current contents |
@@ -54,7 +56,7 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | `mitid-auth` | `thiserror`, `serde`, `serde_json`, `reqwest` (rustls, cookies), `url`, `rand`, `tracing`, `sha2`, `hmac`, `aes-gcm`, `num-bigint`, `base64`, `hex`, `qrcode`, `html5gum` (HTML form parsing); dev: `tokio`, `proptest` |
 | `studica-api` | `thiserror`, `serde`, `serde_json`, `reqwest`, `url`, `tracing`, `httpdate`, `zeroize`, `base64`, `rand`, `sha2` (PKCE), `jiff`, `uuid` (correlation ids); dev: `wiremock`, `tokio` |
 | `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing`; dev: `wiremock`, `proptest` |
-| `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; dev: `wiremock`, `num-bigint` |
+| `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune`, `rune-notify` and `rune-i18n` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; build: `rune-i18n` (`codegen`), `serde_json` (catalog key constants); dev: `wiremock`, `num-bigint` |
 
 Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
 
@@ -66,22 +68,22 @@ integrations and uses Vulkan; Mesa's software Vulkan driver is enough on Ubuntu.
 
 ## `mitid-auth`
 
-Implemented from public, MIT-licensed reverse-engineering references (listed in `docs/research/MITID_PROTOCOL.md`) and corrected against a sanitized live capture of the MitID route; not yet run against live MitID.
+Implemented from public, MIT-licensed reverse-engineering references (listed in `docs/research/MITID_PROTOCOL.md`) and corrected against sanitized live captures of the MitID route; a live owner run reached a successful KMD OAuth token exchange.
 
 | File | Contents |
 | --- | --- |
-| `src/api.rs` | Every MitID endpoint path and wire DTO |
+| `src/api.rs` | Every MitID endpoint path and wire DTO; broker-supplied API origins restricted to HTTPS hosts on the `mitid.dk` domain boundary, alternate poll hosts allowed within that domain, same-origin custom endpoints for offline tests |
 | `src/srp.rs` | MitID's 4096-bit SRP-6a variant (`SrpClient`), including its decimal/hex encodings and server-proof check |
 | `src/crypto.rs` | App-response password derivation, flow-value HMAC, AES-256-GCM signature encryption |
 | `src/qr.rs` | Two-frame QR payloads from the channel binding value, and `QrMatrix` bit matrices for the UI to draw |
-| `src/flow.rs` | Caller-driven `MitIdClient::begin -> poll -> finish` state machine (`AppChallenge`, public `CodeAppChallenge::new` with redacted `Debug`, `PollOutcome`) |
-| `src/transport.rs` | `HttpTransport` trait and the cookie-keeping `ReqwestTransport`: manual redirects, form posts, response `Location` |
+| `src/flow.rs` | Caller-driven `MitIdClient::begin -> poll -> finish` state machine (`AppChallenge`, public `CodeAppChallenge::new` with redacted `Debug`, `PollOutcome`); a transient poll failure yields up to two short-delay retries with the same ticket and update count |
+| `src/transport.rs` | `HttpTransport` trait and the cookie-keeping `ReqwestTransport`: manual redirects, form posts, response `Location`, 10 s connect / 30 s request timeouts (60 s long-poll override), typed stalls, streamed body caps (8 MiB JSON, 2 MiB HTML), configurable desktop-browser User-Agent |
 | `src/studica.rs` | `StudicaLogin::{start, submit_username, poll, finish}`: drives the whole chain from a KMD authorize URL to `AuthorizationResponse { code, state }` (redacted `Debug`) without following the final redirect to Studica |
 | `src/html.rs` | Auto-submit form extraction (action, method, hidden inputs) over `html5gum` |
 | `src/broker.rs` | `BrokerParameters` (from NemLog-in's `Aux`), `UniloginBroker`, `AuthResult` |
 | `src/error.rs` | `MitIdError`, including `BotChallenge` for STIL's `security-check.stil.dk` |
 | `src/fuzzing.rs` | Feature-gated (`fuzzing`) entry points for the `cargo-fuzz` targets |
-| `tests/` | Offline tests: SRP and crypto golden vectors, `proptest` SRP encoding round-trips (`srp_props.rs`), QR matrices, flow with a mocked transport, broker parsing, and `studica_login.rs` replaying a synthetic 29-request chain (`tests/fixtures/`) including cancel, bot-check and unexpected-page errors |
+| `tests/` | Offline tests: SRP and crypto golden vectors, `proptest` SRP encoding round-trips (`srp_props.rs`), QR matrices, flow with a mocked transport (including alternate MitID hosts and same-ticket retries), broker parsing, origin/poll rejection, stalled-loopback timeout and body caps, desktop UA defaults/overrides, and `studica_login.rs` replaying a synthetic 29-request chain (`tests/fixtures/`) including cancel, bot-check and unexpected-page errors |
 | `fuzz/` | Standalone `cargo-fuzz` crate (excluded from the workspace) with `html_forms`, `broker_aux`, and `mitid_dtos` targets and synthetic seed corpora |
 
 ## `studica-api`
@@ -90,11 +92,11 @@ Endpoints and field names live only under `src/models/`; see `docs/research/STUD
 
 | File | Contents |
 | --- | --- |
-| `src/auth.rs` | KMD OAuth2: `OAuthConfig::studica`, `OAuthClient::{authorize_request, exchange_code, refresh}`, `PkceVerifier` (S256), `TokenSet` (redacted); `invalid_grant` on refresh -> `AuthError::RefreshTokenExpired` |
-| `src/client.rs` | `ClientConfig` (with `with_school_code`), `StudicaClient::{new, send_json, send_json_with_body, set_session, session}` plus typed calls (`available_schools`, `authorization_claims`, `student_profile_for_student`, `session_plan`, `employee_names`, `school_hour_entry_times`, `room_designations`). Sends `X-Selected-SchoolCode` and a fresh `X-Correlation-Id` per request. Maps 401/403, auth redirects and HTML-instead-of-JSON to `Unauthorized`, 429 to `RateLimited` (both `Retry-After` forms), decode failures to `SchemaChanged`. Follows no redirects, retries nothing |
-| `src/session.rs` | `Session`: cookies and/or bearer token; redacted `Debug`, no `Display`, zeroized on drop |
-| `src/error.rs` | `ApiError` (`Unauthorized`, `RateLimited`, `SchemaChanged` with a redacted `DecodeError`, `Http`, `Network`) |
-| `src/models/` | `Endpoint` descriptor and `render_path`; DTOs in `auth`, `permission`, `student`, `schedule`, `administration`, with `temporal` date/time parsing and `null_default` for explicit JSON `null`s on optional fields; `test_double` exists only under `cfg(test)` |
+| `src/auth.rs` | KMD OAuth2: `OAuthConfig::studica`, `OAuthClient::{authorize_request, exchange_code, refresh}`, `PkceVerifier` (S256), `TokenSet` (redacted); `invalid_grant` on refresh -> `AuthError::RefreshTokenExpired`; connect/request timeouts and an 8 MiB token-response cap. ID tokens are not consumed, so nonce verification is documented as a prerequisite for any future ID-token use |
+| `src/client.rs` | `ClientConfig` (with `with_school_code`), `StudicaClient::{new, send_json, send_json_with_body, set_session, session}` plus typed calls (`available_schools`, `authorization_claims`, `student_profile_for_student`, `session_plan`, `employee_names`, `school_hour_entry_times`, `room_designations`). Sends `X-Selected-SchoolCode` and a fresh `X-Correlation-Id` per request. Maps 401/403, auth redirects and HTML-instead-of-JSON to `Unauthorized`, 429 to `RateLimited` (both `Retry-After` forms), decode failures to `SchemaChanged`. Follows no redirects, retries nothing, streams JSON into an 8 MiB cap |
+| `src/session.rs` | `Session`: cookies and/or bearer token; redacted `Debug`, no `Display`, zeroized on drop. `SecretString` and `scrub_bytes` cover the app's owned refresh-token copies and serialization buffers |
+| `src/error.rs` | `ApiError` (`Unauthorized`, `RateLimited`, `SchemaChanged` with a redacted `DecodeError`, `ResponseTooLarge`, `Http`, `Network`) |
+| `src/models/` | `Endpoint` descriptor and `render_path`; DTOs in `auth`, `permission`, `student`, `schedule`, `administration`, with `temporal` date/time parsing and `null_default` for explicit JSON `null`s on optional fields; raw token `Debug` is redacted; `test_double` exists only under `cfg(test)` |
 | `src/tests.rs`, `tests/` | `wiremock` tests for every status mapping, OAuth exchange/refresh, typed calls against `fixtures/`, schema-drift tolerance tests (`schema_drift.rs`) covering missing, `null`, and unknown fields for every model, and secrets staying out of `Debug` and error text |
 
 ## `studica-core`
@@ -103,27 +105,30 @@ Endpoints and field names live only under `src/models/`; see `docs/research/STUD
 | --- | --- |
 | `src/model.rs` | Shared contract: `Lesson`, `LessonId`, `TimeRange`, `LessonStatus`, `ScheduleSnapshot`, `ScheduleEvent` (six variants), `Priority`. Times are Danish wall-clock `jiff::civil` values |
 | `src/diff.rs` | `diff(prev, next) -> Vec<ScheduleEvent>`: pure, deterministic, compares only the overlap of the two snapshot windows |
-| `src/notify.rs` | `coalesce(events, now) -> Vec<Notification>`: high-priority, still-relevant events grouped per day into single or summary toasts |
-| `src/cache.rs` | `Cache` over SQLite (WAL, `busy_timeout`, incremental vacuum): snapshots by date window with presence markers (including empty snapshots), change log with seen flags and priority, last-sync time; daily retention (`prune` -> `PruneReport`: lessons 28 days back to 56 ahead, change log 90 days or newest 500, never unseen high-priority entries) and persisted employee/room/school-hour lookups with a 7-day TTL (values never logged); `CoreError` |
+| `src/notify.rs` | `coalesce(events, now) -> Vec<Notification>`: high-priority, still-relevant events grouped per day into one structured toast per day (`Content::Single` / `Content::Summary` with counts per kind and room-move details, `DayRelation` today/tomorrow/date). Language-free: the app renders the wording from its catalogs |
+| `src/cache.rs` | `Cache` over SQLite (WAL, `busy_timeout`, incremental vacuum): snapshots by date window with presence markers (including empty snapshots), change log with seen flags and priority, last-sync time; daily retention (`prune` -> `PruneReport`: lessons 28 days back to 56 ahead, change log 90 days or newest 500, never unseen high-priority entries) and persisted employee/room/school-hour lookups with a 7-day TTL (values never logged); `purge` clears every user-data table on sign-out; file mode 0600 on Unix; `CoreError` |
 | `src/poller.rs` | `ScheduleSource` trait; baseline-aware `Poller` (a window's first snapshot emits no events/toasts), adaptive `base_interval` + jitter exposed as `PollOutcome::next_delay`, `pause(PauseReason)`/`resume`, exactly-once 401 pause, backoff, sync-now and wake triggers; runs `Cache::run_daily_maintenance` at most once a day after a successful sync |
 | `src/studica_source.rs` | `StudicaSource::new(client, entity_id)` (in-memory lookups) or `with_cache(client, entity_id, cache)` (lookups persisted in SQLite): `ScheduleSource` over `SessionPlan`, resolving teachers, rooms and school-hour times into `Lesson`s; maps API errors to `SourceError`. Homework is not in the captured data, so `has_homework` is always false |
 | `migrations/0001_init.sql`, `0002_bounded_storage.sql` | Initial schema; then change-log priority (backfilled) and lookup tables. Applied in order in a transaction, tracked with `PRAGMA user_version` |
-| `tests/` | Offline tests for diff, notify, cache (retention edges, migration upgrade, lookup persistence), poller, `StudicaSource` (from `fixtures/`, incl. warm-cache restarts), and `proptest` property tests for `diff` and `coalesce` (`proptest_diff_notify.rs`) |
+| `tests/` | Offline tests for diff, notify, cache (retention edges, migration upgrade, lookup persistence, sign-out purge and Unix file modes), poller, `StudicaSource` (from `fixtures/`, incl. warm-cache restarts), and `proptest` property tests for `diff` and `coalesce` (`proptest_diff_notify.rs`) |
 
 ## `lectica`
 
 | File | Contents |
 | --- | --- |
-| `src/main.rs` | Entry point: single instance, tray, toasts and backend start only for non-headless runs. Real mode is the default; `LECTICA_DEMO=1` selects demo mode and `LECTICA_DEMO_CHANGES=1` implies it |
+| `src/main.rs` | Entry point: single instance, tray, toasts and backend start only for non-headless runs. Real mode is the default; `LECTICA_DEMO=1` selects demo mode and `LECTICA_DEMO_CHANGES=1` implies it. Real and demo use separate cache files with a debug log containing only the cache category |
 | `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape); `poll` drains backend events, applies startup session state, school selection and attempt-scoped login outcomes, and opens login on expiry/sign-out |
-| `src/backend.rs` | One background thread and Tokio runtime owning `AppSource` (`Demo` or boxed `Real`), `Poller`, SQLite `Cache`, token store and shared settings. UI commands/events use channels plus a dedicated attempt-numbered login-cancellation channel. Runs the real login driver and silent session bootstrap; `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it) |
-| `src/real.rs` | Real session controller and source: PKCE/`StudicaLogin` driver with state validation, redacted hop diagnostics, in-memory access tokens, refresh-token persistence and rotation, silent/near-expiry/401 refresh, school discovery and profile-verified student entity selection. `RealSource` delegates to core's `StudicaSource`; sign-out drops secrets and cached identity |
-| `src/real/tests.rs` | Offline integration tests replaying `mitid-auth`'s synthetic chain and using loopback `wiremock` OAuth/Studica endpoints plus in-memory credentials: end-to-end schedule poll, state mismatch, cancellation, refresh/rotation/expiry, 401 retry, multiple schools and sign-out |
-| `src/settings.rs` | `Settings` and atomic TOML persistence (`settings.toml` in the config dir; corrupt file falls back to defaults). Stores preferences and only non-secret school/student-entity IDs, never tokens or usernames; shared with the real source |
-| `src/platform/` | `tray.rs` (next-class header, menu, alert icon), `notify.rs` (toasts, one session-expired toast), `keyring.rs` (`TokenStore`: versioned refresh token plus optional absolute expiry in the OS credential store, redacted `Debug`), `autostart.rs` (opt-in login item) |
-| `src/timeline.rs` | ISO weeks, the auto-expanding hour axis, lane layout for overlapping lessons, change marks per lesson |
+| `src/backend.rs` | One background thread and Tokio runtime owning `AppSource` (`Demo` or boxed `Real`), `Poller`, SQLite `Cache`, token store and shared settings. UI commands/events use channels plus a dedicated attempt-numbered login-cancellation channel. Runs the real login driver and silent session bootstrap; `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it). Selects `cache.db` vs `cache-demo.db`, restricts the data directory on Unix, and purges disk + in-memory schedule state on sign-out |
+| `src/real.rs` | Real session controller and source: PKCE/`StudicaLogin` driver with constant-time state validation, ten-minute overall deadline, redacted hop diagnostics and detailed `LoginError` categories for protocol, token persistence, school discovery, claims, profile and schedule bootstrap. In-memory access tokens, zeroized refresh-token persistence and rotation, silent/near-expiry/401 refresh, school discovery and profile-verified student entity selection. `RealSource` delegates to core's `StudicaSource::with_cache` using a second SQLite connection; sign-out drops secrets and cached identity, and a non-secret marker blocks silent refresh after a failed credential deletion |
+| `src/real/tests.rs` | Offline integration tests replaying `mitid-auth`'s synthetic chain and using loopback `wiremock` OAuth/Studica endpoints plus in-memory credentials: end-to-end schedule poll, state mismatch and error categories, cancellation, overall timeout, refresh/rotation/expiry, 401 retry, multiple schools, failed-delete marker, persisted-lookup restart and sign-out |
+| `src/settings.rs` | `Settings` and atomic TOML persistence (`settings.toml` in the config dir; corrupt file falls back to defaults). Stores preferences and only non-secret school/student-entity IDs, never tokens or usernames; shared with the real source. Includes the `language` preference (`system` / `da` / `en`, `LanguagePref`; missing key loads as `system`) |
+| `src/i18n.rs` | Message-catalog access (`rune-i18n`): the embedded catalog from `build.rs`, `APP_NAME` (the single app-name constant, passed to catalogs as `{{app}}`), compile-time key constants (`k`, `p`), `t`/`fmt`/`count` template helpers, localized weekday/month names, and `LanguagePref` -> locale resolution (System negotiates `system_languages()`) |
+| `build.rs` | Compiles `i18n/` into the embedded `rune-i18n` catalog and generates the key constants (`OUT_DIR/keys.rs`, `plurals.rs`) from the source catalog |
+| `i18n/` | Message catalogs: `locales.json` (locale list) and one flat JSON per locale per layer (`app/en.json` source/fallback, `app/da.json`). A new language is one more `<id>.json` plus one `locales.json` entry |
+| `src/platform/` | `tray.rs` (next-class header, menu, alert icon; wording from the catalogs), `notify.rs` (renders `studica-core`'s structured notifications into localized toast titles/bodies plus one session-expired toast), `keyring.rs` (`TokenStore`: raw refresh-token chunks of at most 2,048 bytes plus a version/checksum/expiry header written last, legacy single-record reads, stale-chunk cleanup on overwrite/delete, redacted `Debug`, zeroized owned secrets and JSON buffers), `autostart.rs` (opt-in login item) |
+| `src/timeline.rs` | ISO weeks, the auto-expanding hour axis, lane layout for overlapping lessons, change marks per lesson; localized weekday/month names, week/day titles and the spoken forms (`speakable`, `Marks::spoken`) through the catalogs |
 | `src/demo.rs` | Fake demo week and change events covering all six variants |
-| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `week-rail`, `settings`, `login-username`, `login-openapp`, `login-codeapp`, `login-qr`, `login-qr-b`, `login-approving`, `login-rejected`, `login-expired`, `login-botcheck`, `login-signing-in`, `login-school` |
+| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `week-rail`, `settings`, `login-username`, `login-openapp`, `login-codeapp`, `login-qr`, `login-qr-b`, `login-approving`, `login-rejected`, `login-expired`, `login-botcheck`, `login-signing-in`, `login-school`. `LECTICA_LANG=da` (or `en`) forces the interface language of a headless render; without it scenes stay English |
 | `src/ui/theme.rs` | Semantic dark-mode tokens and type scale; `install` applies the OS text-size setting as a layout zoom and makes Enter activate the focused control |
 | `src/ui/shell.rs`, `widgets.rs` | Sidebar (collapsible to the 56 px rail, folded automatically below `shell::COMPACT_W`), top bar with a polite live region, landmarks, shared controls (one-Tab-stop segmented toggle with arrow keys, buttons, badges, icons) |
 | `src/ui/schedule.rs`, `detail.rs` | Week grid (per-day headings and lesson lists for screen readers; compact rows below `schedule::NARROW_W`) and day view; lesson detail slide-over with focus moved in and restored on close |
