@@ -15,6 +15,12 @@ Lectica is a Cargo workspace with four strictly separated crates:
 | `studica-core` | Local SQLite cache, schedule diff engine, notification coalescing, background poller. |
 | `lectica` | The desktop app: Rune UI plus tray, notifications, keyring and autostart. |
 
+## Using AI coding agents
+
+If you are using an AI coding agent (Claude Code, Cursor, Codex, Renai, etc.), point it at [`AGENTS.md`](../AGENTS.md) before making changes. It contains the workspace constraints, crate boundaries, and required verification commands in a format tailored for agents.
+
+You are still responsible for reviewing, testing, and understanding every line in your pull request.
+
 ## Ground rules
 
 These are not up for debate in a pull request. If you think one should change, open an issue first.
