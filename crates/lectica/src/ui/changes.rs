@@ -18,6 +18,8 @@ pub struct Described {
     pub ink: Color,
     pub title: &'static str,
     pub detail: String,
+    /// `detail` as a screen reader should say it: weekdays in full, no arrows or dashes.
+    pub spoken: String,
 }
 
 pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
@@ -28,6 +30,43 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
             timeline::clock_range(&lesson.time)
         )
     };
+    let said_when = |lesson: &studica_core::model::Lesson| {
+        timeline::speakable(&format!(
+            "{} {}",
+            timeline::long_weekday(lesson.time.date()),
+            timeline::clock_range(&lesson.time)
+        ))
+    };
+    let mut described = describe_visual(t, event, &when);
+    described.spoken = match event {
+        ScheduleEvent::RoomChanged { lesson, from, to } => format!(
+            "{}, room changed from {} to {}",
+            said_when(lesson),
+            timeline::rooms(from),
+            timeline::rooms(to)
+        ),
+        ScheduleEvent::TimeShifted { lesson, from, to } => format!(
+            "{}, was {}, now {}",
+            timeline::long_weekday(lesson.time.date()),
+            timeline::speakable(&timeline::clock_range(from)),
+            timeline::speakable(&timeline::clock_range(to))
+        ),
+        ScheduleEvent::TeacherChanged { lesson, from, to } => format!(
+            "{}, teacher changed from {} to {}",
+            said_when(lesson),
+            timeline::teachers(from),
+            timeline::teachers(to)
+        ),
+        _ => timeline::speakable(&described.detail),
+    };
+    described
+}
+
+fn describe_visual(
+    t: &Theme,
+    event: &ScheduleEvent,
+    when: &dyn Fn(&studica_core::model::Lesson) -> String,
+) -> Described {
     match event {
         ScheduleEvent::LessonCancelled { lesson } => Described {
             glyph: Glyph::Close,
@@ -35,6 +74,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
             ink: t.status_cancelled_text,
             title: "Cancelled",
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
+            spoken: String::new(),
         },
         ScheduleEvent::RoomChanged { lesson, from, to } => Described {
             glyph: Glyph::Pin,
@@ -47,6 +87,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
                 timeline::rooms(from),
                 timeline::rooms(to)
             ),
+            spoken: String::new(),
         },
         ScheduleEvent::TimeShifted { lesson, from, to } => Described {
             glyph: Glyph::Clock,
@@ -59,6 +100,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
                 timeline::clock_range(from),
                 timeline::clock_range(to)
             ),
+            spoken: String::new(),
         },
         ScheduleEvent::LessonAdded { lesson } => Described {
             glyph: Glyph::Plus,
@@ -66,6 +108,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
             ink: t.status_added_text,
             title: "Lesson added",
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
+            spoken: String::new(),
         },
         ScheduleEvent::TeacherChanged { lesson, from, to } => Described {
             glyph: Glyph::User,
@@ -78,6 +121,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
                 timeline::teachers(from),
                 timeline::teachers(to)
             ),
+            spoken: String::new(),
         },
         ScheduleEvent::NoteUpdated { lesson, to, .. } => Described {
             glyph: Glyph::Note,
@@ -88,6 +132,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
                 Some(note) => format!("{} · “{}”", when(lesson), note),
                 None => format!("{} · note removed", when(lesson)),
             },
+            spoken: String::new(),
         },
     }
 }
@@ -130,29 +175,43 @@ fn day_heading(now: DateTime, at: DateTime) -> String {
 pub fn changes(s: &App, t: &Theme) -> El {
     let mut feed = col()
         .key("changes/feed")
-        .role("feed")
+        .role("group")
         .label("Schedule changes, newest first")
         .w_full()
         .max_w(820.0)
         .px(space::S6)
         .py(space::S4)
         .gap(space::S2);
-    let mut last_day = None;
+    // One section per day: a heading, then that day's entries as a list.
+    let mut day_section: Option<(jiff::civil::Date, El, El)> = None;
     for (i, entry) in s.changes.iter().enumerate() {
         let day = entry.detected_at.date();
-        if last_day != Some(day) {
-            last_day = Some(day);
-            feed = feed.child(
-                text(day_heading(s.now, entry.detected_at))
+        let item = col()
+            .role("listitem")
+            .w_full()
+            .child(entry_row(s, t, i, entry));
+        match day_section.take() {
+            Some((d, head, list)) if d == day => day_section = Some((d, head, list.child(item))),
+            previous => {
+                if let Some((_, head, list)) = previous {
+                    feed = feed.child(col().gap(space::S2).child(head).child(list));
+                }
+                let label = day_heading(s.now, entry.detected_at);
+                let head = text(label)
                     .key(format!("changes/day/{day}"))
                     .role("heading")
+                    .level(2)
                     .font(ty::sm(650.0))
                     .color(t.text_secondary)
                     .mt(if i == 0 { 0.0 } else { space::S3 })
-                    .mb(2.0),
-            );
+                    .mb(2.0);
+                let list = col().role("list").w_full().gap(space::S2).child(item);
+                day_section = Some((day, head, list));
+            }
         }
-        feed = feed.child(entry_row(s, t, i, entry));
+    }
+    if let Some((_, head, list)) = day_section {
+        feed = feed.child(col().gap(space::S2).child(head).child(list));
     }
     if s.changes.is_empty() {
         feed = feed.child(
@@ -177,9 +236,14 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
     let high = entry.event.priority() == Priority::High;
     let id = lesson.id.clone();
     let stamp = when_detected(s.now, entry.detected_at);
+    // Priority is said in words (the card styling is only a second cue), then the change.
     let label = format!(
-        "{}, {}. {}. Detected {}",
-        lesson.subject, d.title, d.detail, stamp
+        "{}, {}, {} priority. {}. Detected {}",
+        lesson.subject,
+        d.title.to_lowercase(),
+        if high { "high" } else { "low" },
+        d.spoken.trim_end_matches(['.', ' ']),
+        timeline::speakable(&stamp)
     );
 
     let chip = row()
@@ -214,10 +278,11 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
             t.text_secondary
         }));
     let body = col().grow(1.0).min_w(0.0).gap(2.0).child(heading).child(
+        // Wraps rather than truncating, so a long note stays readable at a larger text size.
         text(d.detail)
             .font(ty::sm(400.0))
             .color(t.text_secondary)
-            .truncate(),
+            .wrap(),
     );
     let stamp_text = text(stamp).font(ty::xs(500.0)).color(t.text_secondary);
 

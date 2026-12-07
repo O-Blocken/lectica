@@ -159,10 +159,19 @@ pub fn badge(label: &str, color: Color, ink: Color) -> El {
     row()
         .h(18.0)
         .px(6.0)
+        .shrink()
         .center()
         .radius(radius::SM)
         .fill(color.alpha(0.16))
-        .child(text(label).font(ty::xs(600.0)).color(ink))
+        // Shrinks with an ellipsis rather than spilling out of a narrow lesson block.
+        .child(
+            text(label)
+                .font(ty::xs(600.0))
+                .color(ink)
+                .truncate()
+                .shrink()
+                .grow(1.0),
+        )
 }
 
 /// The muted inline variant for minor changes (`Teacher: ABC → DEF`, `Note updated`).
@@ -170,10 +179,18 @@ pub fn muted_badge(t: &Theme, label: &str) -> El {
     row()
         .h(18.0)
         .px(6.0)
+        .shrink()
         .center()
         .radius(radius::SM)
         .border(1.0, t.border_subtle)
-        .child(text(label).font(ty::xs(500.0)).color(t.text_secondary))
+        .child(
+            text(label)
+                .font(ty::xs(500.0))
+                .color(t.text_secondary)
+                .truncate()
+                .shrink()
+                .grow(1.0),
+        )
 }
 
 /// One option of a segmented control. `group` names the radio group for assistive technology.
@@ -189,6 +206,10 @@ pub fn segment(t: &Theme, key: &str, label: &str, active: bool) -> El {
         .label(label)
         .checked(active)
         .focusable(true)
+        // A click must not park focus in the group: its arrows select a segment, while the
+        // window-level Left/Right step the period right after a click on Week or Day.
+        .keyboard_focus_only()
+        .focus_selected(active)
         .h(26.0)
         .px(space::S4)
         .center()
@@ -214,12 +235,14 @@ pub fn segment(t: &Theme, key: &str, label: &str, active: bool) -> El {
         )
 }
 
-/// The track that holds segments.
+/// The track that holds segments. It is one Tab stop (on the active segment); Left and Right
+/// move between the segments and select them, as a native radio group does.
 pub fn segmented(t: &Theme, label: &str, segments: Vec<El>) -> El {
     row()
         .key("topbar/segmented")
         .role("radiogroup")
         .label(label)
+        .focus_group()
         .padding(2.0)
         .gap(2.0)
         .radius(radius::MD + 2.0)
@@ -240,9 +263,18 @@ pub fn keycap(t: &Theme, label: &str) -> El {
         .child(text(label).font(ty::xs(500.0)).color(t.text_secondary))
 }
 
-/// Section label: small, uppercase-looking, muted.
+/// Section label: small, uppercase-looking, muted. A level-2 heading for assistive technology
+/// (the accessible name keeps the original case).
 pub fn eyebrow(t: &Theme, label: &str) -> El {
+    eyebrow_at(t, label, 2)
+}
+
+/// [`eyebrow`] at an explicit heading `level`.
+pub fn eyebrow_at(t: &Theme, label: &str, level: u32) -> El {
     text(label.to_uppercase())
+        .role("heading")
+        .level(level)
+        .label(label)
         .font(TextStyle::new(11.0, 600.0).tracking(0.6))
         .color(t.text_secondary)
 }
@@ -281,7 +313,8 @@ pub fn toggle_row(
     row()
         .key(key)
         .role("switch")
-        .label(format!("{label}. {description}"))
+        .label(label)
+        .description(description)
         .checked(on)
         .focusable(true)
         .w_full()

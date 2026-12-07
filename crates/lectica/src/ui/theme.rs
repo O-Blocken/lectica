@@ -104,9 +104,14 @@ impl Theme {
 /// How much of the accent tints the in-progress lesson's fill.
 pub const CURRENT_MIX: f32 = 0.08;
 
-/// Applies the theme-wide Rune settings (focus ring) once per view build.
+/// Applies the theme-wide Rune settings once per view build: the focus ring, Enter activating a
+/// focused control (Rune's default is Space only, with Enter going to a default button), and the
+/// OS text-size preference (Windows Settings > Accessibility > Text size) as a page zoom, so every
+/// size, target and gap grows with the text and the layout reflows into the room left.
 pub fn install(cx: &mut Cx<crate::app::App>, t: &Theme) {
     cx.focus_ring(2.0, 1.0, t.accent_primary);
+    cx.press_on_return();
+    cx.zoom(cx.system_text_scale());
 }
 
 /// Spacing grid: a strict 4 px base unit (DESIGN §3).
@@ -143,6 +148,12 @@ pub mod ty {
     pub const fn lg(weight: f32) -> TextStyle {
         TextStyle::new(18.0, weight).features(TNUM)
     }
+}
+
+/// WCAG contrast ratio of two tokens, for the accessibility tests in sibling modules.
+#[cfg(test)]
+pub(crate) fn contrast(a: Color, b: Color) -> f64 {
+    tests::ratio(a, b)
 }
 
 #[cfg(test)]

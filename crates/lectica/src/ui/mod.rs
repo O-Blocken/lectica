@@ -21,13 +21,14 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     theme::install(cx, &t);
     match s.screen {
         Screen::Login => login::login(s, &t),
-        Screen::Main => main_view(s, &t),
+        Screen::Main => main_view(s, &t, cx.window_size().0),
     }
 }
 
-fn main_view(s: &App, t: &Theme) -> El {
+fn main_view(s: &App, t: &Theme, width: f32) -> El {
+    let compact = width < shell::COMPACT_W;
     let body = match s.view {
-        View::Schedule => schedule::schedule(s, t),
+        View::Schedule => schedule::schedule(s, t, width < schedule::NARROW_W),
         View::Assignments => assignments::assignments(t),
         View::Changes => changes::changes(s, t),
         View::Settings => settings::settings(s, t),
@@ -38,12 +39,19 @@ fn main_view(s: &App, t: &Theme) -> El {
         .h_full()
         .min_h(0.0)
         .child(shell::topbar(s, t))
-        .child(col().grow(1.0).min_h(0.0).child(body));
+        .child(
+            col()
+                .role("main")
+                .label(s.view.title())
+                .grow(1.0)
+                .min_h(0.0)
+                .child(body),
+        );
     let mut root = el().key("root").w_full().h_full().fill(t.bg_base).child(
         row()
             .w_full()
             .h_full()
-            .child(shell::sidebar(s, t))
+            .child(shell::sidebar(s, t, compact))
             .child(content),
     );
     if let Some(overlay) = detail::slide_over(s, t) {
@@ -52,5 +60,7 @@ fn main_view(s: &App, t: &Theme) -> El {
     root
 }
 
+#[cfg(test)]
+mod a11y_tests;
 #[cfg(test)]
 mod tests;

@@ -5,20 +5,21 @@ use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, dot, glyph, icon_button, keycap, segment, segmented};
 use crate::app::{App, Mode, Session, View};
 use crate::timeline;
-use rune::{Color, Current, El, Tx, col, el, row, text};
+use rune::{Color, Current, El, LiveRegion, Tx, col, el, row, text};
 
 pub const SIDEBAR_W: f32 = 200.0;
 /// The collapsed icon rail (DESIGN §6).
 pub const RAIL_W: f32 = 56.0;
 pub const TOPBAR_H: f32 = 48.0;
 
-/// Width of the sidebar for the current setting.
-pub fn sidebar_width(s: &App) -> f32 {
-    if s.settings.sidebar_collapsed {
-        RAIL_W
-    } else {
-        SIDEBAR_W
-    }
+/// Below this layout width (in view points, so a larger OS text size reaches it sooner) the
+/// sidebar folds into the rail whatever the setting says, and the rail's collapse toggle goes:
+/// there is no room to expand it, and a control that does nothing is worse than none.
+pub const COMPACT_W: f32 = 760.0;
+
+/// Width of the sidebar: the rail when collapsed by choice or by lack of room.
+pub fn sidebar_width(rail: bool) -> f32 {
+    if rail { RAIL_W } else { SIDEBAR_W }
 }
 
 fn brand_tile(t: &Theme) -> El {
@@ -30,8 +31,8 @@ fn brand_tile(t: &Theme) -> El {
         .child(text("L").font(ty::base(700.0)).color(t.on_accent))
 }
 
-pub fn sidebar(s: &App, t: &Theme) -> El {
-    let rail = s.settings.sidebar_collapsed;
+pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
+    let rail = s.settings.sidebar_collapsed || compact;
     let brand = if rail {
         row()
             .key("sidebar/brand")
@@ -61,14 +62,14 @@ pub fn sidebar(s: &App, t: &Theme) -> El {
 
     col()
         .key("sidebar")
-        .w(sidebar_width(s))
+        .w(sidebar_width(rail))
         .h_full()
         .fill(t.bg_surface)
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
         .child(brand)
         .child(nav)
         .child(el().grow(1.0))
-        .child(utility_strip(s, t, rail))
+        .child(utility_strip(s, t, rail, compact))
 }
 
 fn nav_glyph(view: View) -> Glyph {
@@ -88,7 +89,20 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
         t.text_secondary
     };
     let key_hint = view.shortcut().map(|c| c.to_string()).unwrap_or_default();
-    let title = format!("{} (press {key_hint})", view.title());
+    let alerts = if view == View::Changes {
+        s.high_priority_count()
+    } else {
+        0
+    };
+    // The amber dot is a visual hint only; the name carries the same fact in words.
+    let title = if alerts > 0 {
+        format!(
+            "{}, {alerts} high priority (press {key_hint})",
+            view.title()
+        )
+    } else {
+        format!("{} (press {key_hint})", view.title())
+    };
     let mut item = row()
         .key(view.key())
         .role("link")
@@ -133,7 +147,7 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
                 .fill(t.accent_primary),
         );
     }
-    if view == View::Changes && s.high_priority_count() > 0 {
+    if alerts > 0 {
         // Unread high-priority changes: an amber dot (the tray's alert state), not a second number
         // next to the shortcut keycap.
         let alert = dot(7.0, t.status_changed).key("nav/alert");
@@ -167,6 +181,15 @@ fn rail_button(t: &Theme, key: &str, label: &str, g: Glyph, ink: Color) -> El {
         .child(glyph(g, 15.0, ink))
 }
 
+/// Marks `item` as the current page of its navigation context when `on`.
+fn mark_current(item: El, on: bool) -> El {
+    if on {
+        item.current(Current::Page)
+    } else {
+        item
+    }
+}
+
 /// Collapse or expand. The labels swap at once, so the width must not spring behind them.
 fn toggle_sidebar(s: &mut App, tx: &mut Tx) {
     s.toggle_sidebar();
@@ -182,7 +205,7 @@ fn open_login_if_signed_out(s: &mut App, tx: &mut Tx) {
 
 /// Sync status + manual refresh, settings and session status (DESIGN §6, bottom strip), plus the
 /// collapse toggle. On the rail every row is an icon whose tooltip is its label.
-fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
+fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
     let sync_text = match s.last_sync {
         Some(at) => format!("Synced {}", timeline::clock(at)),
         None => "Not synced yet".to_owned(),
@@ -247,17 +270,35 @@ fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
             .px(space::S2)
             .child(sync)
             .child(
-                rail_button(t, "settings", "Settings", Glyph::Sliders, t.text_secondary)
-                    .fill(selected_fill)
-                    .on_press(|s: &mut App| s.open_settings()),
+                mark_current(
+                    rail_button(t, "settings", "Settings", Glyph::Sliders, t.text_secondary),
+                    settings_active,
+                )
+                .fill(selected_fill)
+                .on_press(|s: &mut App| s.open_settings()),
             )
             .child(
-                rail_button(t, "session", session_label, Glyph::User, session_ink)
-                    .label(session_a11y)
-                    .on_press_tx(open_login_if_signed_out)
-                    .child(dot(6.0, session_dot).pin(None, Some(5.0), Some(10.0), None)),
+                rail_button(
+                    t,
+                    "session",
+                    session_label,
+                    if s.session == Session::Active {
+                        Glyph::User
+                    } else {
+                        Glyph::Alert
+                    },
+                    session_ink,
+                )
+                .label(session_a11y)
+                .on_press_tx(open_login_if_signed_out)
+                .child(dot(6.0, session_dot).pin(
+                    None,
+                    Some(5.0),
+                    Some(10.0),
+                    None,
+                )),
             )
-            .child(
+            .children((!compact).then(|| {
                 rail_button(
                     t,
                     "sidebar/toggle",
@@ -265,8 +306,8 @@ fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
                     toggle_glyph,
                     t.text_secondary,
                 )
-                .on_press_tx(toggle_sidebar),
-            );
+                .on_press_tx(toggle_sidebar)
+            }));
     }
 
     let sync = row()
@@ -278,6 +319,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
         .child(
             text(sync_text)
                 .key("sync/status")
+                .role("status")
                 .font(ty::sm(500.0))
                 .color(t.text_secondary)
                 .grow(1.0),
@@ -304,6 +346,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
         .on_press(|s: &mut App| s.open_settings())
         .child(glyph(Glyph::Sliders, 15.0, t.text_secondary))
         .child(text("Settings").font(ty::sm(500.0)).color(t.text_secondary));
+    let settings = mark_current(settings, settings_active);
 
     let session = row()
         .key("session")
@@ -361,6 +404,9 @@ pub fn topbar(s: &App, t: &Theme) -> El {
         text(title)
             .key("topbar/title")
             .role("heading")
+            .level(1)
+            // A new week, day or view changes the title: say it, as the focus stays put.
+            .live_region(LiveRegion::Polite)
             .font(ty::lg(650.0))
             .color(t.text_primary),
     );
@@ -424,6 +470,7 @@ pub fn topbar(s: &App, t: &Theme) -> El {
     }
     row()
         .key("topbar")
+        .role("banner")
         .w_full()
         .h(TOPBAR_H)
         .px(space::S6)
@@ -461,6 +508,8 @@ fn period_selector(s: &App, t: &Theme) -> El {
         }));
     row()
         .key("topbar/period")
+        .role("group")
+        .label(format!("Change {unit}"))
         .center_y()
         .gap(2.0)
         .padding(2.0)

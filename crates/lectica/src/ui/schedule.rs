@@ -16,7 +16,11 @@ pub const GUTTER_W: f32 = 52.0;
 const PAD_Y: f32 = 8.0;
 const HEADER_H: f32 = 44.0;
 
-pub fn schedule(s: &App, t: &Theme) -> El {
+/// Below this layout width (view points: a larger OS text size gets here sooner) a week-grid
+/// block gives its whole first row to the subject and moves the room down to the second row.
+pub const NARROW_W: f32 = 900.0;
+
+pub fn schedule(s: &App, t: &Theme, narrow: bool) -> El {
     let days: Vec<Date> = match s.mode {
         Mode::Week => timeline::week_days(s.anchor).to_vec(),
         Mode::Day => vec![s.anchor],
@@ -44,8 +48,19 @@ pub fn schedule(s: &App, t: &Theme) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
-                .child(grid(s, t, &days, (h0, h1), &events, &lessons_of)),
+                .child(grid(s, t, &days, (h0, h1), &events, &lessons_of, narrow)),
         )
+}
+
+/// `Wednesday, Dec 9, today`: how a day is named to assistive technology.
+fn day_label(d: Date, today: bool) -> String {
+    format!(
+        "{}, {} {}{}",
+        timeline::long_weekday(d),
+        timeline::short_month(d),
+        d.day(),
+        if today { ", today" } else { "" }
+    )
 }
 
 fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
@@ -78,6 +93,9 @@ fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
         r = r.child(
             row()
                 .key(format!("day-head/{d}"))
+                .role("heading")
+                .level(2)
+                .label(day_label(d, is_today))
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
@@ -90,9 +108,10 @@ fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
                             t.accent_primary
                         } else {
                             t.text_secondary
-                        }),
+                        })
+                        .a11y_hidden(),
                 )
-                .child(number),
+                .child(number.a11y_hidden()),
         );
     }
     r
@@ -109,6 +128,7 @@ fn grid<'a>(
     (h0, h1): (i32, i32),
     events: &[studica_core::model::ScheduleEvent],
     lessons_of: &dyn Fn(Date) -> Vec<&'a Lesson>,
+    narrow: bool,
 ) -> El {
     let total = (h1 - h0) as f32 * HOUR_H + PAD_Y * 2.0;
     let detailed = s.mode == Mode::Day;
@@ -117,7 +137,7 @@ fn grid<'a>(
     let now_y = y_of(now_min as f32, h0);
 
     // Hour labels in the gutter (+ the live time pill).
-    let mut gutter = el().key("grid/gutter").w(GUTTER_W).h(total);
+    let mut gutter = el().key("grid/gutter").a11y_hidden().w(GUTTER_W).h(total);
     for h in h0..=h1 {
         gutter = gutter.child(
             text(format!("{h:02}:00"))
@@ -172,9 +192,24 @@ fn grid<'a>(
             column = column.fill(t.accent_primary.alpha(0.035));
         }
         let lessons = lessons_of(d);
+        let name = day_label(d, d == s.now.date());
+        column = if lessons.is_empty() {
+            column.role("group").label(format!("{name}: no lessons"))
+        } else {
+            column.role("list").label(format!(
+                "{name}: {} {}",
+                lessons.len(),
+                if lessons.len() == 1 {
+                    "lesson"
+                } else {
+                    "lessons"
+                }
+            ))
+        };
         if lessons.is_empty() && detailed {
             column = column.child(
                 col()
+                    .a11y_hidden()
                     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .center()
                     .gap(space::S2)
@@ -192,7 +227,7 @@ fn grid<'a>(
         }
         for placed in timeline::layout_day(lessons, h0, HOUR_H) {
             let marks = Marks::for_lesson(&placed.lesson.id, events);
-            column = column.child(placed_block(s, t, &placed, &marks, detailed));
+            column = column.child(placed_block(s, t, &placed, &marks, (detailed, narrow)));
         }
         columns = columns.child(column);
     }
@@ -241,17 +276,18 @@ fn grid<'a>(
 
 /// One lesson in its lane(s): a full-width wrapper pinned at the lesson's time, holding one
 /// slot per lane so overlapping lessons sit side by side.
-fn placed_block(s: &App, t: &Theme, p: &Placed<'_>, marks: &Marks, detailed: bool) -> El {
+fn placed_block(s: &App, t: &Theme, p: &Placed<'_>, marks: &Marks, fit: (bool, bool)) -> El {
     let top = PAD_Y + p.top + 1.0;
     let height = (p.height - 2.0).max(14.0);
     let mut slots = row()
         .key(format!("slot/{}", p.lesson.id.0))
+        .role("listitem")
         .pin(Some(3.0), Some(top), Some(3.0), None)
         .h(height)
         .gap(2.0);
     for lane in 0..p.lanes.max(1) {
         slots = slots.child(if lane == p.lane {
-            lesson_block(s, t, p.lesson, marks, height, detailed)
+            lesson_block(s, t, p.lesson, marks, height, fit)
         } else {
             el().grow(1.0).min_w(0.0)
         });
@@ -295,14 +331,17 @@ fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> 
     look
 }
 
-fn a11y_label(lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
+/// The name a screen reader announces for a lesson: subject, day and time, room, teachers, then
+/// every state in words (`cancelled`, `in progress`, what changed from what), never by colour
+/// alone.
+fn a11y_label(s: &App, lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
     let mut parts = vec![
         lesson.subject.clone(),
-        format!(
-            "{} {}",
+        timeline::speakable(&format!(
+            "{}, {}",
             timeline::long_weekday(lesson.time.date()),
             timeline::clock_range(&lesson.time)
-        ),
+        )),
     ];
     if !lesson.rooms.is_empty() {
         parts.push(format!("room {}", timeline::rooms(&lesson.rooms)));
@@ -312,22 +351,10 @@ fn a11y_label(lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
     }
     if cancelled {
         parts.push("cancelled".to_owned());
+    } else if lesson.time.start <= s.now && s.now < lesson.time.end {
+        parts.push("in progress".to_owned());
     }
-    if marks.added {
-        parts.push("new lesson".to_owned());
-    }
-    if let Some(d) = &marks.room_delta {
-        parts.push(format!("room changed {d}"));
-    }
-    if let Some(d) = &marks.time_delta {
-        parts.push(format!("time changed {d}"));
-    }
-    if let Some(d) = &marks.teacher_delta {
-        parts.push(format!("teacher changed {d}"));
-    }
-    if marks.note_updated {
-        parts.push("note updated".to_owned());
-    }
+    parts.extend(marks.spoken());
     if lesson.has_homework {
         parts.push("homework attached".to_owned());
     }
@@ -351,8 +378,10 @@ fn lesson_block(
     lesson: &Lesson,
     marks: &Marks,
     height: f32,
-    detailed: bool,
+    (detailed, narrow): (bool, bool),
 ) -> El {
+    // Narrow week blocks stack: the subject alone on row 1, the room leading row 2.
+    let stacked = narrow && !detailed;
     let cancelled = lesson.is_cancelled() || marks.cancelled;
     let look = look(s, t, lesson, marks, cancelled);
     let rooms = timeline::rooms(&lesson.rooms);
@@ -376,16 +405,20 @@ fn lesson_block(
     if cancelled {
         title = title.strike(0, lesson.subject.len(), Some(t.status_cancelled));
     }
-    let room = text(rooms)
+    let room = text(rooms.clone())
         .font(ty::sm(500.0))
         .color(t.text_secondary)
         .truncate()
         .max_w(if detailed { 160.0 } else { 62.0 });
-    let row1 = row().center_y().gap(space::S2).child(title).child(room);
+    let row1 = row().center_y().gap(space::S2).child(title);
+    let row1 = if stacked { row1 } else { row1.child(room) };
 
     // Row 2: teacher initials · time range (week grid: only when non-standard).
     let show_time = detailed || !timeline::is_standard(&lesson.time);
     let mut meta = Vec::new();
+    if stacked && !lesson.rooms.is_empty() {
+        meta.push(rooms);
+    }
     if !lesson.teachers.is_empty() {
         meta.push(timeline::teachers(&lesson.teachers));
     }
@@ -441,6 +474,12 @@ fn lesson_block(
     let homework = lesson
         .has_homework
         .then(|| glyph(Glyph::Book, 13.0, t.homework));
+    let lead_text = meta
+        .iter()
+        .take(if stacked { 2 } else { 1 })
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" · ");
 
     let mut content = col()
         .key(format!("lesson-content/{}", id.0))
@@ -486,7 +525,23 @@ fn lesson_block(
             top = top.child(r1);
         } else {
             top = top.child(row1);
-            let mut r2 = row().center_y().gap(space::S1).child(meta_row.grow(1.0));
+            // Two rows leave no room for the badge line below, so the strongest change takes the
+            // place of the time on row 2: the state still reads as a word, not only as a tint.
+            let lead = (rows == 2 && !badges.is_empty()).then(|| badges.remove(0).0);
+            let mut r2 = row().center_y().gap(space::S1);
+            r2 = match lead {
+                Some(badge) => r2
+                    .child(
+                        text(lead_text)
+                            .font(ty::xs(500.0))
+                            .color(t.text_secondary)
+                            .truncate()
+                            .min_w(0.0)
+                            .grow(1.0),
+                    )
+                    .child(badge),
+                None => r2.child(meta_row.grow(1.0)),
+            };
             if rows == 2
                 && let Some(h) = homework.take()
             {
@@ -520,7 +575,7 @@ fn lesson_block(
     col()
         .key(format!("lesson/{}", id.0))
         .role("button")
-        .label(a11y_label(lesson, marks, cancelled))
+        .label(a11y_label(s, lesson, marks, cancelled))
         .focusable(true)
         .grow(1.0)
         .min_w(0.0)

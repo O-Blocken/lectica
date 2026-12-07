@@ -7,9 +7,9 @@ use rune::{El, col, row, text};
 
 pub fn assignments(t: &Theme) -> El {
     let groups = ["Overdue", "Due today", "This week", "Upcoming"];
-    let mut preview = row().gap(space::S2);
+    let mut preview = row().role("list").label("Groups to come").gap(space::S2);
     for g in groups {
-        preview = preview.child(muted_badge(t, g));
+        preview = preview.child(muted_badge(t, g).role("listitem"));
     }
 
     col()

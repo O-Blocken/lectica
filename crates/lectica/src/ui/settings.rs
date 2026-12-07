@@ -75,6 +75,8 @@ pub fn settings(s: &App, t: &Theme) -> El {
 fn section(t: &Theme, title: &str, rows: Vec<El>) -> El {
     let mut card = col()
         .key(format!("settings/section/{}", title.to_lowercase()))
+        .role("group")
+        .label(title)
         .w_full()
         .padding(space::S1)
         .radius(radius::LG)

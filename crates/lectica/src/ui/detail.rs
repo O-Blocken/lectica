@@ -4,7 +4,7 @@
 
 use super::changes::{describe, when_detected};
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{Glyph, badge, eyebrow, glyph, icon_button, muted_badge, rule};
+use super::widgets::{Glyph, badge, eyebrow_at, glyph, icon_button, muted_badge, rule};
 use crate::app::App;
 use crate::timeline::{self, Marks};
 use rune::{El, ScrollSpec, col, el, row, text};
@@ -63,10 +63,18 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     }
 
     let any_badge = !chips.is_empty();
-    let badges = row().gap(space::S2).children(chips);
+    // The chips are a visual summary; the dialog's description and the history list say the same
+    // in words, so the chips stay out of the accessibility tree.
+    let badges = row().a11y_hidden().gap(space::S2).children(chips);
+    let mut said = Vec::new();
+    if cancelled {
+        said.push("cancelled".to_owned());
+    }
+    said.extend(marks.spoken());
 
     let mut subject = text(lesson.subject.clone())
         .role("heading")
+        .level(2)
         .font(ty::lg(650.0))
         .color(t.text_primary);
     if cancelled {
@@ -195,6 +203,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         .key("detail")
         .role("dialog")
         .label(format!("Lesson details: {}", lesson.subject))
+        .description(said.join(", "))
         .focus_return(format!("lesson/{id}"))
         .modal(true, |s: &mut App| {
             s.close_detail();
@@ -220,14 +229,19 @@ fn fact(t: &Theme, label: &str, value: String, g: Glyph) -> El {
                 .child(glyph(g, 14.0, t.text_secondary))
                 .child(text(label).font(ty::sm(500.0)).color(t.text_secondary)),
         )
-        .child(text(value).font(ty::base(500.0)).color(t.text_primary))
+        .child(
+            text(value.clone())
+                .label(timeline::speakable(&value))
+                .font(ty::base(500.0))
+                .color(t.text_primary),
+        )
 }
 
 fn section(t: &Theme, title: &str, content: El) -> El {
     col()
         .px(space::S6)
         .gap(space::S2)
-        .child(eyebrow(t, title))
+        .child(eyebrow_at(t, title, 3))
         .child(
             col()
                 .w_full()
@@ -241,7 +255,7 @@ fn section(t: &Theme, title: &str, content: El) -> El {
 
 fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
     let entries = s.history(&lesson.id);
-    let mut list = col().gap(space::S3);
+    let mut list = col().role("list").gap(space::S3);
     if entries.is_empty() {
         list = list.child(
             text("No changes detected for this lesson.")
@@ -254,6 +268,7 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
         list = list.child(
             row()
                 .key(format!("detail/history/{i}"))
+                .role("listitem")
                 .gap(space::S3)
                 .child(
                     row()
@@ -271,6 +286,7 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
                         .child(text(d.title).font(ty::sm(600.0)).color(t.text_primary))
                         .child(
                             text(d.detail)
+                                .label(d.spoken)
                                 .font(ty::sm(400.0))
                                 .color(t.text_secondary)
                                 .wrap(),
@@ -286,6 +302,6 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
     col()
         .px(space::S6)
         .gap(space::S3)
-        .child(eyebrow(t, "Change history"))
+        .child(eyebrow_at(t, "Change history", 3))
         .child(list)
 }

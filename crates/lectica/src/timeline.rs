@@ -267,6 +267,47 @@ impl Marks {
     pub fn changed(&self) -> bool {
         self.room_delta.is_some() || self.time_delta.is_some()
     }
+
+    /// What changed, in words a screen reader can say (`room changed from B12 to C04`), most
+    /// important first. A cancellation is the lesson's own status, so callers say it themselves.
+    pub fn spoken(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        if self.added {
+            parts.push("new lesson".to_owned());
+        }
+        if let Some(d) = &self.room_delta {
+            let (from, to) = delta_sides(d);
+            parts.push(format!("room changed from {from} to {to}"));
+        }
+        if let Some(d) = &self.time_delta {
+            parts.push(format!("time changed, was {}", speakable(delta_sides(d).0)));
+        }
+        if let Some(d) = &self.teacher_delta {
+            let (from, to) = delta_sides(d);
+            parts.push(format!("teacher changed from {from} to {to}"));
+        }
+        if self.note_updated {
+            parts.push("note updated".to_owned());
+        }
+        parts
+    }
+}
+
+/// The visual shorthand of a label as a screen reader should say it: `10:05–11:35` becomes
+/// `10:05 to 11:35`, `B12 → C04` becomes `B12 to C04` and the middle dot becomes a comma, so
+/// no punctuation symbol is read out by name.
+pub fn speakable(text: &str) -> String {
+    text.replace(" → ", " to ")
+        .replace(['→', '–'], " to ")
+        .replace(" · ", ", ")
+        .replace('·', ",")
+        .replace(['“', '”'], "")
+        .replace("  ", " ")
+}
+
+/// Splits a `from → to` delta (`Marks::room_delta` and friends) into its two sides.
+pub fn delta_sides(delta: &str) -> (&str, &str) {
+    delta.split_once(" → ").unwrap_or((delta, delta))
 }
 
 pub fn rooms(rooms: &[String]) -> String {
@@ -392,5 +433,18 @@ mod tests {
             Marks::for_lesson(&LessonId("zzz".into()), &events),
             Marks::default()
         );
+    }
+
+    #[test]
+    fn speakable_spells_out_symbols() {
+        assert_eq!(speakable("10:05–11:35"), "10:05 to 11:35");
+        assert_eq!(speakable("B12 → C04"), "B12 to C04");
+        assert_eq!(
+            speakable("Wed 12:10–13:40 · Lab 2 → C04"),
+            "Wed 12:10 to 13:40, Lab 2 to C04"
+        );
+        assert_eq!(speakable("Mon · “Bring a laptop”"), "Mon, Bring a laptop");
+        assert_eq!(delta_sides("B12 → C04"), ("B12", "C04"));
+        assert_eq!(delta_sides("B12"), ("B12", "B12"));
     }
 }
