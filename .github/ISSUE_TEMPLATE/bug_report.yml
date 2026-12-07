@@ -1,0 +1,72 @@
+name: Bug report
+description: Report a problem in Lectica
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for problems in Lectica. Never include personal data, credentials, raw Studica responses, or identifying screenshots.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Include the version (for example, Windows 11 or Ubuntu 24.04).
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: Lectica version
+      description: Include the release version or commit, if known.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: App mode
+      description: Was this in demo mode or real mode?
+      options:
+        - Demo
+        - Real
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps using synthetic or otherwise non-identifying examples.
+      placeholder: |
+        1. Open Lectica in demo mode.
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Optional value-free debug log lines
+      description: |
+        Share only value-free lines produced with RUST_LOG=lectica=debug. Include static category or outcome lines only; remove any line containing a name, identifier, token, cookie, path, query value, or other personal or secret value. Never attach a HAR or raw response.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy confirmation
+      options:
+        - label: I confirm that this report contains no personal data, tokens, cookies, screenshots with names, HAR files, or raw Studica responses.
+          required: true
