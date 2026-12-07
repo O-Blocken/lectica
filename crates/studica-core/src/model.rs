@@ -3,7 +3,7 @@
 //! All times are Danish wall-clock times (`Europe/Copenhagen`), stored as `jiff::civil`
 //! values: a school's timetable is defined in local time, and the UI shows local time.
 
-use jiff::civil::{Date, DateTime};
+use jiff::civil::{Date, DateTime, Time};
 use serde::{Deserialize, Serialize};
 
 /// Stable identifier Studica assigns to a lesson occurrence. Diffing matches lessons by it.
@@ -60,6 +60,9 @@ impl Lesson {
 
 /// Everything fetched for one date window. Diffing only compares lessons inside the overlap of
 /// two snapshots' windows, so sliding the window never reports lessons as added or removed.
+///
+/// `calendar_events` and `exams` ride along with the lessons of the same window; the diff engine
+/// ignores them (see [`diff`](crate::diff)) and the UI reads them as parallel lists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleSnapshot {
     /// First day covered (inclusive).
@@ -67,6 +70,140 @@ pub struct ScheduleSnapshot {
     /// Last day covered (inclusive).
     pub to: Date,
     pub lessons: Vec<Lesson>,
+    /// School calendar events overlapping the window.
+    #[serde(default)]
+    pub calendar_events: Vec<CalendarEvent>,
+    /// Published exams with at least one scheduled activity in the window.
+    #[serde(default)]
+    pub exams: Vec<Exam>,
+}
+
+/// Stable identifier Studica assigns to a school calendar event.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CalendarEventId(pub String);
+
+/// A school-wide calendar event (assemblies, project days, exam periods) spanning whole days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarEvent {
+    pub id: CalendarEventId,
+    /// Display title as the school wrote it.
+    pub title: String,
+    /// First day of the event (inclusive).
+    pub start_date: Date,
+    /// Last day of the event (inclusive).
+    pub end_date: Date,
+}
+
+/// Stable identifier Studica assigns to a published exam (its exam team).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ExamId(pub String);
+
+/// What kind of exam an exam record describes. Unknown wire values map to
+/// [`ExamType::Unknown`] instead of failing deserialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ExamType {
+    Exam,
+    InternalTest,
+    #[serde(other)]
+    Unknown,
+}
+
+/// How an exam is evaluated. Unknown wire values map to [`EvaluationForm::Unknown`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EvaluationForm {
+    Oral,
+    Written,
+    #[serde(other)]
+    Unknown,
+}
+
+/// What a scheduled exam activity is. Unknown wire values map to [`ExamActivityKind::Unknown`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ExamActivityKind {
+    Exam,
+    #[serde(other)]
+    Unknown,
+}
+
+/// One scheduled slot of an exam, e.g. the written part or the oral part.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExamActivity {
+    pub kind: ExamActivityKind,
+    /// Danish wall-clock time of the slot.
+    pub time: TimeRange,
+}
+
+/// One published exam, with its rooms resolved to display designations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exam {
+    pub id: ExamId,
+    /// Display name of the subject, resolved through the SessionPlan's subject courses.
+    /// Empty when the exam's course is not part of the fetched plan.
+    pub subject: String,
+    pub exam_type: ExamType,
+    pub evaluation_form: EvaluationForm,
+    /// Room designations where the exam takes place, e.g. `["A1.12"]`.
+    pub examination_rooms: Vec<String>,
+    /// Room designations where preparation takes place.
+    pub preparation_rooms: Vec<String>,
+    /// Every scheduled slot of the exam, ordered as returned by Studica.
+    pub activities: Vec<ExamActivity>,
+}
+
+impl Exam {
+    /// The whole-day span `[first, last]` covered by the exam's activities, if any.
+    ///
+    /// The last day is the day the final activity *starts* on; an activity ending exactly at
+    /// midnight still belongs to the day it was scheduled on.
+    pub fn span(&self) -> Option<(Date, Date)> {
+        let mut span: Option<(Date, Date)> = None;
+        for activity in &self.activities {
+            let start = activity.time.start.date();
+            let end = activity.time.end.date();
+            let end = if activity.time.end.time() == Time::midnight() {
+                end.yesterday().ok()?
+            } else {
+                end
+            };
+            span = Some(match span {
+                None => (start, end),
+                Some((first, last)) => (
+                    if start < first { start } else { first },
+                    if end > last { end } else { last },
+                ),
+            });
+        }
+        span
+    }
+}
+
+impl From<&str> for ExamType {
+    fn from(value: &str) -> Self {
+        match value {
+            "Exam" => Self::Exam,
+            "InternalTest" => Self::InternalTest,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<&str> for EvaluationForm {
+    fn from(value: &str) -> Self {
+        match value {
+            "Oral" => Self::Oral,
+            "Written" => Self::Written,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<&str> for ExamActivityKind {
+    fn from(value: &str) -> Self {
+        match value {
+            "Exam" => Self::Exam,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

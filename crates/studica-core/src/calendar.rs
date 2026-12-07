@@ -128,6 +128,8 @@ mod tests {
             from: date(2026, 3, 1),
             to: date(2026, 10, 31),
             lessons,
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         }
     }
 

@@ -4,19 +4,32 @@
 //! [`StudicaSource::with_cache`] they also survive a restart: they are read from the SQLite cache
 //! first and refetched only for ids that are missing or older than
 //! [`crate::cache::LOOKUP_MAX_AGE_DAYS`]. Their values are personal-ish, so they are never logged.
+//!
+//! The same window is also fetched from the school calendar and the published-exams endpoints;
+//! they ride along in the [`ScheduleSnapshot`] as [`CalendarEvent`]s and [`Exam`]s. Exam rooms
+//! resolve through the same room lookups as lessons, exam subjects through the plan's subject
+//! courses.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use jiff::ZonedDateTime;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use studica_api::models::administration::{EmployeeName, SchoolHourEntryTime};
+use jiff::{Timestamp, ZonedDateTime};
+use studica_api::models::administration::{
+    CalendarEvent as CalendarEventDto, CalendarEventsPlanQuery, EmployeeName, SchoolHourEntryTime,
+};
+use studica_api::models::exams::{
+    ExamActivity as ExamActivityDto, PublishedExam, PublishedExamsForStudentQuery,
+};
 use studica_api::models::schedule::{EntityType, Session, SessionPlan, SessionPlanQuery};
 use studica_api::{ApiError, StudicaClient};
 
 use crate::cache::{Cache, lookup_is_fresh};
-use crate::model::{Lesson, LessonId, LessonStatus, ScheduleSnapshot, TimeRange};
+use crate::model::{
+    CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId,
+    ExamType, Lesson, LessonId, LessonStatus, ScheduleSnapshot, TimeRange,
+};
 use crate::poller::{ScheduleSource, SourceError};
 
 #[derive(Clone, Default)]
@@ -75,7 +88,36 @@ impl StudicaSource {
             ))
             .await
             .map_err(map_api_error)?;
-        self.refresh_lookups(&plan).await?;
+        let calendar = self
+            .client
+            .calendar_events_plan(CalendarEventsPlanQuery::new(
+                from,
+                to,
+                &self.entity_id,
+                EntityType::Student,
+            ))
+            .await
+            .map_err(map_api_error)?;
+        let published_exams = self
+            .client
+            .published_exams_for_student(
+                PublishedExamsForStudentQuery::new(&self.entity_id).within(from, to),
+            )
+            .await
+            .map_err(map_api_error)?;
+        // Exam rooms resolve through the same lookup table as lesson rooms, so their ids join the
+        // refresh even when no lesson in the window uses them.
+        let exam_room_ids = unique_ids(
+            published_exams
+                .iter()
+                .flat_map(|exam| {
+                    exam.examination_room_ids
+                        .iter()
+                        .chain(exam.preparation_room_ids.iter())
+                })
+                .cloned(),
+        );
+        self.refresh_lookups(&plan, &exam_room_ids).await?;
         let lookups = self.read_lookups().clone();
         let mut lessons = Vec::with_capacity(plan.sessions.len());
         for session in &plan.sessions {
@@ -88,10 +130,27 @@ impl StudicaSource {
         if !plan.sessions.is_empty() && lessons.is_empty() {
             return Err(SourceError::Other);
         }
-        Ok(ScheduleSnapshot { from, to, lessons })
+        let calendar_events = calendar.iter().map(map_calendar_event).collect();
+        let mut exams = Vec::with_capacity(published_exams.len());
+        for exam in &published_exams {
+            if let Some(mapped) = map_exam(exam, &plan, &lookups) {
+                exams.push(mapped);
+            }
+        }
+        Ok(ScheduleSnapshot {
+            from,
+            to,
+            lessons,
+            calendar_events,
+            exams,
+        })
     }
 
-    async fn refresh_lookups(&self, plan: &SessionPlan) -> Result<(), SourceError> {
+    async fn refresh_lookups(
+        &self,
+        plan: &SessionPlan,
+        extra_room_ids: &[String],
+    ) -> Result<(), SourceError> {
         let now = local_now();
         self.expire_in_memory_lookups(now);
 
@@ -129,7 +188,8 @@ impl StudicaSource {
         let room_ids = unique_ids(
             plan.sessions
                 .iter()
-                .flat_map(|session| session.room_ids.iter().cloned()),
+                .flat_map(|session| session.room_ids.iter().cloned())
+                .chain(extra_room_ids.iter().cloned()),
         );
         let missing_rooms = {
             let lookups = self.read_lookups();
@@ -506,6 +566,95 @@ fn display_subject(session: &Session, plan: &SessionPlan) -> Option<String> {
     nonblank(Some(&course.name))
         .or_else(|| nonblank(Some(&course.designation)))
         .map(str::to_owned)
+}
+
+fn map_calendar_event(event: &CalendarEventDto) -> CalendarEvent {
+    CalendarEvent {
+        id: CalendarEventId(event.calendar_event_id.clone()),
+        title: event.title.clone(),
+        start_date: event.start_date,
+        end_date: event.end_date,
+    }
+}
+
+/// Maps one published exam, resolving rooms through the lookups and the subject through the
+/// plan's subject courses. Returns `None` (with a counts-only log) for records without a usable
+/// identity or without any activity that has both a start and an end.
+fn map_exam(exam: &PublishedExam, plan: &SessionPlan, lookups: &LookupCache) -> Option<Exam> {
+    if exam.exam_team_id.is_empty() {
+        tracing::warn!("studica exam dropped: empty examTeamId");
+        return None;
+    }
+    let mut activities = Vec::with_capacity(exam.activities.len());
+    for activity in &exam.activities {
+        let Some(time) = activity_time(activity) else {
+            continue;
+        };
+        activities.push(ExamActivity {
+            kind: ExamActivityKind::from(activity.activity_type.as_str()),
+            time,
+        });
+    }
+    if activities.is_empty() {
+        tracing::warn!(
+            wire_activities = exam.activities.len(),
+            "studica exam dropped: no activity with start and end"
+        );
+        return None;
+    }
+    let subject = plan
+        .subject_courses
+        .iter()
+        .find(|course| course.id == exam.subject_course_id)
+        .and_then(|course| {
+            nonblank(Some(&course.name))
+                .or_else(|| nonblank(Some(&course.designation)))
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    let examination_rooms = exam
+        .examination_room_ids
+        .iter()
+        .filter_map(|identifier| lookups.rooms.get(identifier).cloned())
+        .collect();
+    let preparation_rooms = exam
+        .preparation_room_ids
+        .iter()
+        .filter_map(|identifier| lookups.rooms.get(identifier).cloned())
+        .collect();
+    Some(Exam {
+        id: ExamId(exam.exam_team_id.clone()),
+        subject,
+        exam_type: ExamType::from(exam.exam_type.as_str()),
+        evaluation_form: EvaluationForm::from(exam.evaluation_form.as_str()),
+        examination_rooms,
+        preparation_rooms,
+        activities,
+    })
+}
+
+/// Converts a wire activity to Danish wall-clock time; an activity missing either bound is
+/// dropped (`None`) instead of failing the whole sync.
+fn activity_time(activity: &ExamActivityDto) -> Option<TimeRange> {
+    let start = to_civil(activity.start_time);
+    let end = to_civil(activity.end_time);
+    if end <= start {
+        tracing::warn!("studica exam activity dropped: end before start");
+        return None;
+    }
+    Some(TimeRange::new(start, end))
+}
+
+/// Converts an absolute instant to Danish wall-clock time.
+///
+/// The wire timestamps are UTC; the domain model is `Europe/Copenhagen` wall-clock like the rest
+/// of the schedule. When the timezone database is unavailable the UTC wall-clock time is used
+/// instead of failing.
+fn to_civil(timestamp: Timestamp) -> DateTime {
+    match TimeZone::get("Europe/Copenhagen") {
+        Ok(zone) => timestamp.to_zoned_datetime(zone).datetime(),
+        Err(_) => timestamp.to_zoned_datetime(TimeZone::UTC).datetime(),
+    }
 }
 
 fn nonblank(value: Option<&str>) -> Option<&str> {

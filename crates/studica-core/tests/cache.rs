@@ -15,8 +15,9 @@ use studica_core::cache::{
     SNAPSHOT_RETENTION_FUTURE_DAYS, SNAPSHOT_RETENTION_PAST_DAYS,
 };
 use studica_core::{
-    Cache, LessonStatus, Poller, Priority, PruneReport, ScheduleEvent, ScheduleSnapshot,
-    ScheduleSource, SourceError, lookup_is_fresh,
+    Cache, CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind,
+    ExamId, ExamType, LessonStatus, Poller, Priority, PruneReport, ScheduleEvent, ScheduleSnapshot,
+    ScheduleSource, SourceError, TimeRange, lookup_is_fresh,
 };
 use tokio::sync::mpsc;
 
@@ -225,6 +226,8 @@ fn purge_removes_schedule_history_lookups_and_sync_metadata() {
             from: day,
             to: day,
             lessons: vec![stored.clone()],
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         })
         .unwrap();
     cache
@@ -663,7 +666,7 @@ fn a_version_one_database_upgrades_in_place_without_losing_data() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 2, "the migration bumps the tracked schema version");
+    assert_eq!(version, 3, "the migrations bump the tracked schema version");
     let (priority, seen): (i64, i64) = connection
         .query_row("SELECT priority, seen FROM change_events", [], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -674,7 +677,13 @@ fn a_version_one_database_upgrades_in_place_without_losing_data() {
         (1, 0),
         "an existing cancellation is backfilled as high priority and stays unseen"
     );
-    for table in ["lookup_employees", "lookup_rooms", "lookup_school_hours"] {
+    for table in [
+        "lookup_employees",
+        "lookup_rooms",
+        "lookup_school_hours",
+        "calendar_events",
+        "exams",
+    ] {
         let count: i64 = connection
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
                 row.get(0)
@@ -697,6 +706,8 @@ impl ScheduleSource for EmptySource {
             from,
             to,
             lessons: Vec::new(),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
         async move { Ok(snapshot) }
     }
@@ -824,4 +835,268 @@ fn concurrent_open_migrates_an_old_database_exactly_once() {
             .has_snapshot(common::date("2026-12-07"), common::date("2026-12-13"))
             .unwrap()
     );
+}
+
+fn calendar_event(id: &str, start: &str, end: &str) -> CalendarEvent {
+    CalendarEvent {
+        id: CalendarEventId(id.to_owned()),
+        title: "Projektuge".to_owned(),
+        start_date: common::date(start),
+        end_date: common::date(end),
+    }
+}
+
+fn exam_with_slots(id: &str, slots: &[(&str, &str)]) -> Exam {
+    Exam {
+        id: ExamId(id.to_owned()),
+        subject: "Matematik A".to_owned(),
+        exam_type: ExamType::Exam,
+        evaluation_form: EvaluationForm::Written,
+        examination_rooms: vec!["214".to_owned()],
+        preparation_rooms: vec!["112".to_owned()],
+        activities: slots
+            .iter()
+            .map(|(start, end)| ExamActivity {
+                kind: ExamActivityKind::Exam,
+                time: TimeRange::new(datetime(start), datetime(end)),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn calendar_events_and_exams_roundtrip_and_replace_by_overlapping_window() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut wide = snapshot("2026-12-07", "2026-12-20", vec![]);
+    wide.calendar_events = vec![
+        calendar_event("cal-spans-in", "2026-12-01", "2026-12-10"),
+        calendar_event("cal-inside", "2026-12-15", "2026-12-16"),
+    ];
+    wide.exams = vec![
+        exam_with_slots(
+            "exam-dec",
+            &[
+                ("2026-12-08T08:15:00", "2026-12-08T09:45:00"),
+                ("2026-12-14T10:05:00", "2026-12-14T11:35:00"),
+            ],
+        ),
+        exam_with_slots(
+            "exam-jan",
+            &[("2027-01-05T08:15:00", "2027-01-05T09:45:00")],
+        ),
+    ];
+    cache.save_snapshot(&wide).unwrap();
+
+    let loaded = cache
+        .load_snapshot(common::date("2026-12-07"), common::date("2026-12-20"))
+        .unwrap();
+    assert_eq!(loaded.calendar_events, wide.calendar_events);
+    assert_eq!(
+        loaded
+            .exams
+            .iter()
+            .map(|exam| exam.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["exam-dec"],
+        "only the exam scheduled inside the window is returned"
+    );
+
+    // An edge window still sees the rows that merely overlap it.
+    let edge = cache
+        .load_snapshot(common::date("2026-12-08"), common::date("2026-12-09"))
+        .unwrap();
+    assert_eq!(
+        edge.calendar_events
+            .iter()
+            .map(|event| event.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["cal-spans-in"]
+    );
+    assert_eq!(
+        edge.exams
+            .iter()
+            .map(|exam| exam.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["exam-dec"]
+    );
+
+    // Saving an overlapping window replaces exactly the rows that overlap it.
+    let mut narrow = snapshot("2026-12-14", "2026-12-20", vec![]);
+    narrow.calendar_events = vec![calendar_event("cal-inside", "2026-12-15", "2026-12-17")];
+    narrow.exams = vec![exam_with_slots(
+        "exam-dec",
+        &[("2026-12-14T10:05:00", "2026-12-14T11:35:00")],
+    )];
+    cache.save_snapshot(&narrow).unwrap();
+
+    let after = cache
+        .load_snapshot(common::date("2026-12-07"), common::date("2026-12-20"))
+        .unwrap();
+    assert_eq!(
+        after
+            .calendar_events
+            .iter()
+            .map(|event| (event.id.0.as_str(), event.end_date))
+            .collect::<Vec<_>>(),
+        vec![
+            ("cal-spans-in", common::date("2026-12-10")),
+            ("cal-inside", common::date("2026-12-17")),
+        ]
+    );
+    assert_eq!(
+        after.exams.len(),
+        1,
+        "the exam was replaced, not duplicated"
+    );
+    assert_eq!(after.exams[0].id.0, "exam-dec");
+    assert_eq!(after.exams[0].activities.len(), 1);
+
+    // The exam outside the narrow window survived its save.
+    let january = cache
+        .load_snapshot(common::date("2027-01-04"), common::date("2027-01-10"))
+        .unwrap();
+    assert_eq!(january.exams.len(), 1);
+    assert_eq!(january.exams[0].id.0, "exam-jan");
+}
+
+#[test]
+fn an_activity_ending_at_midnight_belongs_to_the_day_it_was_scheduled_on() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut snap = snapshot("2026-12-20", "2026-12-21", vec![]);
+    snap.exams = vec![exam_with_slots(
+        "exam-night",
+        &[("2026-12-20T20:00:00", "2026-12-21T00:00:00")],
+    )];
+    cache.save_snapshot(&snap).unwrap();
+
+    let day = cache
+        .load_snapshot(common::date("2026-12-20"), common::date("2026-12-20"))
+        .unwrap();
+    assert_eq!(day.exams.len(), 1);
+    let next = cache
+        .load_snapshot(common::date("2026-12-21"), common::date("2026-12-21"))
+        .unwrap();
+    assert!(
+        next.exams.is_empty(),
+        "the midnight end does not spill into the next day"
+    );
+}
+
+#[test]
+fn prune_removes_expired_calendar_events_and_exams() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T12:00:00");
+    let today = now.date();
+    let first_kept = shift_date(today, -SNAPSHOT_RETENTION_PAST_DAYS);
+    let last_kept = shift_date(today, SNAPSHOT_RETENTION_FUTURE_DAYS);
+
+    let mut snap = snapshot("2026-01-01", "2028-01-01", vec![]);
+    snap.calendar_events = vec![
+        calendar_event("cal-old", "2026-10-01", "2026-10-02"),
+        calendar_event("cal-edge", &first_kept.to_string(), &first_kept.to_string()),
+        calendar_event("cal-future", &last_kept.to_string(), &last_kept.to_string()),
+        calendar_event("cal-too-late", "2028-06-01", "2028-06-02"),
+    ];
+    snap.exams = vec![
+        exam_with_slots(
+            "exam-old",
+            &[("2026-10-01T08:15:00", "2026-10-01T09:45:00")],
+        ),
+        exam_with_slots(
+            "exam-kept",
+            &[("2027-01-05T08:15:00", "2027-01-05T09:45:00")],
+        ),
+        exam_with_slots(
+            "exam-too-late",
+            &[("2028-06-01T08:15:00", "2028-06-01T09:45:00")],
+        ),
+    ];
+    cache.save_snapshot(&snap).unwrap();
+
+    let report = cache.prune(now).unwrap();
+    assert_eq!(report.calendar_events, 2);
+    assert_eq!(report.exams, 2);
+
+    let events = cache
+        .load_calendar_events(common::date("2026-01-01"), common::date("2028-01-01"))
+        .unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.id.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["cal-edge", "cal-future"],
+        "the window edges are kept"
+    );
+    let exams = cache
+        .load_exams(common::date("2026-01-01"), common::date("2028-01-01"))
+        .unwrap();
+    assert_eq!(exams.len(), 1);
+    assert_eq!(exams[0].id.0, "exam-kept");
+
+    let second = cache.prune(now).unwrap();
+    assert_eq!(second.calendar_events, 0);
+    assert_eq!(second.exams, 0);
+}
+
+#[test]
+fn purge_removes_calendar_events_and_exams() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut snap = snapshot("2026-12-07", "2026-12-08", vec![]);
+    snap.calendar_events = vec![calendar_event("cal-1", "2026-12-07", "2026-12-08")];
+    snap.exams = vec![exam_with_slots(
+        "exam-1",
+        &[("2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+    )];
+    cache.save_snapshot(&snap).unwrap();
+    assert_eq!(
+        cache
+            .load_calendar_events(common::date("2026-12-07"), common::date("2026-12-08"))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        cache
+            .load_exams(common::date("2026-12-07"), common::date("2026-12-08"))
+            .unwrap()
+            .len(),
+        1
+    );
+
+    cache.purge().unwrap();
+
+    assert!(
+        cache
+            .load_calendar_events(common::date("2026-12-07"), common::date("2026-12-08"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        cache
+            .load_exams(common::date("2026-12-07"), common::date("2026-12-08"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn migration_0003_applies_without_0002_objects() {
+    // 0003 stays self-contained so it applies whether or not 0002 is part of the tree: a
+    // database that only ever saw 0001 accepts it without any of 0002's objects existing.
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .execute_batch(include_str!("../migrations/0001_init.sql"))
+        .unwrap();
+    connection
+        .execute_batch(include_str!("../migrations/0003_calendar_exams.sql"))
+        .unwrap();
+    for table in ["calendar_events", "exams"] {
+        let count: i64 = connection
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0, "{table} exists and is empty");
+    }
 }

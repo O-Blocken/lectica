@@ -16,7 +16,8 @@ pub use cache::{Cache, ChangeLogEntry, CoreError, PruneReport, lookup_is_fresh};
 pub use calendar::to_ical;
 pub use diff::diff;
 pub use model::{
-    Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
+    CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId,
+    ExamType, Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
 };
 pub use notify::{
     ChangeKind, Content, DayRelation, Notification, RoomDetail, SingleChange, Summary, coalesce,

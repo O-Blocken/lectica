@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
 use studica_api::models::administration::{EmployeeName, RoomDesignation, SchoolHourEntryTime};
+use studica_api::models::exams::PublishedExam;
 use studica_api::models::schedule::SessionPlan;
 use studica_api::{ClientConfig, Session, StudicaClient};
+use studica_core::model::{EvaluationForm, ExamActivityKind, ExamType};
 use studica_core::{Cache, LessonStatus, ScheduleSource, SourceError, StudicaSource};
 use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -19,6 +22,25 @@ const CUSTOM_TITLE_PLAN: &str = include_str!("../../../fixtures/session-plan-cus
 const EMPLOYEE_NAMES: &str = include_str!("../../../fixtures/employee-names.json");
 const ROOM_DESIGNATIONS: &str = include_str!("../../../fixtures/room-designations.json");
 const SCHOOL_HOUR_TIMES: &str = include_str!("../../../fixtures/school-hour-entry-times.json");
+const CALENDAR_EVENTS: &str = include_str!("../../../fixtures/calendar-events-plan.json");
+const PUBLISHED_EXAMS: &str = include_str!("../../../fixtures/published-exams-for-student.json");
+
+/// Every successful fetch also reads the school calendar and the published exams; tests that do
+/// not exercise them serve empty arrays for `times` fetches.
+async fn mount_empty_calendar_and_exams(server: &MockServer, times: u64) {
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/CalendarEventsPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .expect(times)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .expect(times)
+        .mount(server)
+        .await;
+}
 
 /// A file-backed cache the test can reopen, standing in for an app restart.
 struct TestDb {
@@ -123,6 +145,7 @@ async fn source_maps_captured_sessions_to_lessons_and_caches_lookups_across_poll
         .expect(1)
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 2).await;
 
     let client =
         StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
@@ -217,6 +240,7 @@ async fn custom_title_is_the_display_subject_when_present() {
         .respond_with(ResponseTemplate::new(200).set_body_json(plan))
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 1).await;
     let client =
         StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
     let source = StudicaSource::new(client, "student-entity-id");
@@ -271,6 +295,7 @@ async fn embedded_course_name_is_the_fallback_when_session_titles_are_blank() {
         .respond_with(ResponseTemplate::new(200).set_body_json(plan))
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 1).await;
     let client =
         StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
     let source = StudicaSource::new(client, "student-entity-id");
@@ -415,6 +440,7 @@ async fn persisted_lookups_are_reused_after_a_restart_without_lookup_requests() 
         .expect(1)
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 2).await;
 
     let database = TestDb::new();
     let first = {
@@ -486,6 +512,7 @@ async fn stale_persisted_lookups_are_refetched_from_the_api() {
         .expect(1)
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 1).await;
 
     let database = TestDb::new();
     // A cache written long before the TTL: every lookup must be refreshed from the API once.
@@ -568,6 +595,7 @@ async fn warm_room_cache_keeps_rooms_that_enter_the_schedule_later() {
         .expect(1)
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 2).await;
 
     let database = TestDb::new();
     {
@@ -633,6 +661,7 @@ async fn malformed_sessions_are_skipped_without_failing_the_snapshot() {
         .expect(1)
         .mount(&server)
         .await;
+    mount_empty_calendar_and_exams(&server, 1).await;
 
     let client =
         StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
@@ -643,5 +672,269 @@ async fn malformed_sessions_are_skipped_without_failing_the_snapshot() {
 
     assert_eq!(snapshot.lessons.len(), 1);
     assert_eq!(snapshot.lessons[0].id.0, "good-session");
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn captured_calendar_and_exams_map_into_the_snapshot() {
+    let server = MockServer::start().await;
+    let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
+    let (teacher_ids, hour_ids) = plan_ids(&plan);
+
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(SESSION_PLAN, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api-school-administration/EmployeeNames"))
+        .and(body_json(serde_json::json!({"employeeIds": teacher_ids})))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(EMPLOYEE_NAMES, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes",
+        ))
+        .and(body_json(
+            serde_json::json!({"schoolHourEntryIds": hour_ids}),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SCHOOL_HOUR_TIMES, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/CalendarEventsPlan"))
+        .and(query_param("startDate", "2026-11-16"))
+        .and(query_param("endDate", "2026-11-22"))
+        .and(query_param("entityId", "student-entity-id"))
+        .and(query_param("entityType", "Student"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(CALENDAR_EVENTS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .and(query_param("studentId", "student-entity-id"))
+        .and(query_param("fromDate", "2026-11-16"))
+        .and(query_param("toDate", "2026-11-22"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PUBLISHED_EXAMS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let source = StudicaSource::new(client, "student-entity-id");
+    let snapshot = source
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("snapshot");
+
+    let events: Vec<studica_api::models::administration::CalendarEvent> =
+        serde_json::from_str(CALENDAR_EVENTS).expect("calendar fixture");
+    assert_eq!(snapshot.calendar_events.len(), events.len());
+    for (mapped, wire) in snapshot.calendar_events.iter().zip(&events) {
+        assert_eq!(mapped.id.0, wire.calendar_event_id);
+        assert_eq!(mapped.title, wire.title);
+        assert_eq!(mapped.start_date, wire.start_date);
+        assert_eq!(mapped.end_date, wire.end_date);
+    }
+
+    let exams: Vec<PublishedExam> = serde_json::from_str(PUBLISHED_EXAMS).expect("exam fixture");
+    assert_eq!(snapshot.exams.len(), exams.len());
+    let zone = TimeZone::get("Europe/Copenhagen").expect("timezone database");
+    for (mapped, wire) in snapshot.exams.iter().zip(&exams) {
+        assert_eq!(mapped.id.0, wire.exam_team_id);
+        assert_eq!(mapped.activities.len(), wire.activities.len());
+        assert!(mapped.examination_rooms.is_empty());
+        assert!(mapped.preparation_rooms.is_empty());
+        for (activity, wire_activity) in mapped.activities.iter().zip(&wire.activities) {
+            assert_eq!(
+                activity.time.start,
+                wire_activity
+                    .start_time
+                    .to_zoned_datetime(zone.clone())
+                    .datetime()
+            );
+            assert_eq!(
+                activity.time.end,
+                wire_activity
+                    .end_time
+                    .to_zoned_datetime(zone.clone())
+                    .datetime()
+            );
+        }
+    }
+    // Exactly one captured exam's course joins the captured plan's subject courses; the rest
+    // resolve to an empty display subject.
+    let joined = snapshot
+        .exams
+        .iter()
+        .filter(|exam| !exam.subject.is_empty())
+        .count();
+    assert_eq!(joined, 1);
+    let joined_subject = &snapshot
+        .exams
+        .iter()
+        .find(|exam| !exam.subject.is_empty())
+        .expect("one joined exam")
+        .subject;
+    assert!(
+        plan.subject_courses
+            .iter()
+            .any(|course| &course.name == joined_subject)
+    );
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_unknown() {
+    let server = MockServer::start().await;
+    let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
+    let (teacher_ids, hour_ids) = plan_ids(&plan);
+    let plan_value: serde_json::Value = serde_json::from_str(SESSION_PLAN).expect("plan JSON");
+    let course = &plan_value["subjectCourses"][0];
+    let course_id = course["id"].as_str().expect("course id").to_owned();
+    let course_name = course["name"].as_str().expect("course name").to_owned();
+    let rooms: Vec<RoomDesignation> = serde_json::from_str(ROOM_DESIGNATIONS).expect("rooms");
+    let room_id = rooms[0].id.clone();
+    let room_designation = rooms[0].designation.clone();
+
+    // Synthetic exams: the capture only ever returned empty room id lists, so the join is
+    // exercised here with ids taken from the captured lookup fixture.
+    let exams_json = serde_json::json!([
+        {
+            "examTeamId": "exam-team-1",
+            "subjectId": "subject-1",
+            "subjectCourseId": course_id,
+            "examType": "Exam",
+            "evaluationForm": "Oral",
+            "examinationRoomIds": [room_id],
+            "preparationRoomIds": [room_id],
+            "activities": [
+                {
+                    "activityType": "Exam",
+                    "startTime": "2026-11-18T08:00:00Z",
+                    "endTime": "2026-11-18T09:00:00Z"
+                },
+                {
+                    "activityType": "FromTheFuture",
+                    "startTime": "2026-11-19T10:00:00Z",
+                    "endTime": "2026-11-19T10:30:00Z"
+                }
+            ]
+        },
+        {
+            "examTeamId": "exam-team-2",
+            "examType": "Exam",
+            "evaluationForm": "Written",
+            "preparationRoomIds": [room_id],
+            "activities": []
+        },
+        {
+            "examTeamId": "exam-team-3",
+            "examType": "FromTheFuture",
+            "evaluationForm": "FromTheFuture",
+            "activities": [
+                {
+                    "activityType": "Exam",
+                    "startTime": "2026-11-20T08:00:00Z",
+                    "endTime": "2026-11-20T09:00:00Z"
+                }
+            ]
+        }
+    ]);
+
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(SESSION_PLAN, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api-school-administration/EmployeeNames"))
+        .and(body_json(serde_json::json!({"employeeIds": teacher_ids})))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(EMPLOYEE_NAMES, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes",
+        ))
+        .and(body_json(
+            serde_json::json!({"schoolHourEntryIds": hour_ids}),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SCHOOL_HOUR_TIMES, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/CalendarEventsPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(exams_json))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let source = StudicaSource::new(client, "student-entity-id");
+    let snapshot = source
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("snapshot");
+
+    assert_eq!(
+        snapshot.exams.len(),
+        2,
+        "the exam without scheduled activities is dropped"
+    );
+    let exam = &snapshot.exams[0];
+    assert_eq!(exam.id.0, "exam-team-1");
+    assert_eq!(exam.subject, course_name);
+    assert_eq!(exam.exam_type, ExamType::Exam);
+    assert_eq!(exam.evaluation_form, EvaluationForm::Oral);
+    assert_eq!(exam.examination_rooms, vec![room_designation.clone()]);
+    assert_eq!(exam.preparation_rooms, vec![room_designation]);
+    assert_eq!(exam.activities.len(), 2);
+    assert_eq!(exam.activities[0].kind, ExamActivityKind::Exam);
+    assert_eq!(exam.activities[1].kind, ExamActivityKind::Unknown);
+
+    let unknown = &snapshot.exams[1];
+    assert_eq!(unknown.id.0, "exam-team-3");
+    assert!(unknown.subject.is_empty());
+    assert_eq!(unknown.exam_type, ExamType::Unknown);
+    assert_eq!(unknown.evaluation_form, EvaluationForm::Unknown);
+    assert!(unknown.examination_rooms.is_empty());
+    assert!(unknown.preparation_rooms.is_empty());
     server.verify().await;
 }

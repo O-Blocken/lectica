@@ -22,11 +22,12 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::model::{Priority, ScheduleEvent, ScheduleSnapshot};
+use crate::model::{CalendarEvent, Exam, Priority, ScheduleEvent, ScheduleSnapshot};
 
 const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_bounded_storage.sql")),
+    (3, include_str!("../migrations/0003_calendar_exams.sql")),
 ];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
@@ -120,6 +121,10 @@ pub struct PruneReport {
     pub snapshot_windows: usize,
     /// Lookup rows that had not been refreshed within [`LOOKUP_RETENTION_DAYS`].
     pub lookups: usize,
+    /// Calendar-event rows whose whole span left the retention window.
+    pub calendar_events: usize,
+    /// Exam rows whose whole span left the retention window.
+    pub exams: usize,
 }
 
 impl PruneReport {
@@ -160,9 +165,10 @@ impl Cache {
         Ok(Self { connection })
     }
 
-    /// Replace all cached lessons in the snapshot's inclusive window.
+    /// Replace all cached lessons, calendar events and exams in the snapshot's inclusive window.
     ///
     /// Lessons outside that window are ignored, and lessons in other cached windows are retained.
+    /// Calendar events and exams are replaced per overlapping span, see below.
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
         let transaction = write_transaction(&self.connection)?;
@@ -184,6 +190,50 @@ impl Cache {
                     lesson.id.0,
                     date.to_string(),
                     serde_json::to_string(lesson)?,
+                ])?;
+            }
+        }
+        // Calendar events and exams span whole days, so the window replaces every row that
+        // *overlaps* it: a fetch returns everything touching its window, and the row for an
+        // event shared with an adjacent window is rewritten by that window's save as well.
+        {
+            transaction.execute(
+                "DELETE FROM calendar_events WHERE start_date <= ?2 AND end_date >= ?1",
+                params![snapshot.from.to_string(), snapshot.to.to_string()],
+            )?;
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO calendar_events (event_id, start_date, end_date, payload)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for event in &snapshot.calendar_events {
+                statement.execute(params![
+                    event.id.0,
+                    event.start_date.to_string(),
+                    event.end_date.to_string(),
+                    serde_json::to_string(event)?,
+                ])?;
+            }
+        }
+        {
+            transaction.execute(
+                "DELETE FROM exams WHERE first_start <= ?2 AND last_end >= ?1",
+                params![snapshot.from.to_string(), snapshot.to.to_string()],
+            )?;
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO exams (exam_id, first_start, last_end, payload)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for exam in &snapshot.exams {
+                let Some((first_start, last_end)) = exam.span() else {
+                    // Without activities an exam has no place on any timeline and cannot be
+                    // matched by a window query; the fetch already dropped those.
+                    continue;
+                };
+                statement.execute(params![
+                    exam.id.0,
+                    first_start.to_string(),
+                    last_end.to_string(),
+                    serde_json::to_string(exam)?,
                 ])?;
             }
         }
@@ -220,6 +270,8 @@ impl Cache {
     }
 
     /// Load a typed snapshot for an inclusive date window.
+    ///
+    /// Calendar events and exams are included when their span overlaps the window.
     pub fn load_snapshot(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, CoreError> {
         validate_window(from, to)?;
         let mut statement = self.connection.prepare_cached(
@@ -235,7 +287,53 @@ impl Cache {
         for row in rows {
             lessons.push(serde_json::from_str(&row?)?);
         }
-        Ok(ScheduleSnapshot { from, to, lessons })
+        Ok(ScheduleSnapshot {
+            from,
+            to,
+            lessons,
+            calendar_events: self.load_calendar_events(from, to)?,
+            exams: self.load_exams(from, to)?,
+        })
+    }
+
+    /// Load the cached calendar events whose whole-day span overlaps the inclusive window.
+    pub fn load_calendar_events(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> Result<Vec<CalendarEvent>, CoreError> {
+        validate_window(from, to)?;
+        let mut statement = self.connection.prepare_cached(
+            "SELECT payload FROM calendar_events
+             WHERE start_date <= ?2 AND end_date >= ?1
+             ORDER BY start_date, calendar_pk",
+        )?;
+        let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
+            row.get::<_, String>(0)
+        })?;
+        let mut events = Vec::new();
+        for row in rows {
+            events.push(serde_json::from_str(&row?)?);
+        }
+        Ok(events)
+    }
+
+    /// Load the cached exams whose scheduled activities overlap the inclusive window.
+    pub fn load_exams(&self, from: Date, to: Date) -> Result<Vec<Exam>, CoreError> {
+        validate_window(from, to)?;
+        let mut statement = self.connection.prepare_cached(
+            "SELECT payload FROM exams
+             WHERE first_start <= ?2 AND last_end >= ?1
+             ORDER BY first_start, exam_pk",
+        )?;
+        let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
+            row.get::<_, String>(0)
+        })?;
+        let mut exams = Vec::new();
+        for row in rows {
+            exams.push(serde_json::from_str(&row?)?);
+        }
+        Ok(exams)
     }
 
     /// Return the maximal contiguous date ranges inside `[from, to]` that a previous fetch
@@ -387,6 +485,8 @@ impl Cache {
             "lookup_employees",
             "lookup_rooms",
             "lookup_school_hours",
+            "calendar_events",
+            "exams",
             "sync_metadata",
         ] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
@@ -413,6 +513,7 @@ impl Cache {
     /// - no unseen high-priority change inside the age window is deleted;
     /// - saved-window markers are dropped once their whole window is outside the lesson window, so
     ///   `has_snapshot` reports a fresh baseline for a window whose lessons are gone;
+    /// - calendar events and exams are dropped once their whole span is outside the lesson window;
     /// - lookups unused for `LOOKUP_RETENTION_DAYS` are dropped.
     pub fn prune(&self, now: DateTime) -> Result<PruneReport, CoreError> {
         let today = now.date();
@@ -424,6 +525,14 @@ impl Cache {
         let transaction = write_transaction(&self.connection)?;
         let lessons = transaction.execute(
             "DELETE FROM lessons WHERE lesson_date < ?1 OR lesson_date > ?2",
+            params![first_lesson.to_string(), last_lesson.to_string()],
+        )?;
+        let calendar_events = transaction.execute(
+            "DELETE FROM calendar_events WHERE end_date < ?1 OR start_date > ?2",
+            params![first_lesson.to_string(), last_lesson.to_string()],
+        )?;
+        let exams = transaction.execute(
+            "DELETE FROM exams WHERE last_end < ?1 OR first_start > ?2",
             params![first_lesson.to_string(), last_lesson.to_string()],
         )?;
         // `snapshot_window:` is 16 characters, so the first date sits at offset 17 and the second
@@ -469,6 +578,8 @@ impl Cache {
             events,
             snapshot_windows,
             lookups,
+            calendar_events,
+            exams,
         })
     }
 

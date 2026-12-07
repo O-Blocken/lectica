@@ -281,6 +281,8 @@ impl<S: ScheduleSource> Poller<S> {
                 events = report.events,
                 snapshot_windows = report.snapshot_windows,
                 lookups = report.lookups,
+                calendar_events = report.calendar_events,
+                exams = report.exams,
                 "cache retention removed rows outside its window"
             ),
             Ok(None) => {}

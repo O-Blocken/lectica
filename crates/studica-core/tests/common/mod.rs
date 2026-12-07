@@ -29,5 +29,7 @@ pub fn snapshot(from: &str, to: &str, lessons: Vec<Lesson>) -> ScheduleSnapshot 
         from: date(from),
         to: date(to),
         lessons,
+        calendar_events: Vec::new(),
+        exams: Vec::new(),
     }
 }

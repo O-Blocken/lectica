@@ -111,8 +111,15 @@ fn arb_window() -> impl Strategy<Value = (Date, Date)> {
 }
 
 fn arb_snapshot() -> impl Strategy<Value = ScheduleSnapshot> {
-    (arb_window(), prop::collection::vec(arb_lesson(), 0..=12))
-        .prop_map(|((from, to), lessons)| ScheduleSnapshot { from, to, lessons })
+    (arb_window(), prop::collection::vec(arb_lesson(), 0..=12)).prop_map(|((from, to), lessons)| {
+        ScheduleSnapshot {
+            from,
+            to,
+            lessons,
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
+        }
+    })
 }
 
 fn arb_now() -> impl Strategy<Value = DateTime> {
@@ -167,11 +174,15 @@ proptest! {
             from: prev.from,
             to: prev.to,
             lessons: permute(&prev.lessons, &prev_keys),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
         let next_shuffled = ScheduleSnapshot {
             from: next.from,
             to: next.to,
             lessons: permute(&next.lessons, &next_keys),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
         let shuffled = diff(&prev_shuffled, &next_shuffled);
         prop_assert_eq!(first, shuffled);
@@ -188,6 +199,8 @@ proptest! {
             from: snapshot.from,
             to: snapshot.to,
             lessons: permute(&snapshot.lessons, &keys),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
         prop_assert!(diff(&snapshot, &reordered).is_empty());
     }
@@ -227,11 +240,15 @@ proptest! {
             from: from1,
             to: to1,
             lessons: prev_lessons,
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
         let next = ScheduleSnapshot {
             from: from2,
             to: to2,
             lessons: next_lessons,
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         };
 
         let events = diff(&prev, &next);

@@ -61,6 +61,8 @@ impl ScheduleSource for FakeSource {
                     from,
                     to,
                     lessons: Vec::new(),
+                    calendar_events: Vec::new(),
+                    exams: Vec::new(),
                 })
             });
         async move { response }
@@ -214,6 +216,8 @@ async fn transient_failures_back_off_and_success_resets_the_backoff() {
         from: date("2026-12-07"),
         to: date("2026-12-20"),
         lessons: Vec::new(),
+        calendar_events: Vec::new(),
+        exams: Vec::new(),
     };
     let source = FakeSource::with_responses(vec![
         Err(SourceError::Transient),
