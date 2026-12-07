@@ -156,9 +156,14 @@ pub fn icon_button(t: &Theme, key: &str, label: &str, g: Glyph, size: f32) -> El
 /// A small pill: `ink` text on a tinted `color` fill. `ink` is the status colour's `*_text`
 /// sibling, so the 11 px label keeps 4.5:1 on every lesson fill it can land on.
 pub fn badge(label: &str, color: Color, ink: Color) -> El {
+    badge_sized(label, color, ink, 11.0)
+}
+
+/// [`badge`] with a `px` label, its height and padding following the type size (11 px: 18 tall).
+pub fn badge_sized(label: &str, color: Color, ink: Color, px: f32) -> El {
     row()
-        .h(18.0)
-        .px(6.0)
+        .h((px * 1.65).round())
+        .px((px * 0.55).round())
         .shrink()
         .center()
         .radius(radius::SM)
@@ -166,7 +171,7 @@ pub fn badge(label: &str, color: Color, ink: Color) -> El {
         // Shrinks with an ellipsis rather than spilling out of a narrow lesson block.
         .child(
             text(label)
-                .font(ty::xs(600.0))
+                .font(ty::sized(px, 600.0))
                 .color(ink)
                 .truncate()
                 .shrink()
@@ -176,16 +181,21 @@ pub fn badge(label: &str, color: Color, ink: Color) -> El {
 
 /// The muted inline variant for minor changes (`Teacher: ABC → DEF`, `Note updated`).
 pub fn muted_badge(t: &Theme, label: &str) -> El {
+    muted_badge_sized(t, label, 11.0)
+}
+
+/// [`muted_badge`] with a `px` label.
+pub fn muted_badge_sized(t: &Theme, label: &str, px: f32) -> El {
     row()
-        .h(18.0)
-        .px(6.0)
+        .h((px * 1.65).round())
+        .px((px * 0.55).round())
         .shrink()
         .center()
         .radius(radius::SM)
         .border(1.0, t.border_subtle)
         .child(
             text(label)
-                .font(ty::xs(500.0))
+                .font(ty::sized(px, 500.0))
                 .color(t.text_secondary)
                 .truncate()
                 .shrink()

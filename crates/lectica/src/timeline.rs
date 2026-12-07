@@ -269,6 +269,95 @@ pub fn layout_day<'a>(
     placed
 }
 
+/// A lesson at least this long (minutes) is a banner (a writing period, a project week), not a
+/// module: it should not take half a column from the lessons it overlaps.
+pub const BANNER_MINUTES: i32 = 300;
+
+/// How many lanes each placed lesson spans: its own, plus every free lane to its right up to the
+/// first lane holding a lesson that overlaps it in time (the usual calendar rule, so a lesson
+/// that only overlaps a banner does not keep a lane open for lessons it never meets).
+pub fn lane_spans(placed: &[Placed<'_>]) -> Vec<usize> {
+    placed
+        .iter()
+        .map(|p| {
+            let overlaps = |q: &Placed<'_>| {
+                q.lesson.time.start < p.lesson.time.end && p.lesson.time.start < q.lesson.time.end
+            };
+            let mut span = 1;
+            while p.lane + span < p.lanes
+                && !placed
+                    .iter()
+                    .any(|q| q.lane == p.lane + span && overlaps(q))
+            {
+                span += 1;
+            }
+            span
+        })
+        .collect()
+}
+
+/// Relative widths of the lanes each placed lesson sits in, one vector per entry of `placed`
+/// (every lesson of an overlap cluster gets the cluster's weights). A lane holding only banners
+/// is cut down to about `banner_px` points of the `avail_w` a column offers (lanes `lane_gap`
+/// apart), but never wider than a module's lane, never more than two fifths of its cluster and
+/// never under half a module lane; every other lane weighs `1.0`. A cluster of only banners or of no banners stays even. `placed` must come from
+/// [`layout_day`] (start order).
+pub fn lane_weights(
+    placed: &[Placed<'_>],
+    banner_px: f32,
+    avail_w: f32,
+    lane_gap: f32,
+) -> Vec<Vec<f32>> {
+    let mut out = vec![Vec::new(); placed.len()];
+    let mut from = 0;
+    while from < placed.len() {
+        let mut to = from;
+        let mut end = placed[from].lesson.time.end;
+        while to + 1 < placed.len() && placed[to + 1].lesson.time.start < end {
+            to += 1;
+            end = end.max(placed[to].lesson.time.end);
+        }
+        let cluster = &placed[from..=to];
+        let lanes = cluster.first().map_or(1, |p| p.lanes.max(1));
+        let mut banner = vec![true; lanes];
+        let mut used = vec![false; lanes];
+        for p in cluster {
+            let minutes = minute_of_day(p.lesson.time.end) - minute_of_day(p.lesson.time.start);
+            if let Some(u) = used.get_mut(p.lane) {
+                *u = true;
+            }
+            if minutes < BANNER_MINUTES
+                && let Some(b) = banner.get_mut(p.lane)
+            {
+                *b = false;
+            }
+        }
+        let banners = (0..lanes).filter(|&i| used[i] && banner[i]).count();
+        let others = used.iter().filter(|u| **u).count() - banners;
+        let weight = if banners > 0 && others > 0 {
+            let total = (avail_w - lane_gap * (lanes - 1) as f32).max(1.0);
+            let room = total - banner_px * banners as f32;
+            // At most two fifths of the cluster, so lessons keep most of a narrow column.
+            let cap = (others as f32 * 2.0 / 3.0 / banners as f32).clamp(0.5, 1.0);
+            if room > 0.0 {
+                (banner_px * others as f32 / room).clamp(0.5, cap)
+            } else {
+                cap
+            }
+        } else {
+            1.0
+        };
+        let weights: Vec<f32> = (0..lanes)
+            .map(|i| if used[i] && banner[i] { weight } else { 1.0 })
+            .collect();
+        for slot in &mut out[from..=to] {
+            slot.clone_from(&weights);
+        }
+        from = to + 1;
+    }
+    out
+}
+
 /// How a lesson currently looks, folded from the change events that mention it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marks {
@@ -512,6 +601,89 @@ mod tests {
         let near = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.01);
         assert!(near(a_box.map(|p| p.top), 125.0));
         assert!(near(a_box.map(|p| p.height), 90.0));
+    }
+
+    #[test]
+    fn banner_lanes_get_the_banner_weight_only_next_to_modules() {
+        let day = date(2026, 12, 9);
+        let banner = lesson("w", day.at(8, 0, 0, 0), day.at(16, 0, 0, 0));
+        let a = lesson("a", day.at(8, 15, 0, 0), day.at(9, 45, 0, 0));
+        let b = lesson("b", day.at(10, 5, 0, 0), day.at(11, 35, 0, 0));
+        let c = lesson("c", day.at(10, 30, 0, 0), day.at(12, 0, 0, 0));
+        let placed = layout_day(vec![&b, &banner, &a, &c], 8, 60.0);
+        // A roomy column cuts the banner's lane to half a module lane at most...
+        let weights = lane_weights(&placed, 100.0, 900.0, 0.0);
+        assert_eq!(weights.len(), placed.len());
+        for (p, w) in placed.iter().zip(&weights) {
+            assert_eq!(w.len(), p.lanes, "{}", p.lesson.id.0);
+            assert_eq!(w[0], 0.5, "lane 0 is the banner's: {}", p.lesson.id.0);
+            assert!(w[1..].iter().all(|x| *x == 1.0));
+        }
+        // ...a tighter one gives it its 100 points (the other 350 go to the two module lanes)...
+        let tight = lane_weights(&placed, 100.0, 450.0, 0.0);
+        assert!(
+            tight
+                .iter()
+                .all(|w| w.len() == 3 && (w[0] - 200.0 / 350.0).abs() < 1e-6)
+        );
+        // ...and a narrow one leaves the lanes even (two module lanes beside the banner).
+        let narrow = lane_weights(&placed, 100.0, 150.0, 0.0);
+        assert!(narrow.iter().all(|w| w.iter().all(|x| *x == 1.0)));
+        // A banner beside a single lesson never takes more than two fifths of the column.
+        let pair = layout_day(vec![&banner, &a], 8, 60.0);
+        let weights = lane_weights(&pair, 110.0, 154.0, 2.0);
+        assert!(
+            weights
+                .iter()
+                .all(|w| (w[0] - 2.0 / 3.0).abs() < 1e-6 && w[1] == 1.0)
+        );
+        // Alone, a banner keeps the full column; two banners stay even.
+        let solo = layout_day(vec![&banner], 8, 60.0);
+        assert_eq!(lane_weights(&solo, 100.0, 300.0, 0.0), vec![vec![1.0]]);
+        let other = lesson("o", day.at(9, 0, 0, 0), day.at(15, 0, 0, 0));
+        let two = layout_day(vec![&banner, &other], 8, 60.0);
+        assert!(
+            lane_weights(&two, 100.0, 300.0, 0.0)
+                .iter()
+                .all(|w| w == &vec![1.0, 1.0])
+        );
+        // Modules that merely follow each other are separate clusters.
+        let later = layout_day(vec![&a, &b], 8, 60.0);
+        assert_eq!(
+            lane_weights(&later, 100.0, 300.0, 0.0),
+            vec![vec![1.0], vec![1.0]]
+        );
+    }
+
+    #[test]
+    fn a_lesson_spans_the_free_lanes_to_its_right() {
+        let day = date(2026, 12, 9);
+        let banner = lesson("w", day.at(8, 0, 0, 0), day.at(16, 0, 0, 0));
+        let a = lesson("a", day.at(8, 15, 0, 0), day.at(9, 45, 0, 0));
+        let b = lesson("b", day.at(10, 5, 0, 0), day.at(11, 35, 0, 0));
+        let c = lesson("c", day.at(10, 30, 0, 0), day.at(12, 0, 0, 0));
+        let placed = layout_day(vec![&banner, &a, &b, &c], 8, 60.0);
+        let spans = lane_spans(&placed);
+        let span_of = |id: &str| {
+            placed
+                .iter()
+                .position(|p| p.lesson.id.0 == id)
+                .map(|i| spans[i])
+        };
+        assert_eq!(
+            span_of("w"),
+            Some(1),
+            "a banner's right neighbour overlaps it"
+        );
+        assert_eq!(
+            span_of("a"),
+            Some(2),
+            "a meets only the banner: it takes both free lanes"
+        );
+        assert_eq!(span_of("b"), Some(1), "b and c share the rest");
+        assert_eq!(span_of("c"), Some(1));
+        let solo = layout_day(vec![&a], 8, 60.0);
+        assert_eq!(lane_spans(&solo), vec![1]);
     }
 
     #[test]

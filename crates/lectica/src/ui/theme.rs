@@ -136,6 +136,11 @@ pub mod ty {
 
     const TNUM: &str = "'tnum' 1";
 
+    /// An off-scale size for the large-window classes (a maximised window on a big display);
+    /// tabular figures like the rest of the scale.
+    pub const fn sized(size: f32, weight: f32) -> TextStyle {
+        TextStyle::new(size, weight).features(TNUM)
+    }
     pub const fn xs(weight: f32) -> TextStyle {
         TextStyle::new(11.0, weight).features(TNUM)
     }

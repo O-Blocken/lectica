@@ -236,6 +236,14 @@ fn the_grid_has_five_columns_and_an_hour_marker_per_hour() {
     assert_eq!(labels, 9, "08:00 through 16:00");
 }
 
+/// A lesson's subject may end in an ellipsis in a squeezed lane (its full name is the accessible
+/// name and the slide-over); no other text may.
+fn is_subject(rt: &Runtime<App>, e: &rune::ElementInfo) -> bool {
+    e.text
+        .as_ref()
+        .is_some_and(|t| rt.state.snapshot.lessons.iter().any(|l| &l.subject == t))
+}
+
 /// Lesson text must never spill out of its block or be cut off, in any scene.
 #[test]
 fn no_scene_clips_or_overflows_text() {
@@ -243,7 +251,7 @@ fn no_scene_clips_or_overflows_text() {
         let rt = runtime_for(*scene);
         let elements = rt.elements();
         for e in &elements {
-            if e.text.is_some() && e.text_cut {
+            if e.text.is_some() && e.text_cut && !is_subject(&rt, e) {
                 panic!("{name}: text {:?} is cut off", e.text);
             }
         }
@@ -780,7 +788,7 @@ fn no_scene_clips_or_overflows_text_in_danish() {
         let rt = danish_runtime_for(*scene);
         let elements = rt.elements();
         for e in &elements {
-            if e.text.is_some() && e.text_cut {
+            if e.text.is_some() && e.text_cut && !is_subject(&rt, e) {
                 panic!("{name}: text {:?} is cut off", e.text);
             }
         }

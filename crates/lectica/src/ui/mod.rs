@@ -22,14 +22,15 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     theme::install(cx, &t);
     match s.screen {
         Screen::Login => login::login(s, &t),
-        Screen::Main => main_view(s, &t, cx.window_size().0),
+        Screen::Main => main_view(s, &t, cx.window_size()),
     }
 }
 
-fn main_view(s: &App, t: &Theme, width: f32) -> El {
-    let compact = width < shell::COMPACT_W;
+fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
+    let compact = window.0 < shell::COMPACT_W;
+    let sidebar_w = shell::sidebar_width(s.settings.sidebar_collapsed || compact);
     let body = match s.view {
-        View::Schedule => schedule::schedule(s, t, width < schedule::NARROW_W),
+        View::Schedule => schedule::schedule(s, t, window, sidebar_w),
         View::Assignments => assignments::assignments(s.tr(), t),
         View::Changes => changes::changes(s, t),
         View::Settings => settings::settings(s, t),
@@ -63,5 +64,7 @@ fn main_view(s: &App, t: &Theme, width: f32) -> El {
 
 #[cfg(test)]
 mod a11y_tests;
+#[cfg(test)]
+mod schedule_tests;
 #[cfg(test)]
 mod tests;

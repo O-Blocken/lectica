@@ -6,6 +6,8 @@ use crate::demo;
 use crate::real::SchoolChoice;
 use crate::settings::LanguagePref;
 use crate::ui::login_flow::{DemoStep, LoginError};
+use jiff::civil::Date;
+use studica_core::model::{Lesson, LessonId, LessonStatus, TimeRange};
 
 fn base(s: &mut App) {
     *s = App::fixed_demo();
@@ -26,6 +28,68 @@ pub fn week(s: &mut App) {
 pub fn day(s: &mut App) {
     base(s);
     s.set_mode(Mode::Day);
+}
+
+/// A busy, awkward week of synthetic data in the shape real Studica data takes: an all-day
+/// writing period (08:00-16:00) overlapping the lessons of one day and an extra overlapping
+/// lesson, a long Danish title, a lesson with no room and no teacher, and a lesson with
+/// several rooms and teachers. Wednesday (today) carries the overlap.
+fn busy(s: &mut App) {
+    let monday = crate::timeline::week_start(s.anchor);
+    let day = |n: i32| -> Date { crate::timeline::add_days(monday, n) };
+    let lesson = |id: &str, subject: &str, d: Date, from: (i8, i8), to: (i8, i8)| Lesson {
+        id: LessonId(id.to_owned()),
+        subject: subject.to_owned(),
+        time: TimeRange::new(d.at(from.0, from.1, 0, 0), d.at(to.0, to.1, 0, 0)),
+        rooms: Vec::new(),
+        teachers: Vec::new(),
+        status: LessonStatus::Normal,
+        note: None,
+        has_homework: false,
+    };
+    for l in &mut s.snapshot.lessons {
+        match l.id.0.as_str() {
+            // A long title that has to wrap or truncate cleanly.
+            "demo-1-1" => {
+                l.subject = "Studieområdeprojekt: samfundsfag og historie".to_owned();
+            }
+            // No room and no teacher.
+            "demo-3-2" => {
+                l.rooms.clear();
+                l.teachers.clear();
+            }
+            // Several rooms and teachers.
+            "demo-4-0" => {
+                l.rooms = vec!["Lab 2".to_owned(), "Lab 3".to_owned(), "Hal 1".to_owned()];
+                l.teachers = vec!["DEF".to_owned(), "GHI".to_owned()];
+            }
+            _ => {}
+        }
+    }
+    let mut writing = lesson("busy-sop", "SOP skriveperiode", day(2), (8, 0), (16, 0));
+    writing.teachers = vec!["ABC".to_owned()];
+    writing.note = Some("Aflevering af opgaven senest kl. 16.".to_owned());
+    let mut extra = lesson("busy-extra", "Vejledning", day(2), (10, 30), (12, 0));
+    extra.rooms = vec!["Mødelokale".to_owned()];
+    extra.teachers = vec!["KLM".to_owned()];
+    s.snapshot.lessons.push(writing);
+    s.snapshot.lessons.push(extra);
+    s.snapshot
+        .lessons
+        .sort_by(|a, b| a.time.start.cmp(&b.time.start).then(a.id.cmp(&b.id)));
+}
+
+/// The week with the awkward real-world shapes of [`busy`].
+pub fn week_busy(s: &mut App) {
+    base(s);
+    busy(s);
+}
+
+/// The day view of the same data.
+pub fn day_busy(s: &mut App) {
+    base(s);
+    s.set_mode(Mode::Day);
+    busy(s);
 }
 
 /// Slide-over open on the lesson whose room changed.
@@ -193,6 +257,8 @@ pub fn login_real_rejected(s: &mut App) {
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
     ("day", day),
+    ("week-busy", week_busy),
+    ("day-busy", day_busy),
     ("detail", detail),
     ("changes", changes),
     ("assignments", assignments),
