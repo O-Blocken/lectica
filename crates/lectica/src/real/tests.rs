@@ -660,6 +660,172 @@ async fn multiple_schools_require_a_choice_before_identity_verification() {
     server.verify().await;
 }
 
+#[tokio::test]
+async fn prepare_forces_a_refresh_and_retries_an_unauthorized_bootstrap() {
+    let server = MockServer::start().await;
+    let store = TokenStore::in_memory();
+    let (control, _) = control_for(&server, Settings::default(), store.clone());
+    exchange_tokens(&server, &control, "stale-access", "old-refresh", 3600).await;
+    mount_token(
+        &server,
+        token_response("fresh-access", "rotated-refresh", 3600),
+    )
+    .await;
+    // The access token looks fresh locally but the server rejects it (for example after the
+    // laptop slept through its expiry): prepare must force one refresh instead of reporting
+    // an expired session over a perfectly valid refresh token.
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AvailableSchools"))
+        .and(header("authorization", "Bearer stale-access"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AvailableSchools"))
+        .and(header("authorization", "Bearer fresh-access"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(AVAILABLE_SCHOOLS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AuthorizationClaims"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(CLAIMS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-students/StudentProfileForStudent"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PROFILE, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    assert_eq!(control.prepare().await.unwrap(), Prepare::Ready);
+    assert_eq!(
+        store.load().unwrap().unwrap().expose_secret(),
+        "rotated-refresh"
+    );
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn an_unverified_school_choice_is_not_persisted_and_the_picker_reopens() {
+    let server = MockServer::start().await;
+    let store = TokenStore::in_memory();
+    let (control, settings) = control_for(&server, Settings::default(), store.clone());
+    exchange_tokens(&server, &control, "access", "refresh", 3600).await;
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AvailableSchools"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"schoolCode": "school-one", "schoolName": "School One"},
+            {"schoolCode": "school-two", "schoolName": "School Two"}
+        ])))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let Prepare::Schools(choices) = control.prepare().await.unwrap() else {
+        panic!("expected school choices");
+    };
+    assert_eq!(choices.len(), 2);
+    control.select_school("school-two").await.unwrap();
+
+    // The claims belong to a different school: no student profile can verify for school-two.
+    let mut claims: Value = serde_json::from_str(CLAIMS).unwrap();
+    claims["schoolCode"] = json!("school-one");
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AuthorizationClaims"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(claims))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = control.prepare().await.unwrap_err();
+    assert!(matches!(error, RealError::NoStudent));
+    let current = settings::lock(&settings).clone();
+    assert_eq!(
+        current.school_code, None,
+        "an unverified school choice must not pin settings.toml"
+    );
+
+    // The dead candidate is dropped, so the next prepare rediscovers the schools and reopens
+    // the picker instead of retrying school-two forever.
+    let Prepare::Schools(choices) = control.prepare().await.unwrap() else {
+        panic!("expected the school picker again");
+    };
+    assert_eq!(choices.len(), 2);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn cancellation_after_the_token_exchange_still_completes_the_login() {
+    let server = MockServer::start().await;
+    mount_token(&server, token_response("test-access", "test-refresh", 3600)).await;
+    // The school bootstrap is deliberately slow so a cancel sent once the refresh token is
+    // persisted lands while the post-exchange `prepare()` runs.
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AvailableSchools"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(AVAILABLE_SCHOOLS, "application/json")
+                .set_delay(Duration::from_millis(300)),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-permission-management/AuthorizationClaims"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(CLAIMS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-students/StudentProfileForStudent"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PROFILE, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let store = TokenStore::in_memory();
+    let (control, _) = control_for(&server, Settings::default(), store.clone());
+    let (events, _event_receiver) = mpsc::channel(32);
+    let (cancel_sender, mut cancel_receiver) = mpsc::channel(1);
+    let store_for_cancel = store.clone();
+    let driver = drive_login(
+        control,
+        ReplayTransport::new(happy_responses(), true),
+        deterministic_random(),
+        11,
+        "synthetic-user",
+        &mut cancel_receiver,
+        LoginSink {
+            events,
+            wake: Arc::new(|| {}),
+        },
+    );
+    let cancel = async move {
+        // The token store is written as the refresh token is persisted, so seeing it means the
+        // exchange finished and the post-exchange bootstrap is under way.
+        for _ in 0..400 {
+            if store_for_cancel.load().unwrap().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        cancel_sender.send(11).await.unwrap();
+    };
+    let (result, ()) = tokio::join!(driver, cancel);
+    // The login must complete: a cancel that lands after token installation can no longer
+    // leave the user signed in on disk behind a signed-out login screen.
+    assert_eq!(result.unwrap(), Prepare::Ready);
+    assert_eq!(
+        store.load().unwrap().unwrap().expose_secret(),
+        "test-refresh"
+    );
+    server.verify().await;
+}
+
 #[test]
 fn oauth_state_comparison_handles_equal_different_and_different_length_values() {
     assert!(constant_time_eq("same-state", "same-state"));

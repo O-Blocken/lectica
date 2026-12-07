@@ -223,6 +223,9 @@ struct RealState {
     stored_refresh: Option<SessionToken>,
     source: Option<StudicaSource>,
     pending_schools: Vec<SchoolChoice>,
+    /// A school the user picked that no student profile has verified yet; kept transient so a
+    /// bad choice cannot pin `settings.toml` and strand the login.
+    school_candidate: Option<String>,
     next_error: Option<SourceError>,
 }
 
@@ -267,6 +270,7 @@ impl RealControl {
                 stored_refresh,
                 source: None,
                 pending_schools: Vec::new(),
+                school_candidate: None,
                 next_error: None,
             })),
             oauth: Arc::new(oauth),
@@ -289,6 +293,7 @@ impl RealControl {
         state.tokens = Some(tokens);
         state.source = None;
         state.pending_schools.clear();
+        state.school_candidate = None;
         state.next_error = None;
         Ok(())
     }
@@ -300,7 +305,17 @@ impl RealControl {
             return Ok(Prepare::SignedOut);
         }
         self.refresh_locked(&mut state, false).await?;
-        self.ensure_source_locked(&mut state).await
+        match self.ensure_source_locked(&mut state).await {
+            // The access token can be expired server-side while its local expiry still looks
+            // fresh (a suspended laptop's `Instant` pauses with it). Force one refresh and
+            // retry once instead of declaring the session expired over a valid refresh token.
+            Err(error) if error.is_session_expired() => {
+                tracing::debug!("schedule bootstrap was unauthorized; forcing one oauth refresh");
+                self.refresh_locked(&mut state, true).await?;
+                self.ensure_source_locked(&mut state).await
+            }
+            result => result,
+        }
     }
 
     pub async fn fail_next(&self, error: SourceError) {
@@ -308,24 +323,17 @@ impl RealControl {
     }
 
     pub async fn select_school(&self, code: &str) -> Result<(), RealError> {
-        let selected = {
-            let mut state = self.inner.lock().await;
-            let selected = state
-                .pending_schools
-                .iter()
-                .find(|school| school.code == code)
-                .cloned()
-                .ok_or(RealError::InvalidSchool)?;
-            state.pending_schools.clear();
-            state.source = None;
-            selected
-        };
-        {
-            let mut settings = settings::lock(&self.settings);
-            settings.school_code = Some(selected.code);
-            settings.student_entity_id = None;
-            self.save_settings(&settings)?;
-        }
+        let mut state = self.inner.lock().await;
+        let selected = state
+            .pending_schools
+            .iter()
+            .find(|school| school.code == code)
+            .cloned()
+            .ok_or(RealError::InvalidSchool)?;
+        // The choice stays transient until a student profile verifies it: persisting it first
+        // would pin `settings.toml` to a bad school and empty the picker with no way back.
+        state.school_candidate = Some(selected.code);
+        state.source = None;
         Ok(())
     }
 
@@ -340,6 +348,7 @@ impl RealControl {
             state.stored_refresh = None;
             state.source = None;
             state.pending_schools.clear();
+            state.school_candidate = None;
             state.next_error = None;
         }
         let settings_result = {
@@ -413,6 +422,7 @@ impl RealControl {
         state.tokens = None;
         state.stored_refresh = None;
         state.source = None;
+        state.school_candidate = None;
         if let Err(error) = write_signed_out_marker(self.sign_out_marker.as_deref()) {
             tracing::warn!(%error, "sign-out marker could not be written after session expiry");
         }
@@ -422,6 +432,16 @@ impl RealControl {
     }
 
     async fn ensure_source_locked(&self, state: &mut RealState) -> Result<Prepare, RealError> {
+        let result = self.build_source_locked(state).await;
+        if matches!(result, Err(RealError::NoStudent | RealError::InvalidSchool)) {
+            // A school without a student profile must not stick: drop the transient candidate
+            // so the next prepare rediscovers the schools and reopens the picker.
+            state.school_candidate = None;
+        }
+        result
+    }
+
+    async fn build_source_locked(&self, state: &mut RealState) -> Result<Prepare, RealError> {
         if state.source.is_some() {
             return Ok(Prepare::Ready);
         }
@@ -430,15 +450,16 @@ impl RealControl {
             .as_ref()
             .ok_or(AuthError::RefreshTokenExpired)?
             .session();
-        let (cached_school, cached_entity) = {
+        let (candidate, cached_school, cached_entity) = {
             let settings = settings::lock(&self.settings);
             (
+                state.school_candidate.clone(),
                 settings.school_code.clone(),
                 settings.student_entity_id.clone(),
             )
         };
 
-        let school = match cached_school {
+        let school = match candidate.clone().or(cached_school) {
             Some(school) => school,
             None => {
                 let discovery = StudicaClient::new(
@@ -466,6 +487,13 @@ impl RealControl {
             ClientConfig::new(self.endpoints.api_base.clone()).with_school_code(school.clone()),
             session,
         )?;
+        // A fresh school candidate invalidates a previously verified student entity: it was
+        // verified against a different school.
+        let cached_entity = if candidate.is_some() {
+            None
+        } else {
+            cached_entity
+        };
         let entity = match cached_entity {
             Some(entity) => entity,
             None => {
@@ -510,6 +538,10 @@ impl RealControl {
             settings.student_entity_id = Some(entity.clone());
             self.save_settings(&settings)?;
         }
+        // Verification succeeded: the transient choice becomes the persisted one and the
+        // picker has served its purpose.
+        state.school_candidate = None;
+        state.pending_schools.clear();
         state.source = Some(match self.lookup_cache_path.as_deref() {
             Some(path) => match Cache::open(path) {
                 Ok(cache) => StudicaSource::with_cache(client, entity, cache),
@@ -880,7 +912,10 @@ pub struct LoginSink {
     pub wake: Wake,
 }
 
-/// Run one complete username-to-Studica-source login. Dropping this future aborts the chain.
+/// Run one complete username-to-Studica-source login. Dropping this future aborts the chain
+/// up to the token exchange; once the exchange has completed, cancellation is no longer raced,
+/// so a late cancel can never leave the user signed in on disk while the UI shows the login
+/// screen again.
 pub async fn drive_login<T, F>(
     control: RealControl,
     transport: T,
@@ -894,17 +929,27 @@ where
     T: HttpTransport + Send + Sync + 'static,
     F: FnMut(&mut [u8]) + Send + 'static,
 {
-    tokio::select! {
+    let tokens = tokio::select! {
         biased;
-        () = wait_for_cancel(cancel, attempt) => Err(LoginDriveError::Cancelled),
+        () = wait_for_cancel(cancel, attempt) => return Err(LoginDriveError::Cancelled),
         result = tokio::time::timeout(
             LOGIN_OVERALL_DEADLINE,
-            drive_login_inner(control, transport, random_source, attempt, username, sink),
+            drive_login_inner(
+                control.clone(),
+                transport,
+                random_source,
+                attempt,
+                username,
+                sink,
+            ),
         ) => match result {
-            Ok(result) => result,
-            Err(_) => Err(LoginDriveError::Timeout),
+            Ok(result) => result?,
+            Err(_) => return Err(LoginDriveError::Timeout),
         },
-    }
+    };
+    control.install_tokens(tokens).await?;
+    tracing::debug!("oauth authorization code exchanged; refresh token persisted");
+    Ok(control.prepare().await?)
 }
 
 async fn wait_for_cancel(cancel: &mut mpsc::Receiver<u64>, attempt: u64) {
@@ -924,7 +969,7 @@ async fn drive_login_inner<T, F>(
     attempt: u64,
     username: &str,
     sink: LoginSink,
-) -> Result<Prepare, LoginDriveError>
+) -> Result<TokenSet, LoginDriveError>
 where
     T: HttpTransport + Send + Sync + 'static,
     F: FnMut(&mut [u8]) + Send + 'static,
@@ -997,10 +1042,7 @@ where
         }
     }
     let tokens = exchange?;
-    control.install_tokens(tokens).await?;
-    tracing::debug!("oauth authorization code exchanged; refresh token persisted");
-    let prepared = control.prepare().await?;
-    Ok(prepared)
+    Ok(tokens)
 }
 
 fn constant_time_eq(left: &str, right: &str) -> bool {
