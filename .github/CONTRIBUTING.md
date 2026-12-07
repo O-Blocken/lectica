@@ -86,6 +86,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
+Optional until CI returns (requires [`cargo-deny`](https://embarkstudios.github.io/cargo-deny/); see [`docs/DEPENDENCIES.md`](../docs/DEPENDENCIES.md)):
+
+```bash
+cargo deny --locked --workspace check
+```
+
 For UI changes, check layout with Rune's headless mode (render frames to PNG or dump the element tree) and include a screenshot in the pull request.
 
 ## Coding conventions

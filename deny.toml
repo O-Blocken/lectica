@@ -1,0 +1,96 @@
+# Supply-chain policy for cargo-deny (https://embarkstudios.github.io/cargo-deny/).
+#
+# Run:
+#   cargo deny --locked --workspace check
+#   cargo deny --locked --manifest-path crates/studica-api/Cargo.toml --exclude-dev list -l license
+#
+# See docs/DEPENDENCIES.md for the per-crate licence summary, advisory triage,
+# and how to refresh this audit.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[advisories]
+# Audit the full transitive graph for unmaintained crates too (matches cargo-audit).
+unmaintained = "all"
+yanked = "warn"
+
+# Do NOT ignore active security vulnerabilities with an available patch
+# (e.g. RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in serde_json < 1.0.157).
+ignore = [
+    { id = "RUSTSEC-2026-0192", reason = "Unmaintained notice only (no CVE). Pulled in transitively by pinned Rune -> winit -> sctk-adwaita -> ab_glyph on Linux Wayland for local titlebar fonts. Revisit on next Rune bump (review by 2027-06-07)." },
+    { id = "RUSTSEC-2026-0370", reason = "Unmaintained notice only (zvariant merged into zbus 6.0). Pulled in transitively by pinned Rune / rune-notify / accesskit_unix via zbus 5.x on Linux D-Bus. Revisit on next Rune bump (review by 2027-06-07)." },
+    { id = "RUSTSEC-2026-0371", reason = "Unmaintained notice only (zbus_names merged into zbus 6.0). Pulled in transitively by pinned Rune / rune-notify / accesskit_unix via zbus 5.x on Linux D-Bus. Revisit on next Rune bump (review by 2027-06-07)." },
+    { id = "RUSTSEC-2026-0372", reason = "Unmaintained notice only (zvariant_derive merged into zbus 6.0). Pulled in transitively by pinned Rune / rune-notify / accesskit_unix via zbus 5.x on Linux D-Bus. Revisit on next Rune bump (review by 2027-06-07)." },
+]
+
+[licenses]
+confidence-threshold = 0.8
+
+# Every workspace dependency must be compatible with GPL-3.0-only (the licence
+# of `lectica`, `studica-core`, and currently `mitid-auth`).
+# `studica-api` is MIT-licensed and its own dependency closure must contain no
+# copyleft; verify it separately (see docs/DEPENDENCIES.md).
+allow = [
+    # Standard permissive licences (GPL-3.0-compatible and MIT-compatible).
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT-0",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "BSL-1.0",
+
+    # Workspace crates (`lectica`, `studica-core`, `mitid-auth`).
+    "GPL-3.0-only",
+
+    # Unicode-3.0: permissive licence used by ICU4X (`icu_*`, `zerovec`, `yoke`,
+    # `litemap`, `tinystr`, `writeable`, `zerofrom`, `zerotrie`, `potential_utf`)
+    # pulled in by `idna`/`url` and Rune's text stack. GPL-3.0 and MIT compatible.
+    "Unicode-3.0",
+
+    # Zlib: permissive licence used by `foldhash`, `slotmap`, and as an option on
+    # several graphics/compression crates. GPL-3.0 and MIT compatible.
+    "Zlib",
+
+    # CDLA-Permissive-2.0: permissive data licence used by `webpki-root-certs`
+    # (Mozilla root certificate bundle for `rustls`). GPL-3.0 and MIT compatible.
+    "CDLA-Permissive-2.0",
+
+    # MPL-2.0: weak, file-level copyleft (GPL-3.0-compatible per MPL-2.0 §3.3).
+    # Used only in the desktop app (`lectica`) via `directories` (`option-ext`)
+    # and Rune's media/spell crates (`symphonia*`, `opuscule`, `spellbook`).
+    # Never permitted in `studica-api`'s dependency closure.
+    "MPL-2.0",
+]
+
+# Note on crypto/TLS licences:
+# - `aws-lc-rs` (1.19.0) is `ISC AND (Apache-2.0 OR ISC)` and `aws-lc-sys`
+#   (0.47.0) is `ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND
+#   BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)`.
+#   Neither uses the GPL-incompatible OpenSSL licence.
+# - `ring` is not active in the resolved dependency graph (`reqwest` uses
+#   `aws-lc-rs` via `rustls`). If `ring` is ever enabled, clarify its
+#   ISC/OpenSSL-derived licence explicitly here and re-check GPL compatibility.
+
+[bans]
+multiple-versions = "warn"
+# Unpublished workspace members use `path` deps and pinned `git` deps (`rune`,
+# `rune-notify`) without a crates.io version field, which cargo-deny counts as
+# wildcards. Keep `allow` here so those do not fail; `studica-api` (the only
+# publishable crate) has no path or git dependencies.
+wildcards = "allow"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Pinned Rune UI framework (all entries in `[workspace.dependencies]` and
+# `[patch.crates-io]` must share this exact URL and rev).
+allow-git = ["https://github.com/anomalyco/rune"]
