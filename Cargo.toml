@@ -13,6 +13,7 @@ default-members = [
     "crates/studica-api",
     "crates/studica-core",
 ]
+exclude = ["crates/mitid-auth/fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -55,6 +56,9 @@ html5gum = "0.9"
 httpdate = "1.0"
 zeroize = "1.9"
 uuid = { version = "1.10", features = ["v4"] }
+
+# Shared (dev).
+proptest = "1.6"
 
 # studica-api (dev).
 wiremock = "0.6"
