@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement to Lectica
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [project roadmap](../../docs/IDEA.md) for planned work. Do not include personal data, credentials, or raw Studica responses.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Describe the user need without identifying real students or schools.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like Lectica to do?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Use synthetic examples only. Do not attach HAR files or screenshots containing names or other personal data.
+    validations:
+      required: false
