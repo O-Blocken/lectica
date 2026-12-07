@@ -35,3 +35,6 @@ PLAN.md
 
 # Python bytecode from scripts/ tests.
 __pycache__/
+
+# Release build output from packaging/windows/package.py and packaging/linux/package.py.
+/dist/

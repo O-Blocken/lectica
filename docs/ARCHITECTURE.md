@@ -18,7 +18,7 @@
 | `CHANGELOG.md` | Release history | Keep a Changelog format; maintained with user-visible changes and contributor-relevant improvements |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `CODE_OF_CONDUCT.md` | Contributor Covenant Code of Conduct, version 2.1, with a Lectica enforcement contact | Written |
-| `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
+| `.gitignore` | Ignore rules: Rust build output, release artifacts in `dist/`, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
 | `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime services (tray, notifications, Secret Service, XDG autostart), AppImage runtime, headless snapshot setup, and optional `cargo deny` pre-PR check |
 | `.github/SECURITY.md` | Security policy: supported versions, private vulnerability reporting methods, in- and out-of-scope reports, response expectations | Written |
 | `.github/ISSUE_TEMPLATE/` | GitHub issue forms for bug reports, feature requests, and Studica API change reports; configuration disables blank issues and links to private security reporting | `bug_report.yml`, `feature_request.yml`, `studica_api_change.yml`, `config.yml` |
