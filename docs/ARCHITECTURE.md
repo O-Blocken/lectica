@@ -3,7 +3,8 @@
 ## Project structure
 
 > Status: early implementation. The workspace builds and its offline tests pass. `studica-core`, the
-> MitID protocol core and a demo-data UI are implemented. The Studica API and the
+> MitID protocol core, the `studica-api` HTTP layer and the desktop app (background poller, tray,
+> notifications, settings) run end to end on a demo schedule source. The Studica endpoints and the
 > Studica -> Unilogin -> MitID redirect chain are not mapped yet, so nothing talks to Studica.
 > Update the "Current contents" column as files land. Rows marked *Planned* are paths the specs name that do not exist yet.
 
@@ -13,7 +14,7 @@
 | `AGENTS.md` | Rules for AI coding agents: crate boundaries, constraints, commands, conventions | Written |
 | `CHANGELOG.md` | Release history | Empty |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
-| `.gitignore` | Ignore rules: Rust build output and agent planning files | Written |
+| `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
 | `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule | Written |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
 | `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build |
@@ -23,17 +24,17 @@
 | `docs/ARCHITECTURE.md` | Source of truth for the repository's current state (this file) | Project structure, dependencies, per-crate contents |
 | `docs/IDEA.md` | Product spec and the project's only roadmap: problem, vision, principles, v1.0 / v1.1+ features, open risks | Written |
 | `docs/DESIGN.md` | UI and visual design spec: tokens, themes, dashboard widgets, share configs, views, tray, shortcuts; follows IDEA.md's release targets | Written (draft) |
-| `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Empty; waiting for the live capture |
+| `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, `har_tool` usage and empty endpoint tables; API unmapped |
 | `docs/research/MITID_PROTOCOL.md` | MitID protocol as implemented in `mitid-auth`: steps, sources and licences, confidence per step, live-capture checklist | Written |
 | `crates/mitid-auth/` | Pure-HTTP MitID login (SRP-6a, two-frame QR, code app) and the Unilogin broker boundary. No UI | See below |
-| `crates/studica-api/` | Async Studica client and typed DTOs (MIT, `LICENSE` in the crate) | `ApiError` only; `src/models/` is empty until the API is mapped |
+| `crates/studica-api/` | Async Studica client and typed DTOs (MIT, `LICENSE` in the crate) | HTTP layer; see below. No endpoints mapped |
 | `crates/studica-core/` | Schedule domain model, diff engine, notification coalescing, SQLite cache, poller | See below |
-| `crates/lectica/` | Rune desktop app | Demo-data UI; see below |
-| `crates/lectica/src/platform/` | OS plumbing: tray, notifications, keyring, autostart | Empty |
+| `crates/lectica/` | Rune desktop app | UI, background runtime and OS plumbing on a demo source; see below |
 | `crates/lectica/src/config/` | Theme, dashboard and share-code parsing and clamping (v1.1+) | *Planned* |
-| `assets/fonts/`, `assets/icons/` | Bundled fonts and app/tray icons | Empty (the UI uses Rune's embedded Inter and inline SVG icons) |
-| `fixtures/` | Anonymised offline JSON fixtures for API tests | Empty |
-| `scripts/` | Dev and helper scripts | Empty |
+| `assets/fonts/`, `assets/icons/` | Bundled fonts and app/tray icons | Empty (Rune's embedded Inter, inline SVG icons, tray icons drawn in code) |
+| `fixtures/` | Anonymised offline JSON fixtures for API tests | `README.md` with the fixture rules; no fixtures yet |
+| `scripts/har_tool.py` | Stdlib-only HAR tool: `sanitize` (redact secrets and personal data), `inventory` (endpoint table and JSON key shapes), `fixture` (anonymised response body). Refuses to write into the repo without `--allow-repo` | Written |
+| `scripts/tests/` | `unittest` suite for `har_tool.py` with a synthetic HAR (`synthetic.har.json`) | Written |
 
 User configuration (`themes/*.toml`, `dashboard.toml`, both v1.1+) lives in the OS config directory, not in the repository: `%APPDATA%\lectica\` on Windows, `~/.config/lectica/` on Linux and macOS.
 
@@ -44,9 +45,11 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | Crate | Depends on |
 | --- | --- |
 | `mitid-auth` | `thiserror`, `serde`, `serde_json`, `reqwest` (rustls, cookies), `url`, `rand`, `tracing`, `sha2`, `hmac`, `aes-gcm`, `num-bigint`, `base64`, `hex`, `qrcode`; dev: `tokio` |
-| `studica-api` | `thiserror`, `serde`, `serde_json` |
+| `studica-api` | `thiserror`, `serde`, `serde_json`, `reqwest`, `url`, `tracing`, `httpdate`, `zeroize`; dev: `wiremock`, `tokio` |
 | `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing` |
-| `lectica` | `studica-core`, `jiff`, `rune` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev) |
+| `lectica` | `studica-core`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `toml`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile` |
+
+Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
 
 ## `mitid-auth`
 
@@ -64,6 +67,18 @@ Implemented from public, MIT-licensed reverse-engineering references (listed in 
 | `src/error.rs` | `MitIdError`, including `BotChallenge` for STIL's `security-check.stil.dk` |
 | `tests/` | Offline tests: SRP and crypto golden vectors, QR matrices, flow with a mocked transport, broker parsing |
 
+## `studica-api`
+
+No Studica endpoint is mapped yet; the layer below is endpoint-agnostic.
+
+| File | Contents |
+| --- | --- |
+| `src/client.rs` | `ClientConfig`, `StudicaClient::{new, send_json, set_session, session}`. Maps 401/403, auth redirects and HTML-instead-of-JSON to `Unauthorized`, 429 to `RateLimited` (both `Retry-After` forms), decode failures to `SchemaChanged`. Follows no redirects, retries nothing |
+| `src/session.rs` | `Session`: cookies and/or bearer token; redacted `Debug`, no `Display`, zeroized on drop |
+| `src/error.rs` | `ApiError` (`Unauthorized`, `RateLimited`, `SchemaChanged` with a redacted `DecodeError`, `Http`, `Network`) |
+| `src/models/` | `Endpoint` descriptor and `render_path`; `test_double` exists only under `cfg(test)` |
+| `src/tests.rs` | `wiremock` tests for every status mapping and for secrets staying out of `Debug` and error text |
+
 ## `studica-core`
 
 | File | Contents |
@@ -80,15 +95,19 @@ Implemented from public, MIT-licensed reverse-engineering references (listed in 
 
 | File | Contents |
 | --- | --- |
-| `src/main.rs` | Entry point |
-| `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape) |
+| `src/main.rs` | Entry point: single instance, tray, toasts and the backend start only for real (non-headless) runs |
+| `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape); `poll` drains backend events |
+| `src/backend.rs` | Background thread with a Tokio runtime owning the `ScheduleSource`, `Poller`, SQLite `Cache`, token store and settings saves; talks to the UI over channels and wakes Rune. `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it every few polls) |
+| `src/settings.rs` | `Settings` and its TOML persistence (`settings.toml` in the config dir; atomic save, corrupt file falls back to defaults) |
+| `src/platform/` | `tray.rs` (next-class header, menu, alert icon), `notify.rs` (toasts, one session-expired toast), `keyring.rs` (`TokenStore`), `autostart.rs` (opt-in login item) |
 | `src/timeline.rs` | ISO weeks, the auto-expanding hour axis, lane layout for overlapping lessons, change marks per lesson |
-| `src/demo.rs` | Fake demo week, change events covering all six variants, fake QR matrix |
-| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `login-username`, `login-qr`, `login-botcheck` |
+| `src/demo.rs` | Fake demo week and change events covering all six variants |
+| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `week-rail`, `settings`, `login-username`, `login-openapp`, `login-codeapp`, `login-qr`, `login-qr-b`, `login-approving`, `login-rejected`, `login-expired`, `login-botcheck` |
 | `src/ui/theme.rs` | Semantic dark-mode tokens and type scale |
-| `src/ui/shell.rs`, `widgets.rs` | Sidebar, top bar, shared controls (segmented toggle, buttons, badges, icons) |
+| `src/ui/shell.rs`, `widgets.rs` | Sidebar (collapsible to the 56 px rail), top bar, shared controls (segmented toggle, buttons, badges, icons) |
 | `src/ui/schedule.rs`, `detail.rs` | Week grid and day view; lesson detail slide-over |
-| `src/ui/changes.rs`, `assignments.rs`, `login.rs` | Change log; assignments empty state; MitID login (username, QR, bot-check banner) |
+| `src/ui/changes.rs`, `assignments.rs`, `settings.rs` | Change log; assignments empty state; Settings view (notifications, opt-in autostart, default week view, sign out, about) |
+| `src/ui/login.rs`, `login_flow.rs` | MitID login screens and their state, driven by `mitid-auth`'s `AppChallenge`/`PollOutcome`/`MitIdError`; real two-frame QR from `QrFrames`; scripted demo flow, no network |
 | `src/ui/tests.rs` | `rune::Runtime` tests for navigation, keys and the slide-over |
 
-Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. The app is not wired to `studica-core`'s poller or to `mitid-auth` yet; every view shows demo data.
+Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. The live app polls the demo source through `studica-core`; the login screens are not yet connected to a real `MitIdClient`.
