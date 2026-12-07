@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import har_tool  # noqa: E402  (path set up above)
 
 SYNTHETIC_HAR = Path(__file__).resolve().parent / "synthetic.har.json"
+SYNTHETIC_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.dGVzdC1zaWc"
 
 
 def run_tool(argv: list[str]) -> tuple[int, str, str]:
@@ -150,6 +151,20 @@ class SanitizeTests(TempDirTestCase):
         self.assertEqual(lesson["teacherName"], me["name"])  # stable pseudonym
         self.assertNotIn("Søren", lesson["note"])
         self.assertNotIn("Møller", lesson["note"])
+
+    def test_pseudonymises_whole_names_with_explicit_pii_terms(self) -> None:
+        body = {"givenName": "Canarygiven Secondname", "familyName": "Canaryfamily"}
+        raw = {"log": {"entries": [{"response": {"content": {
+            "mimeType": "application/json", "text": json.dumps(body),
+        }}}]}}
+        terms = ["canarygiven", "canaryfamily"]
+        cleaned, _ = har_tool.sanitize_har(raw, terms)
+        output = json.loads(entries(cleaned)[0]["response"]["content"]["text"])
+        self.assertEqual(len(output["givenName"].split()), 2)
+        self.assertEqual(len(output["familyName"].split()), 1)
+        for word in (*terms, "secondname"):
+            self.assertNotIn(word, json.dumps(output).casefold())
+        self.assertEqual(har_tool.verify_har(cleaned, terms), {})
 
     def test_pseudonymises_initials_and_redacts_email_and_cpr(self) -> None:
         har, _stdout = self.sanitize()
@@ -483,7 +498,7 @@ class VerifyTests(TempDirTestCase):
 
     def test_reports_paths_and_counts_without_echoing_secrets_or_sensitive_keys(self) -> None:
         values = {
-            "jwtText": "prefix abcdefgh.ijklmnop.qrstuv suffix",
+            "jwtText": f"prefix {SYNTHETIC_JWT} suffix",
             "hexText": "hex=abcdef0123456789abcdef0123456789",
             "baseText": "data " + "Ab1_" * 12,
             "mailText": "Contact example%40example.invalid",
@@ -513,6 +528,23 @@ class VerifyTests(TempDirTestCase):
         for value in (*values.values(), "CANARY TERM", "example.invalid", "010190-0000"):
             self.assertNotIn(value, stdout)
         self.assertNotIn(str(path), stdout)
+
+    def test_svg_path_coordinates_are_safe_but_svg_jwts_are_detected(self) -> None:
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M12345678.123456789.12345"/></svg>'
+        content = {"mimeType": "image/svg+xml", "text": svg}
+        raw = {"log": {"entries": [{"response": {"content": content}}]}}
+        self.assertEqual(har_tool.verify_har(raw), {})
+        cleaned, _ = har_tool.sanitize_har(raw)
+        self.assertEqual(entries(cleaned)[0]["response"]["content"]["text"], svg)
+
+        content["text"] = svg.replace("</svg>", f"<desc>{SYNTHETIC_JWT}</desc></svg>")
+        findings = har_tool.verify_har(raw)
+        self.assertEqual(sum(counts["JWTs"] for counts in findings.values()), 1)
+        cleaned, _ = har_tool.sanitize_har(raw)
+        text = entries(cleaned)[0]["response"]["content"]["text"]
+        self.assertIn("<desc>REDACTED</desc>", text)
+        self.assertNotIn(SYNTHETIC_JWT, text)
+        self.assertEqual(har_tool.verify_har(cleaned), {})
 
     def test_malformed_capture_reports_only_error_count(self) -> None:
         path = self.tmp / "private-name.har"
