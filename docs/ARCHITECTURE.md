@@ -19,6 +19,10 @@
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
 | `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, headless snapshot setup, and optional `cargo deny` pre-PR check |
+| `.github/SECURITY.md` | Security policy with supported versions, private vulnerability reporting methods, scope, and response expectations | Written |
+| `.github/ISSUE_TEMPLATE/` | GitHub issue forms for bug reports, feature requests, and Studica API change reports; configuration disables blank issues and links to private security reporting | Written |
+| `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist for required gates, architecture updates, commit convention, and data privacy | Written |
+| `CODE_OF_CONDUCT.md` | Contributor Covenant Code of Conduct, version 2.1, with Lectica enforcement contacts | Written |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
 | `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build; `exclude` keeps `crates/mitid-auth/fuzz` standalone |
 | `Cargo.lock` | Locked dependency graph | Generated |
