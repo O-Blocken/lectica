@@ -1,0 +1,255 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": { "name": "synthetic", "version": "0" },
+    "comment": "SYNTHETIC test data for har_tool.py unit tests. Not a real capture; all names, numbers and hosts are invented.",
+    "entries": [
+      {
+        "startedDateTime": "2026-12-07T08:00:00.000Z",
+        "time": 120,
+        "request": {
+          "method": "GET",
+          "url": "https://school.studica.example/api/schedule/2026-12-07?week=49&state=SENTINEL-STATE&code=SENTINEL-CODE",
+          "httpVersion": "HTTP/2",
+          "cookies": [ { "name": "session", "value": "SENTINEL-COOKIE-VALUE" } ],
+          "headers": [
+            { "name": "User-Agent", "value": "Lectica/test" },
+            { "name": "Accept", "value": "application/json" },
+            { "name": "Cookie", "value": "session=SENTINEL-COOKIE-VALUE; theme=dark" },
+            { "name": "Authorization", "value": "Bearer SENTINEL-BEARER-TOKEN-1" }
+          ],
+          "queryString": [
+            { "name": "week", "value": "49" },
+            { "name": "state", "value": "SENTINEL-STATE" },
+            { "name": "code", "value": "SENTINEL-CODE" }
+          ],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/2",
+          "cookies": [ { "name": "session", "value": "SENTINEL-COOKIE-VALUE" } ],
+          "headers": [
+            { "name": "Content-Type", "value": "application/json; charset=utf-8" },
+            { "name": "Set-Cookie", "value": "session=SENTINEL-SET-COOKIE; Path=/; HttpOnly" }
+          ],
+          "content": {
+            "size": 640,
+            "mimeType": "application/json",
+            "text": "{\"week\": 49, \"lessons\": [{\"id\": 12345, \"studentId\": 12345, \"title\": \"Matematik\", \"room\": \"A1.12\", \"teacherName\": \"Anders Hansen\", \"start\": \"2026-12-07T08:00:00\", \"end\": \"2026-12-07T08:45:00\", \"note\": \"Elev 010190-1234 har glemt bog hos Søren Møller\", \"cpr\": \"010190-1234\"}]}"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 640
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 100, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:01.000Z",
+        "time": 80,
+        "request": {
+          "method": "POST",
+          "url": "https://auth.unilogin.example/login",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [
+            { "name": "Content-Type", "value": "application/x-www-form-urlencoded" },
+            { "name": "Cookie", "value": "unilogin_session=SENTINEL-LONG-TOKEN" }
+          ],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/x-www-form-urlencoded",
+            "text": "username=anders.hansen&password=SENTINEL-PASSWORD&csrf=SENTINEL-CSRF",
+            "params": [
+              { "name": "username", "value": "anders.hansen" },
+              { "name": "password", "value": "SENTINEL-PASSWORD" },
+              { "name": "csrf", "value": "SENTINEL-CSRF" }
+            ]
+          },
+          "headersSize": -1,
+          "bodySize": 80
+        },
+        "response": {
+          "status": 302,
+          "statusText": "Found",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [
+            { "name": "Location", "value": "https://auth.unilogin.example/mitid?state=SENTINEL-STATE&code=SENTINEL-CODE" },
+            { "name": "Set-Cookie", "value": "unilogin_session=SENTINEL-LONG-TOKEN; Path=/; HttpOnly" }
+          ],
+          "content": { "size": 0, "mimeType": "text/html", "text": "" },
+          "redirectURL": "https://auth.unilogin.example/mitid?state=SENTINEL-STATE&code=SENTINEL-CODE",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 60, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:02.000Z",
+        "time": 90,
+        "request": {
+          "method": "GET",
+          "url": "https://school.studica.example/api/me",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [
+            { "name": "Authorization", "value": "Bearer SENTINEL-BEARER-TOKEN-2" },
+            { "name": "Accept", "value": "application/json" }
+          ],
+          "queryString": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [ { "name": "Content-Type", "value": "application/json" } ],
+          "content": {
+            "size": 300,
+            "mimeType": "application/json",
+            "text": "{\"id\": 12345, \"name\": \"Anders Hansen\", \"initials\": \"AH\", \"email\": \"anders.hansen@example.dk\", \"role\": \"student\", \"lastLogin\": \"2026-12-07T07:55:00\"}"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 300
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 70, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:03.000Z",
+        "time": 70,
+        "request": {
+          "method": "GET",
+          "url": "https://school.studica.example/api/lessons/3f8a2b1c-9d4e-4f6a-8b7c-2d5e6f7a8b9c?jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.doZjgNryP4J3jVmNHl0w5N_xgL0n3I9PlFUP0THsR8c",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [ { "name": "Accept", "value": "application/json" } ],
+          "queryString": [
+            { "name": "jwt", "value": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.doZjgNryP4J3jVmNHl0w5N_xgL0n3I9PlFUP0THsR8c" }
+          ],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [ { "name": "Content-Type", "value": "application/json" } ],
+          "content": {
+            "size": 220,
+            "mimeType": "application/json",
+            "text": "{\"id\": \"3f8a2b1c-9d4e-4f6a-8b7c-2d5e6f7a8b9c\", \"title\": \"Dansk\", \"attachments\": [{\"url\": \"https://files.studica.example/a.bin\", \"size\": 1024}]}"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 220
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 50, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:04.000Z",
+        "time": 40,
+        "request": {
+          "method": "GET",
+          "url": "https://school.studica.example/login",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [],
+          "queryString": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 302,
+          "statusText": "Found",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [
+            { "name": "Location", "value": "https://auth.unilogin.example/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fschool.studica.example%2Fcallback&state=SENTINEL-STATE" }
+          ],
+          "content": { "size": 0, "mimeType": "text/html", "text": "" },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 20, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:05.000Z",
+        "time": 45,
+        "request": {
+          "method": "GET",
+          "url": "https://auth.unilogin.example/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fschool.studica.example%2Fcallback&state=SENTINEL-STATE",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [],
+          "queryString": [
+            { "name": "client_id", "value": "abc" },
+            { "name": "redirect_uri", "value": "https://school.studica.example/callback" },
+            { "name": "state", "value": "SENTINEL-STATE" }
+          ],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 302,
+          "statusText": "Found",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [
+            { "name": "Location", "value": "https://school.studica.example/callback?code=SENTINEL-CODE&state=SENTINEL-STATE" }
+          ],
+          "content": { "size": 0, "mimeType": "text/html", "text": "" },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 25, "receive": 19 }
+      },
+      {
+        "startedDateTime": "2026-12-07T08:00:06.000Z",
+        "time": 30,
+        "request": {
+          "method": "GET",
+          "url": "https://school.studica.example/api/user/photo",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [],
+          "queryString": [],
+          "headersSize": -1,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/2",
+          "cookies": [],
+          "headers": [ { "name": "Content-Type", "value": "image/png" } ],
+          "content": {
+            "size": 2048,
+            "mimeType": "image/png",
+            "text": "iVBORw0KGgoAAAANSUhEUgSENTINELFAKEBINARYDATA==",
+            "encoding": "base64"
+          },
+          "redirectURL": "",
+          "headersSize": -1,
+          "bodySize": 2048
+        },
+        "cache": {},
+        "timings": { "send": 1, "wait": 15, "receive": 14 }
+      }
+    ]
+  }
+}

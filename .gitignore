@@ -32,3 +32,6 @@ PLAN.md
 *.har
 .env
 *.db
+
+# Python bytecode from scripts/ tests.
+__pycache__/

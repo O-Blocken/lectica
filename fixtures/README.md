@@ -1,0 +1,40 @@
+# Fixtures
+
+Offline JSON fixtures for `studica-api` tests. Every file here is a **single anonymised API
+response body** (bare JSON, no HAR wrapper) extracted from a live capture.
+
+## Rules
+
+1. **Anonymised data only — no exceptions.** Nothing in this directory may contain real
+   student names, emails, CPR numbers, session tokens, cookies or any other secret or personal
+   value. If in doubt, re-run the anonymiser or leave the fixture out.
+2. **Produced with `scripts/har_tool.py`, not by hand.** Capture a HAR outside the repository
+   (see `docs/research/STUDICA_API.md` for the capture procedure), sanitise it, then extract:
+
+   ```bash
+   python -I scripts/har_tool.py sanitize raw.har sanitized.har
+   python -I scripts/har_tool.py fixture sanitized.har --match 'schedule' fixtures/schedule-current-week.json
+   ```
+
+   The `fixture` subcommand refuses to write inside a git working tree without `--allow-repo`;
+   pass that flag **only** for this final, already-anonymised extraction step.
+3. **What the anonymiser guarantees** (so tests can rely on it):
+   - names -> fake Danish names (stable: the same input name maps to the same fake everywhere);
+   - initials -> same-length `ABC`-style fakes; emails -> fake local part, domain kept;
+   - CPR-like numbers -> fake digits keeping the `DDMMYY-NNNN` shape;
+   - ids (numeric, UUID, string) -> hashed consistently: the same input id maps to the same
+     output id across values and files;
+   - dates/datetimes -> shifted by a fixed offset (21 days back), keeping format and time;
+   - room codes (`A1.12`, `2.003`, `B-12`) -> kept as-is;
+   - secret-looking keys/values (tokens, codes, states, JWT-shaped or long base64/hex strings)
+     -> `"REDACTED"`.
+4. **Naming:** `<resource>-<scenario>.json`, lowercase kebab-case, e.g.
+   `schedule-current-week.json`, `assignments-open.json`, `absence-summary.json`. Keep one
+   response body per file so tests can load exactly the shape they need.
+5. **Stay honest to the schema.** Never edit fixture fields by hand to "improve" a test; the
+   fixtures document what Studica actually returned. If the schema changes, capture again and
+   re-extract — schema drift is a signal, not noise (`#[serde(default)]` in the models absorbs
+   the small stuff).
+6. **Before committing**, re-check the file for personal data and machine-specific paths
+   (user home directories, workspace layouts), and for any of the values you saw in the raw
+   capture.
