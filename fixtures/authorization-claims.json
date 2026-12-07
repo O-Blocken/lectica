@@ -1,0 +1,71 @@
+{
+  "subjectId": "c8a2ab72-b2a5-5dae-0c73-586b2fb1acd8",
+  "roles": [
+    "Student",
+    "Student.AppAccessAbsence",
+    "Student.AppAccess"
+  ],
+  "userRoles": [
+    {
+      "roleName": "Pia",
+      "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533"
+    },
+    {
+      "roleName": "Karsten",
+      "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533"
+    },
+    {
+      "roleName": "Karsten",
+      "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533"
+    }
+  ],
+  "permissions": [
+    "Programmes.GroupSummaries",
+    "Programmes.AbsenceSummariesForSubjectCourseStudents",
+    "Programmes.AbsenceSummaries",
+    "XPRSBasis.PublishedExamDetailsForStudent",
+    "Programmes.AbsenceRegistrationDatesEligibiltyInfo",
+    "Umo.SubjectsExamTypes",
+    "Programmes.RegisterAbsenceOnLessonsByStudent",
+    "Students.StudentJournalsForStudent",
+    "Programmes.SessionPlan",
+    "Umo.SubjectsDetails",
+    "Students.StudentNames",
+    "Students.AbsenceRegistrationDatesEligibiltyInfo",
+    "Programmes.EditStudentAbsenceComment",
+    "StudyDirections.UpdateStudentWishes",
+    "StudyDirections.ElectiveSubjectsForStudent",
+    "SchoolAdministration.EmployeeInitials",
+    "XPRSBasis.PublishedExamTeamDetails",
+    "Programmes.AbsenceSummaryForStudent",
+    "XPRSBasis.PublishedExamsForRoom",
+    "PermissionManagement.AuthorizationClaims",
+    "StudyDirections.StudentStudyDirectionWishes",
+    "Programmes.SessionPlanForStudent",
+    "SchoolAdministration.StudentJournalTypesAndCategoriesNames",
+    "PermissionManagement.LoggedOnUserInfo",
+    "SchoolAdministration.InstitutionAddressesBySchoolCodes",
+    "StudyDirections.UpdateElectiveSubjectWishesForStudent",
+    "Students.StudentProfileForStudent",
+    "ui.AudienceStudent",
+    "Programmes.StudentAbsenceRegistrations",
+    "SchoolAdministration.MultipleSchoolHourEntryStartAndEndTimes",
+    "Programmes.LessonPlanForStudent",
+    "Umo.SubjectMarksForStudent",
+    "XPRSBasis.PublishedExamsForStudent",
+    "Umo.SubjectAndLevels",
+    "Students.UploadStudentProfilePictureForStudent",
+    "SchoolAdministration.CalendarEventsPlan",
+    "Umo.EducationSummaries",
+    "Programmes.EducationalProgrammesForStudent",
+    "Programmes.SubjectCourseNames",
+    "Programmes.AbsenceSummariesForStudentsSubjectCourses",
+    "Students.FullStudentCredits",
+    "XPRSBasis.PublishedExamsForStudentForTeams",
+    "Students.StudentSubjectMarksForStudent",
+    "Students.EditStudentPrivateContactInformation",
+    "SchoolAdministration.EmployeeNames",
+    "SchoolAdministration.RoomDesignations"
+  ],
+  "schoolCode": "<school-code>"
+}

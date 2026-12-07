@@ -1,0 +1,14 @@
+[
+  {
+    "schoolHourEntryId": "d9f9dbd8-5af9-1f57-2ed7-9d06b50a761f",
+    "module": 7,
+    "startTime": "13:30",
+    "endTime": "14:15"
+  },
+  {
+    "schoolHourEntryId": "a0df8ebf-87ec-5038-f10d-9e05705594d6",
+    "module": 4,
+    "startTime": "10:45",
+    "endTime": "11:30"
+  }
+]

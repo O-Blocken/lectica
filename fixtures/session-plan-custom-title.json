@@ -1,0 +1,85 @@
+{
+  "sessions": [
+    {
+      "sessionId": "session-789e8351d0a7273c",
+      "sessionEntityType": "Session",
+      "date": "2026-11-10",
+      "schoolHourEntryId": "23e9d178-da2a-a522-ed5f-e9c9504a3c84",
+      "subjectCourseIds": [
+        "41501a15-4e95-dd50-0d50-951c05b0474a"
+      ],
+      "educationalProgrammeIds": [
+        "90bc0fec-8e07-f547-ef8b-2bbfaa78b574",
+        "d73d4f7e-5597-e693-fba8-c4e41f3e5ad2"
+      ],
+      "studentEducationalProgrammeIds": [],
+      "groupIds": [
+        "6e0a76bd-ede2-60a2-571f-b9873ec71242"
+      ],
+      "roomIds": [
+        "dfb04b59-7562-4ca5-0fc4-08a2e8c85782"
+      ],
+      "teacherIds": [
+        "1c69bc7a-b063-1b79-3539-906f6d51bd3c"
+      ],
+      "individualStudentIds": [],
+      "absenceRegistered": true,
+      "title": "Dansk A",
+      "customTitle": "Dansk A",
+      "isPrivate": false,
+      "isMandatory": true,
+      "isCancelled": false,
+      "sessionNorm": "Normal",
+      "createdAt": "2026-06-11T07:13:09.51532Z"
+    }
+  ],
+  "educationalProgrammes": [
+    {
+      "id": "d73d4f7e-5597-e693-fba8-c4e41f3e5ad2",
+      "name": "Ole Jacobsen",
+      "designation": "Room 671962",
+      "schoolYearPeriods": [
+        {
+          "id": "3b839f07-ec38-d74e-4ba6-6fc94fac6ca9",
+          "name": "Ole Villadsen",
+          "startDate": "2024-07-22",
+          "endDate": "2025-07-10"
+        },
+        {
+          "id": "9209c0e8-8b96-02f7-3065-309d7f675309",
+          "name": "Ole Kirkegaard",
+          "startDate": "2025-07-11",
+          "endDate": "2026-07-10"
+        },
+        {
+          "id": "17fa84bb-40c2-15d6-36a0-79356c8533fb",
+          "name": "Ole Kristensen",
+          "startDate": "2026-07-11",
+          "endDate": "2027-06-04"
+        }
+      ]
+    }
+  ],
+  "subjectCourses": [
+    {
+      "id": "41501a15-4e95-dd50-0d50-951c05b0474a",
+      "name": "Dansk A",
+      "designation": "Kemi B",
+      "defaultEducationalProgrammeId": "d73d4f7e-5597-e693-fba8-c4e41f3e5ad2",
+      "externalSubjectIds": [
+        "6a16f059-0d79-d3b5-ec81-eb71fe539dae"
+      ],
+      "schoolYearPeriods": [
+        {
+          "id": "6e0a76bd-ede2-60a2-571f-b9873ec71242",
+          "name": "Matematik A",
+          "startDate": "2026-07-20",
+          "endDate": "2027-06-04"
+        }
+      ],
+      "departmentId": "45382b30-7b40-866e-2f45-c600758c4849",
+      "startDate": "2026-07-20",
+      "endDate": "2027-06-04"
+    }
+  ]
+}

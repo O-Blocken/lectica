@@ -4,6 +4,7 @@
 //! The client never retries (the poller in `studica-core` owns backoff) and never logs
 //! credentials, URLs or bodies — only endpoint path templates and status codes.
 
+use std::fmt;
 use std::sync::{RwLock, RwLockWriteGuard};
 use std::time::{Duration, SystemTime};
 
@@ -12,16 +13,30 @@ use reqwest::redirect::Policy;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use url::Url;
+use uuid::Uuid;
 
 use crate::error::{ApiError, DecodeError, NetworkErrorKind};
 use crate::models::Endpoint;
+use crate::models::administration::{
+    EmployeeName, EmployeeNamesBody, RoomDesignation, SchoolHourEntryTime,
+    SchoolHourEntryTimesBody, employee_names_endpoint, room_designations_endpoint,
+    school_hour_entry_times_endpoint,
+};
+use crate::models::permission::{
+    AuthorizationClaims, AvailableSchool, authorization_claims_endpoint, available_schools_endpoint,
+};
+use crate::models::schedule::{SessionPlan, SessionPlanQuery, session_plan_endpoint};
+use crate::models::student::{StudentProfile, student_profile_endpoint};
 use crate::session::Session;
+
+const SELECTED_SCHOOL_CODE: &str = "X-Selected-SchoolCode";
+const CORRELATION_ID: &str = "X-Correlation-Id";
 
 /// Endpoint identifier used in errors raised while constructing the HTTP client itself.
 const CLIENT_BUILD: &str = "(client build)";
 
 /// Configuration for [`StudicaClient`].
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ClientConfig {
     /// Base URL of the Studica API, e.g. `https://app.studica.dk/`. Paths of [`Endpoint`]s are
     /// resolved relative to it (a trailing slash is added if missing).
@@ -32,6 +47,7 @@ pub struct ClientConfig {
     pub connect_timeout: Duration,
     /// Whole-request timeout, including reading the response body.
     pub request_timeout: Duration,
+    selected_school_code: Option<String>,
 }
 
 impl ClientConfig {
@@ -47,12 +63,19 @@ impl ClientConfig {
             user_agent: default_user_agent(),
             connect_timeout: Self::DEFAULT_CONNECT_TIMEOUT,
             request_timeout: Self::DEFAULT_REQUEST_TIMEOUT,
+            selected_school_code: None,
         }
     }
 
     /// Replaces the user agent.
     pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
         self.user_agent = user_agent.into();
+        self
+    }
+
+    /// Sets the school code sent as `X-Selected-SchoolCode` on every request.
+    pub fn with_school_code(mut self, school_code: impl Into<String>) -> Self {
+        self.selected_school_code = Some(school_code.into());
         self
     }
 
@@ -64,22 +87,39 @@ impl ClientConfig {
     }
 }
 
+impl fmt::Debug for ClientConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ClientConfig")
+            .field("base_url", &self.base_url)
+            .field("user_agent", &self.user_agent)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("request_timeout", &self.request_timeout)
+            .field(
+                "selected_school_code",
+                &self.selected_school_code.as_ref().map(|_| "<redacted>"),
+            )
+            .finish()
+    }
+}
+
 /// Async Studica client that attaches the current [`Session`] to every request.
 ///
 /// Cookie sessions commonly bounce to a login page instead of returning 401, so the client
 /// also maps auth redirects and HTML login pages to [`ApiError::Unauthorized`]. The client
 /// does not follow redirects (redirects would silently carry credentials elsewhere) and does
 /// not retry; both policies belong to the caller (`studica-core`'s poller).
-#[derive(Debug)]
 pub struct StudicaClient {
     http: reqwest::Client,
     base_url: Url,
     session: RwLock<Session>,
+    selected_school_code: Option<String>,
 }
 
 impl StudicaClient {
     /// Builds a client for `config.base_url` carrying `session`.
     pub fn new(config: ClientConfig, session: Session) -> Result<Self, ApiError> {
+        let selected_school_code = config.selected_school_code.clone();
         let http = reqwest::Client::builder()
             .user_agent(config.user_agent)
             .connect_timeout(config.connect_timeout)
@@ -104,6 +144,7 @@ impl StudicaClient {
             http,
             base_url,
             session: RwLock::new(session),
+            selected_school_code,
         })
     }
 
@@ -128,6 +169,33 @@ impl StudicaClient {
         Q: Serialize,
         T: DeserializeOwned,
     {
+        self.send_request::<Q, (), T>(endpoint, None).await
+    }
+
+    /// Sends `endpoint` with a JSON request body and decodes the JSON response into `T`.
+    pub async fn send_json_with_body<Q, B, T>(
+        &self,
+        endpoint: &Endpoint<'_, Q>,
+        body: &B,
+    ) -> Result<T, ApiError>
+    where
+        Q: Serialize,
+        B: Serialize,
+        T: DeserializeOwned,
+    {
+        self.send_request(endpoint, Some(body)).await
+    }
+
+    async fn send_request<Q, B, T>(
+        &self,
+        endpoint: &Endpoint<'_, Q>,
+        body: Option<&B>,
+    ) -> Result<T, ApiError>
+    where
+        Q: Serialize,
+        B: Serialize,
+        T: DeserializeOwned,
+    {
         let session = self.read_session();
         let name = endpoint.name();
         let url = self
@@ -137,7 +205,13 @@ impl StudicaClient {
                 endpoint: name,
                 kind: NetworkErrorKind::Url,
             })?;
-        let mut request = self.http.request(endpoint.method().clone(), url);
+        let mut request = self
+            .http
+            .request(endpoint.method().clone(), url)
+            .header(CORRELATION_ID, Uuid::new_v4().to_string());
+        if let Some(school_code) = &self.selected_school_code {
+            request = request.header(SELECTED_SCHOOL_CODE, school_code);
+        }
         if let Some(token) = session.bearer() {
             request = request.header(AUTHORIZATION, format!("Bearer {token}"));
         }
@@ -146,6 +220,9 @@ impl StudicaClient {
         }
         if let Some(query) = endpoint.query() {
             request = request.query(query);
+        }
+        if let Some(body) = body {
+            request = request.json(body);
         }
         let response = request
             .send()
@@ -157,6 +234,56 @@ impl StudicaClient {
             "studica response"
         );
         decode_response(response, name).await
+    }
+
+    /// Returns schools available to the current access token.
+    pub async fn available_schools(&self) -> Result<Vec<AvailableSchool>, ApiError> {
+        self.send_json(&available_schools_endpoint()).await
+    }
+
+    /// Returns the current user's roles and the entity IDs used by schedule queries.
+    pub async fn authorization_claims(&self) -> Result<AuthorizationClaims, ApiError> {
+        self.send_json(&authorization_claims_endpoint()).await
+    }
+
+    /// Returns the small student-profile subset needed by Lectica.
+    pub async fn student_profile_for_student(
+        &self,
+        student_id: &str,
+    ) -> Result<StudentProfile, ApiError> {
+        self.send_json(&student_profile_endpoint(student_id)).await
+    }
+
+    /// Fetches sessions and their embedded course/programme records for an inclusive date window.
+    pub async fn session_plan(&self, query: SessionPlanQuery<'_>) -> Result<SessionPlan, ApiError> {
+        self.send_json(&session_plan_endpoint(query)).await
+    }
+
+    /// Resolves employee IDs to display initials and names.
+    pub async fn employee_names(
+        &self,
+        employee_ids: &[String],
+    ) -> Result<Vec<EmployeeName>, ApiError> {
+        let body = EmployeeNamesBody { employee_ids };
+        self.send_json_with_body(&employee_names_endpoint(), &body)
+            .await
+    }
+
+    /// Resolves school-hour entry IDs to local start/end times.
+    pub async fn school_hour_entry_times(
+        &self,
+        school_hour_entry_ids: &[String],
+    ) -> Result<Vec<SchoolHourEntryTime>, ApiError> {
+        let body = SchoolHourEntryTimesBody {
+            school_hour_entry_ids,
+        };
+        self.send_json_with_body(&school_hour_entry_times_endpoint(), &body)
+            .await
+    }
+
+    /// Returns room ID to designation mappings for the selected school.
+    pub async fn room_designations(&self) -> Result<Vec<RoomDesignation>, ApiError> {
+        self.send_json(&room_designations_endpoint()).await
     }
 
     fn read_session(&self) -> Session {
@@ -171,6 +298,20 @@ impl StudicaClient {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
+    }
+}
+
+impl fmt::Debug for StudicaClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StudicaClient")
+            .field("base_url", &self.base_url)
+            .field("session", &self.read_session())
+            .field(
+                "selected_school_code",
+                &self.selected_school_code.as_ref().map(|_| "<redacted>"),
+            )
+            .finish_non_exhaustive()
     }
 }
 

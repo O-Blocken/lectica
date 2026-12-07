@@ -1,7 +1,7 @@
-//! Session credentials carried by every Studica request.
+//! Session credentials carried by Studica requests.
 //!
-//! We do not know yet whether Studica authenticates with cookies, a bearer token, or both
-//! (see `docs/research/STUDICA_API.md`), so [`Session`] holds either or both.
+//! Captured API calls authenticate with a bearer access token and no cookies. Cookie support is
+//! retained as a compatibility fallback for other Studica deployments; [`Session`] can hold both.
 
 use std::collections::BTreeMap;
 use std::fmt;

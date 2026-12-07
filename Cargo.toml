@@ -49,10 +49,12 @@ num-bigint = "0.5"
 base64 = "0.23"
 hex = "0.4"
 qrcode = { version = "0.15", default-features = false }
+html5gum = "0.9"
 
 # studica-api.
 httpdate = "1.0"
 zeroize = "1.9"
+uuid = { version = "1.10", features = ["v4"] }
 
 # studica-api (dev).
 wiremock = "0.6"

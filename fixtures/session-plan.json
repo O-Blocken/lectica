@@ -1,0 +1,179 @@
+{
+  "sessions": [
+    {
+      "sessionId": "session-789e8351d0a7273c",
+      "sessionEntityType": "Session",
+      "date": "2026-11-10",
+      "schoolHourEntryId": "d9f9dbd8-5af9-1f57-2ed7-9d06b50a761f",
+      "subjectCourseIds": [
+        "44b397de-a435-d96b-71d1-2906519dac5f"
+      ],
+      "educationalProgrammeIds": [
+        "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2"
+      ],
+      "studentEducationalProgrammeIds": [
+        "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2"
+      ],
+      "groupIds": [
+        "289ceba0-132d-5921-fd15-0c220e4aa238"
+      ],
+      "roomIds": [
+        "dfb04b59-7562-4ca5-0fc4-08a2e8c85782"
+      ],
+      "teacherIds": [
+        "40f39afd-32ac-7bd9-dc71-a0e7bb9ceae9"
+      ],
+      "individualStudentIds": [],
+      "absenceRegistered": false,
+      "title": "Matematik A",
+      "isPrivate": false,
+      "isMandatory": true,
+      "isCancelled": false,
+      "sessionNorm": "Normal",
+      "createdAt": "2026-06-11T07:26:54.103408Z"
+    },
+    {
+      "sessionId": "session-10abb0c8ddfe20d1",
+      "sessionEntityType": "Session",
+      "date": "2026-11-12",
+      "startTime": "08:00",
+      "endTime": "16:00",
+      "subjectCourseIds": [],
+      "educationalProgrammeIds": [],
+      "studentEducationalProgrammeIds": [],
+      "groupIds": [
+        "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+        "17fa84bb-40c2-15d6-36a0-79356c8533fb",
+        "1c7a9681-3217-8600-af2d-c24afb827ab2",
+        "1a59192d-c680-e835-93ff-34e3aa9fe5f3",
+        "6deb0ac5-df86-b4c6-55d2-d8552eef7a58",
+        "fa6a04be-9aef-7f9d-3228-58aa2af91e4d",
+        "7630906e-ad4f-fc29-12e5-46b9db8800ed",
+        "7a1ee5ec-01da-6bac-502b-ad96cee25927",
+        "2aa3bbff-8897-da6b-6fd7-f68e920af647",
+        "a37063cc-cf2b-0f1a-c311-e0428e2eb368",
+        "9179706f-dcf5-0cfd-9e1e-9fa2ff656dca",
+        "ff30a9d6-be89-f69d-442b-1523e9b53545",
+        "347e2987-5268-aaa4-56b5-f3fdfb40a79f",
+        "7d511503-ff56-fed6-c633-1b44c4a8ce63"
+      ],
+      "roomIds": [],
+      "teacherIds": [],
+      "individualStudentIds": [],
+      "absenceRegistered": false,
+      "description": "Lorem ipsum",
+      "title": "Engelsk A",
+      "isPrivate": false,
+      "isMandatory": true,
+      "isCancelled": false,
+      "recurrenceId": "676db7da-149c-66f0-3df6-21561da78f25",
+      "sessionNorm": "Normal",
+      "departmentId": "45382b30-7b40-866e-2f45-c600758c4849",
+      "createdBy": "Lore",
+      "createdAt": "2026-09-30T10:53:51.45769Z"
+    },
+    {
+      "sessionId": "session-7c4791242ae37dd8",
+      "sessionEntityType": "Session",
+      "date": "2026-11-10",
+      "schoolHourEntryId": "a0df8ebf-87ec-5038-f10d-9e05705594d6",
+      "subjectCourseIds": [
+        "604b656d-031e-6854-7abb-a1bb1aa08cd4"
+      ],
+      "educationalProgrammeIds": [
+        "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2"
+      ],
+      "studentEducationalProgrammeIds": [
+        "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2"
+      ],
+      "groupIds": [
+        "9249b118-1be5-082b-7a94-a29b58785641"
+      ],
+      "roomIds": [
+        "dfb04b59-7562-4ca5-0fc4-08a2e8c85782"
+      ],
+      "teacherIds": [
+        "d5d5ca0a-c8f9-7a1d-34da-eba69f4ea7dc"
+      ],
+      "individualStudentIds": [],
+      "absenceRegistered": false,
+      "title": "Dansk A",
+      "isPrivate": false,
+      "isMandatory": true,
+      "isCancelled": true,
+      "sessionNorm": "Normal",
+      "createdAt": "2026-06-11T06:55:51.668556Z",
+      "baseDataUpdatedBy": "Lore",
+      "baseDataUpdatedAt": "2026-11-09T13:06:47.966686Z"
+    }
+  ],
+  "educationalProgrammes": [
+    {
+      "id": "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2",
+      "name": "Ole Madsen",
+      "designation": "Room da8228",
+      "schoolYearPeriods": [
+        {
+          "id": "8c34913e-1c23-d96b-68f4-e334e3a727f3",
+          "name": "Ole Olsen",
+          "startDate": "2024-07-22",
+          "endDate": "2025-07-10"
+        },
+        {
+          "id": "991cb0ea-2813-0931-12bf-8c602cabfb05",
+          "name": "Ole Madsen",
+          "startDate": "2025-07-11",
+          "endDate": "2026-07-10"
+        },
+        {
+          "id": "7630906e-ad4f-fc29-12e5-46b9db8800ed",
+          "name": "Ole Schmidt",
+          "startDate": "2026-07-11",
+          "endDate": "2027-06-04"
+        }
+      ]
+    }
+  ],
+  "subjectCourses": [
+    {
+      "id": "604b656d-031e-6854-7abb-a1bb1aa08cd4",
+      "name": "Matematik A",
+      "designation": "Fysik B",
+      "defaultEducationalProgrammeId": "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2",
+      "externalSubjectIds": [
+        "176466cc-a4f6-7573-ff46-9e129afb3249"
+      ],
+      "schoolYearPeriods": [
+        {
+          "id": "9249b118-1be5-082b-7a94-a29b58785641",
+          "name": "Engelsk A",
+          "startDate": "2026-07-20",
+          "endDate": "2027-06-04"
+        }
+      ],
+      "departmentId": "45382b30-7b40-866e-2f45-c600758c4849",
+      "startDate": "2026-07-20",
+      "endDate": "2027-06-04"
+    },
+    {
+      "id": "44b397de-a435-d96b-71d1-2906519dac5f",
+      "name": "Biologi B",
+      "designation": "Matematik A",
+      "defaultEducationalProgrammeId": "b38f1909-72a6-8c1c-152f-a00dd3c9a8a2",
+      "externalSubjectIds": [
+        "64fd4164-3e62-a4c4-0fb5-cd6f315ddbfb"
+      ],
+      "schoolYearPeriods": [
+        {
+          "id": "289ceba0-132d-5921-fd15-0c220e4aa238",
+          "name": "Kemi B",
+          "startDate": "2026-07-20",
+          "endDate": "2027-06-04"
+        }
+      ],
+      "departmentId": "45382b30-7b40-866e-2f45-c600758c4849",
+      "startDate": "2026-07-20",
+      "endDate": "2027-06-04"
+    }
+  ]
+}

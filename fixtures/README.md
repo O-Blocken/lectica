@@ -12,22 +12,29 @@ response body** (bare JSON, no HAR wrapper) extracted from a live capture.
    (see `docs/research/STUDICA_API.md` for the capture procedure), sanitise it, then extract:
 
    ```bash
-   python -I scripts/har_tool.py sanitize raw.har sanitized.har
-   python -I scripts/har_tool.py fixture sanitized.har --match 'schedule' fixtures/schedule-current-week.json
+   python -I scripts/har_tool.py sanitize --pii '<your surname>' --pii '<school-domain-label>' raw.har sanitized.har
+   python -I scripts/har_tool.py fixture sanitized.har --match '/api-programmes/SessionPlan$' --max-records 4 fixtures/session-plan.json --allow-repo
    ```
 
    The `fixture` subcommand refuses to write inside a git working tree without `--allow-repo`;
    pass that flag **only** for this final, already-anonymised extraction step.
 3. **What the anonymiser guarantees** (so tests can rely on it):
-   - names -> fake Danish names (stable: the same input name maps to the same fake everywhere);
-   - initials -> same-length `ABC`-style fakes; emails -> fake local part, domain kept;
-   - CPR-like numbers -> fake digits keeping the `DDMMYY-NNNN` shape;
+   - free text (`description`, notes, comments and similar fields) -> same-length neutral
+     `Lorem ipsum`; `title`, `customTitle` and subject-course names -> a fixed fake subject list;
+   - person names -> fake Danish names (stable across runs); initials -> same-length `ABC`-style
+     fakes; emails -> fake local parts on `example.invalid`; phone digits -> zeroes;
+   - CPR-like numbers and secret-looking keys/values (tokens, codes, states, JWT-shaped or long
+     base64/hex strings) -> neutral placeholders or `"REDACTED"`;
    - ids (numeric, UUID, string) -> hashed consistently: the same input id maps to the same
      output id across values and files;
-   - dates/datetimes -> shifted by a fixed offset (21 days back), keeping format and time;
-   - room codes (`A1.12`, `2.003`, `B-12`) -> kept as-is;
-   - secret-looking keys/values (tokens, codes, states, JWT-shaped or long base64/hex strings)
-     -> `"REDACTED"`.
+   - dates/datetimes -> shifted by a fixed offset (21 days back), keeping format and local time;
+   - room codes (`A1.12`, `2.003`, `B-12`) -> kept as-is; other designations -> neutral fakes;
+   - school identifiers -> `<school-code>` and `School Example`.
+
+   Schedule `sessionId` is the exception to stable source-ID mapping: the sanitized captures had
+   already redacted it, so the tool creates a unique neutral placeholder at each record position.
+   Its cross-response identity cannot be recovered. `--index`, `--all-matching`, `--max-records`
+   and `--related-to` select and trim responses while retaining cross-fixture joins.
 4. **Naming:** `<resource>-<scenario>.json`, lowercase kebab-case, e.g.
    `schedule-current-week.json`, `assignments-open.json`, `absence-summary.json`. Keep one
    response body per file so tests can load exactly the shape they need.

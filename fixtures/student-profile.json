@@ -1,0 +1,12 @@
+{
+  "id": "c0ce5064-47a7-a35f-f06f-75908594a533",
+  "givenName": "Marianne Kruse",
+  "surname": "Lore",
+  "birthDate": "2007-12-11",
+  "studyStartDate": "2024-07-22",
+  "email": "trine.rasmussen@example.invalid",
+  "privateEmail": "emil.petersen@example.invalid",
+  "phoneNumber": "00000000000",
+  "educationId": "f44b54ee-3bb5-103e-d429-7580c908b219",
+  "schoolCode": "<school-code>"
+}
