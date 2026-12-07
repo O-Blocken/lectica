@@ -102,7 +102,11 @@ pub fn login(s: &App, t: &Theme) -> El {
 // --- username ----------------------------------------------------------------------------
 
 fn username_card(s: &App, t: &Theme, m: &Metrics, error: Option<LoginError>) -> El {
-    let field = text_input(&s.login.username, m.body(400.0))
+    let input_style = m.body(400.0);
+    let input_py = ((m.control_h - 2.0 - input_style.line_px()) / 2.0)
+        .max(0.0)
+        .round();
+    let field = text_input(&s.login.username, input_style)
         .key("login/username")
         .label(strings::USERNAME_LABEL)
         .single_line()
@@ -118,7 +122,7 @@ fn username_card(s: &App, t: &Theme, m: &Metrics, error: Option<LoginError>) -> 
         .h(m.control_h)
         .w_full()
         .px(space::S4)
-        .center_y()
+        .py(input_py)
         .radius(radius::MD + 2.0)
         .fill(t.bg_base)
         .border(1.0, field_border(t))

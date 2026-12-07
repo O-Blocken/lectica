@@ -392,10 +392,25 @@ fn map_lesson(
     lookups: &LookupCache,
 ) -> Result<Lesson, SourceError> {
     if session.session_id.is_empty() {
+        tracing::warn!("studica session dropped: empty session_id");
         return Err(SourceError::Other);
     }
-    let (start, end) = session_times(session, lookups).ok_or(SourceError::Other)?;
-    let subject = display_subject(session, plan).ok_or(SourceError::Other)?;
+    let Some((start, end)) = session_times(session, lookups) else {
+        tracing::warn!(
+            has_start = session.start_time.is_some(),
+            has_end = session.end_time.is_some(),
+            has_hour_entry = session.school_hour_entry_id.is_some(),
+            "studica session dropped: missing start/end time"
+        );
+        return Err(SourceError::Other);
+    };
+    let Some(subject) = display_subject(session, plan) else {
+        tracing::warn!(
+            subject_courses = session.subject_course_ids.len(),
+            "studica session dropped: missing subject/title"
+        );
+        return Err(SourceError::Other);
+    };
     let rooms = session
         .room_ids
         .iter()
@@ -465,12 +480,36 @@ fn map_api_error(error: ApiError) -> SourceError {
     match error {
         ApiError::Unauthorized => SourceError::Unauthorized,
         ApiError::RateLimited { .. } => SourceError::RateLimited,
-        ApiError::Network { .. } => SourceError::Transient,
+        ApiError::Network { endpoint, .. } => {
+            tracing::debug!(endpoint, "studica schedule request failed: network");
+            SourceError::Transient
+        }
         ApiError::Http {
-            status: 500..=599, ..
-        } => SourceError::Transient,
-        ApiError::SchemaChanged { .. }
-        | ApiError::ResponseTooLarge { .. }
-        | ApiError::Http { .. } => SourceError::Other,
+            endpoint,
+            status: status @ 500..=599,
+        } => {
+            tracing::debug!(
+                endpoint,
+                status,
+                "studica schedule request failed: server error"
+            );
+            SourceError::Transient
+        }
+        ApiError::SchemaChanged { endpoint, .. } => {
+            tracing::warn!(endpoint, "studica schedule response failed to deserialize");
+            SourceError::Other
+        }
+        ApiError::ResponseTooLarge { endpoint, limit } => {
+            tracing::warn!(
+                endpoint,
+                limit,
+                "studica schedule response exceeded size limit"
+            );
+            SourceError::Other
+        }
+        ApiError::Http { endpoint, status } => {
+            tracing::warn!(endpoint, status, "studica schedule request rejected");
+            SourceError::Other
+        }
     }
 }

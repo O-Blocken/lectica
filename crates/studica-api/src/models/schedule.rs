@@ -5,7 +5,7 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
 use super::temporal::{deserialize_date, deserialize_optional_time};
-use super::{Endpoint, null_default};
+use super::{Endpoint, null_default, string_or_number};
 
 const SESSION_PLAN: &str = "/api-programmes/SessionPlan";
 
@@ -81,9 +81,9 @@ pub struct Session {
     pub subject_course_ids: Vec<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub educational_programme_ids: Vec<String>,
-    #[serde(default, deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "string_or_number")]
     pub session_entity_type: String,
-    #[serde(default, deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "string_or_number")]
     pub session_norm: String,
 }
 

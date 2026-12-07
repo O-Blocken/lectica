@@ -382,3 +382,19 @@ fn entity_type_deserializes_known_variants() {
         EntityType::Room
     );
 }
+
+#[test]
+fn session_tolerates_numeric_session_norm() {
+    for (raw, expected) in [
+        (json!(1), "1"),
+        (json!(1.5), "1.5"),
+        (json!("0.75"), "0.75"),
+        (Value::Null, ""),
+    ] {
+        let mut session = parse_fixture(SESSION_PLAN)["sessions"][0].clone();
+        session["sessionNorm"] = raw;
+        let parsed: Session =
+            serde_json::from_value(session).expect("Session with numeric or null sessionNorm");
+        assert_eq!(parsed.session_norm, expected);
+    }
+}
