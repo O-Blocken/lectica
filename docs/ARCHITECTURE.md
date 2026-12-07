@@ -16,16 +16,18 @@
 | `CHANGELOG.md` | Release history | Empty |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
-| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, and headless snapshot setup |
+| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, headless snapshot setup, and optional `cargo deny` pre-PR check |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
 | `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build; `exclude` keeps `crates/mitid-auth/fuzz` standalone |
 | `Cargo.lock` | Locked dependency graph | Generated |
 | `rust-toolchain.toml` | Toolchain pin | Rust 1.99.1, the toolchain the pinned Rune revision builds with |
 | `clippy.toml` | Clippy config | Allows `unwrap`/`expect` in tests only; the workspace warns on them elsewhere |
+| `deny.toml` | `cargo-deny` supply-chain policy | RustSec advisories (`unmaintained = "all"`, four pinned-Rune unmaintained ignores with review dates), GPL-3.0-compatible licences, duplicate-version warnings, crates.io + pinned Rune git sources only |
 | `docs/ARCHITECTURE.md` | Source of truth for the repository's current state (this file) | Project structure, dependencies, per-crate contents |
 | `docs/screenshots/linux-week.png`, `docs/screenshots/linux-detail.png` | Ubuntu verification screenshots | The `week` and `detail` demo scenes, rendered at scale 1 with Mesa software Vulkan |
 | `docs/IDEA.md` | Product spec and the project's only roadmap: problem, vision, principles, v1.0 / v1.1+ features, open risks | Written |
 | `docs/RELEASING.md` | Release checklist: gates, version bump, changelog, build, package, smoke test, tag, GitHub release with checksums | Written |
+| `docs/DEPENDENCIES.md` | Dependency and supply-chain audit report | Per-crate licence summary (incl. `studica-api` no-copyleft check), RustSec advisory triage, Rune pin verification, re-run commands, recommended `Cargo.toml`/`Cargo.lock` updates |
 | `docs/DESIGN.md` | UI and visual design spec: tokens, themes, dashboard widgets, share configs, views, tray, shortcuts; follows IDEA.md's release targets | Written (draft) |
 | `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, auth model (KMD OAuth2 code + PKCE, bearer + school-code headers), mapped endpoints, Lectica's school/student bootstrap selection and its remaining ambiguity, unmapped areas (assignments, absence overview, refresh-token lifetime), fixture commands |
 | `docs/research/MITID_PROTOCOL.md` | MitID protocol as implemented in `mitid-auth`: the 28-hop login chain, steps, sources and licences, what the capture verified, what still needs a live test | Written |
