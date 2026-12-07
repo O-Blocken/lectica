@@ -4,10 +4,19 @@
 use crate::app::{App, Mode, Session, View};
 use crate::demo;
 use crate::real::SchoolChoice;
+use crate::settings::LanguagePref;
 use crate::ui::login_flow::{DemoStep, LoginError};
 
 fn base(s: &mut App) {
     *s = App::fixed_demo();
+    // Headless renders can force the language deterministically:
+    // `LECTICA_LANG=da cargo run -p lectica -- --snap out.png --scene week`. Without it every
+    // scene stays English, so existing snapshot comparisons keep their meaning.
+    match std::env::var("LECTICA_LANG").as_deref() {
+        Ok("da") => s.set_language(LanguagePref::Danish),
+        Ok("en") => s.set_language(LanguagePref::English),
+        _ => {}
+    }
 }
 
 pub fn week(s: &mut App) {
@@ -121,6 +130,65 @@ pub fn login_school(s: &mut App) {
     ]);
 }
 
+/// A network failure: the generic error with a retry.
+pub fn login_offline(s: &mut App) {
+    login_challenge(s, DemoStep::Offline);
+}
+
+/// MitID did not recognise the username: the one failure shown beside the field.
+pub fn login_unknown_user(s: &mut App) {
+    login_username(s);
+    s.login.username = rune::TextEdit::new("demo.studnet");
+    s.login.error = Some(LoginError::UnknownUser);
+}
+
+/// The account has no MitID app: nothing to retry.
+pub fn login_no_app(s: &mut App) {
+    login_username(s);
+    s.login.username = rune::TextEdit::new("demo.student");
+    s.login.error = Some(LoginError::NoApp);
+}
+
+/// Real mode (no demo controls), pinned to `step`: the sign-in exactly as it ships.
+fn login_real(s: &mut App, step: DemoStep) {
+    login_username(s);
+    s.login = crate::app::Login::real();
+    s.login.username = rune::TextEdit::new("demo.student");
+    s.login.show(step);
+}
+
+pub fn login_real_username(s: &mut App) {
+    login_username(s);
+    s.login = crate::app::Login::real();
+}
+
+pub fn login_real_openapp(s: &mut App) {
+    login_real(s, DemoStep::OpenApp);
+}
+
+pub fn login_real_qr(s: &mut App) {
+    login_real(s, DemoStep::Qr);
+    s.login.qr.pin(0);
+}
+
+pub fn login_real_qr_b(s: &mut App) {
+    login_real(s, DemoStep::Qr);
+    s.login.qr.pin(1);
+}
+
+pub fn login_real_codeapp(s: &mut App) {
+    login_real(s, DemoStep::Code);
+}
+
+pub fn login_real_approving(s: &mut App) {
+    login_real(s, DemoStep::Approving);
+}
+
+pub fn login_real_rejected(s: &mut App) {
+    login_real(s, DemoStep::Offline);
+    s.login.fail(LoginError::Rejected);
+}
+
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
@@ -142,4 +210,14 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("login-botcheck", login_botcheck),
     ("login-signing-in", login_signing_in),
     ("login-school", login_school),
+    ("login-offline", login_offline),
+    ("login-unknown-user", login_unknown_user),
+    ("login-no-app", login_no_app),
+    ("login-real-username", login_real_username),
+    ("login-real-openapp", login_real_openapp),
+    ("login-real-qr", login_real_qr),
+    ("login-real-qr-b", login_real_qr_b),
+    ("login-real-codeapp", login_real_codeapp),
+    ("login-real-approving", login_real_approving),
+    ("login-real-rejected", login_real_rejected),
 ];

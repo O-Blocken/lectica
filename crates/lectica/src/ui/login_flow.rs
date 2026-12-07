@@ -12,6 +12,7 @@
 use crate::app::{App, Screen, Session, View};
 use crate::backend::BackendCommand;
 use crate::real::SchoolChoice;
+use crate::ui::login::strings;
 use mitid_auth::flow::CodeAppChallenge;
 use mitid_auth::qr::QrFrames;
 use mitid_auth::{AppChallenge, MitIdError, PollOutcome};
@@ -88,31 +89,55 @@ impl From<&MitIdError> for LoginError {
 }
 
 impl LoginError {
+    /// What happened, in a few words (text lives in `login::strings`).
     pub fn title(self) -> &'static str {
         match self {
-            LoginError::BotCheck => "Security check triggered",
-            LoginError::Rejected => "Sign-in was declined",
-            LoginError::Expired => "Sign-in timed out",
-            LoginError::Network => "Couldn’t reach MitID",
-            LoginError::UnknownUser => "Unknown MitID username",
-            LoginError::ParallelSessions => "Another sign-in is open",
-            LoginError::NoApp => "No MitID app found",
+            LoginError::BotCheck => strings::BOT_CHECK_TITLE,
+            LoginError::Rejected => strings::REJECTED_TITLE,
+            LoginError::Expired => strings::EXPIRED_TITLE,
+            LoginError::Network => strings::NETWORK_TITLE,
+            LoginError::UnknownUser => strings::UNKNOWN_USER_TITLE,
+            LoginError::ParallelSessions => strings::PARALLEL_TITLE,
+            LoginError::NoApp => strings::NO_APP_TITLE,
         }
     }
 
-    pub fn body(self) -> &'static str {
+    /// What to do next.
+    pub fn body(self) -> String {
         match self {
-            LoginError::BotCheck => {
-                "security-check.stil.dk asked for a bot check. Disable any VPN or proxy, then retry."
-            }
-            LoginError::Rejected => {
-                "You declined the request in the MitID app. Retry to start again."
-            }
-            LoginError::Expired => "The request wasn’t approved in time. Retry to get a new one.",
-            LoginError::Network => "Check your connection and retry. Nothing was signed in.",
-            LoginError::UnknownUser => "Check the username spelling and try again.",
-            LoginError::ParallelSessions => "Close the other MitID request in the app, then retry.",
-            LoginError::NoApp => "This account has no MitID app set up, which Lectica needs.",
+            LoginError::BotCheck => strings::bot_check_body(),
+            LoginError::Rejected => strings::REJECTED_BODY.to_owned(),
+            LoginError::Expired => strings::EXPIRED_BODY.to_owned(),
+            LoginError::Network => strings::NETWORK_BODY.to_owned(),
+            LoginError::UnknownUser => strings::UNKNOWN_USER_BODY.to_owned(),
+            LoginError::ParallelSessions => strings::PARALLEL_BODY.to_owned(),
+            LoginError::NoApp => strings::no_app_body(),
+        }
+    }
+}
+
+/// How much room the window gives the sign-in: a maximised window on a large display gets
+/// bigger type, controls and QR code instead of a small card lost in empty space, and a short
+/// window gets tighter spacing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SizeClass {
+    /// A short window (the 900x600 minimum): tighter spacing and a smaller QR code, so the card
+    /// still clears the demo band.
+    Compact,
+    #[default]
+    Regular,
+    Large,
+}
+
+impl SizeClass {
+    /// From the window's size in layout points.
+    pub fn of(width: f32, height: f32) -> SizeClass {
+        if width >= 1400.0 && height >= 860.0 {
+            SizeClass::Large
+        } else if height < 680.0 {
+            SizeClass::Compact
+        } else {
+            SizeClass::Regular
         }
     }
 }
@@ -196,7 +221,17 @@ pub struct Login {
     entered: Option<f64>,
     /// Non-secret choices supplied by AvailableSchools.
     pub schools: Vec<SchoolChoice>,
+    /// Device pixel ratio last reported to `poll`: the QR code sizes its modules to whole
+    /// device pixels with it. `1.0` until the first frame.
+    pub scale: f32,
+    /// Window-size class reported by the view's layout callback.
+    pub size: SizeClass,
+    /// What the last `login_tick` moved focus for, so focus is requested once per state.
+    focus_seen: Option<FocusSig>,
 }
+
+/// The parts of the login state that decide which control should hold focus.
+type FocusSig = (LoginStep, Option<LoginError>, Option<ChallengeKind>);
 
 impl Login {
     pub fn new() -> Login {
@@ -211,6 +246,9 @@ impl Login {
             update_count: 0,
             entered: None,
             schools: Vec::new(),
+            scale: 1.0,
+            size: SizeClass::Regular,
+            focus_seen: None,
         }
     }
 
@@ -237,8 +275,35 @@ impl Login {
         }
     }
 
+    /// Layout callback: the window is `width` x `height` points. `true` when the size class
+    /// changed (the view then rebuilds with the other metrics).
+    pub fn set_viewport(&mut self, width: f32, height: f32) -> bool {
+        let size = SizeClass::of(width, height);
+        let changed = size != self.size;
+        self.size = size;
+        changed
+    }
+
     pub fn can_continue(&self) -> bool {
         !self.username.text.trim().is_empty()
+    }
+
+    /// The control that should take focus when the view changes to the current state: the
+    /// username field, the failure's main action or the first school. Waiting states keep focus
+    /// where it is so a second Enter cannot cancel a sign-in by accident.
+    fn focus_target(&self) -> Option<String> {
+        match (self.step, self.error) {
+            (LoginStep::Username, None | Some(LoginError::UnknownUser)) => {
+                Some("login/username".to_owned())
+            }
+            (LoginStep::Username, Some(LoginError::NoApp)) => Some("login/back".to_owned()),
+            (LoginStep::Username, Some(_)) => Some("login/retry".to_owned()),
+            (LoginStep::School, _) => self
+                .schools
+                .first()
+                .map(|school| format!("login/school/{}", school.code)),
+            _ => None,
+        }
     }
 
     /// Starts (or restarts) the scripted flow: `MitIdClient::begin`'s stand-in.
@@ -412,15 +477,15 @@ impl DemoStep {
 
     pub fn label(self) -> &'static str {
         match self {
-            DemoStep::OpenApp => "Open app",
-            DemoStep::Code => "Code",
-            DemoStep::Qr => "QR",
-            DemoStep::Approving => "Approving",
-            DemoStep::Approved => "Approve",
-            DemoStep::Rejected => "Decline",
-            DemoStep::Expired => "Expire",
-            DemoStep::BotCheck => "Bot check",
-            DemoStep::Offline => "Offline",
+            DemoStep::OpenApp => strings::DEMO_OPEN_APP,
+            DemoStep::Code => strings::DEMO_CODE,
+            DemoStep::Qr => strings::DEMO_QR,
+            DemoStep::Approving => strings::DEMO_APPROVING,
+            DemoStep::Approved => strings::DEMO_APPROVE,
+            DemoStep::Rejected => strings::DEMO_DECLINE,
+            DemoStep::Expired => strings::DEMO_EXPIRE,
+            DemoStep::BotCheck => strings::DEMO_BOT_CHECK,
+            DemoStep::Offline => strings::DEMO_OFFLINE,
         }
     }
 
@@ -561,8 +626,27 @@ impl App {
     /// clock. Returns `true` only when the view must rebuild (a state change); a QR frame swap
     /// flips [`Live`] opacities and returns `false`.
     pub fn login_tick(&mut self, t: f64, tx: &mut Tx) -> bool {
-        if self.screen != Screen::Login || self.login.step != LoginStep::Challenge {
+        if self.screen != Screen::Login {
+            self.login.focus_seen = None;
             return false;
+        }
+        // The QR code needs the device pixel ratio to land its modules on whole pixels; a
+        // change (window dragged to another display) rebuilds the view once.
+        let mut rebuild = false;
+        let scale = tx.scale();
+        if (scale - self.login.scale).abs() > 1e-3 {
+            self.login.scale = scale;
+            rebuild = true;
+        }
+        let sig = (self.login.step, self.login.error, self.login.kind());
+        if self.login.focus_seen != Some(sig) {
+            self.login.focus_seen = Some(sig);
+            if let Some(key) = self.login.focus_target() {
+                tx.focus_when_shown(key, false);
+            }
+        }
+        if self.login.step != LoginStep::Challenge {
+            return rebuild;
         }
         let entered = *self.login.entered.get_or_insert(t);
         let elapsed = (t - entered).max(0.0);
@@ -601,7 +685,7 @@ impl App {
             let left = (qr_frame_end(frames, seq) - since).max(0.001);
             tx.wake_after_key(QR_WAKE, Duration::from_secs_f64(left));
         }
-        false
+        rebuild
     }
 }
 
