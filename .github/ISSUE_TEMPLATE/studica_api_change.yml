@@ -1,0 +1,36 @@
+name: Studica API change
+description: Report a Lectica view affected by a Studica API change
+title: "[Studica API]: "
+labels: ["studica-api"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report only the effect visible in Lectica. Never include raw responses, HAR files, credentials, personal data, or identifying screenshots. Describe response shape in words if useful.
+  - type: input
+    id: view
+    attributes:
+      label: Which Lectica view broke?
+      description: Name the affected view (for example, Week, Day, Changes, or Settings).
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What changed or stopped working?
+      description: Describe the visible behaviour without copying raw API data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Lectica version and operating system
+    validations:
+      required: true
+  - type: textarea
+    id: safe_details
+    attributes:
+      label: Safe details
+      description: Share a high-level description of the affected field or response shape only. Do not paste raw responses, HAR contents, identifiers, or names.
+    validations:
+      required: false
