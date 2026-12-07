@@ -1,0 +1,396 @@
+//! Pure date and grid-geometry helpers for the schedule views. No Rune types in here, so the
+//! maths (week ranges, auto-expanding hour axis, overlap lanes, change badges) is unit-tested
+//! without a window.
+
+use jiff::Span;
+use jiff::civil::{Date, DateTime, Weekday};
+use studica_core::model::{Lesson, LessonId, ScheduleEvent, TimeRange};
+
+/// The grid always covers at least these hours (DESIGN §6.2); lessons outside widen it.
+pub const MIN_START_HOUR: i32 = 8;
+pub const MIN_END_HOUR: i32 = 16;
+
+/// Module slots of the demo school: a lesson at exactly one of these needs no time label in the
+/// week grid (the axis already tells), any other time range is printed on the block.
+const STANDARD_MODULES: [((i8, i8), (i8, i8)); 4] = [
+    ((8, 15), (9, 45)),
+    ((10, 5), (11, 35)),
+    ((12, 10), (13, 40)),
+    ((13, 55), (15, 25)),
+];
+
+pub fn is_standard(range: &TimeRange) -> bool {
+    let hm = |dt: DateTime| (dt.hour(), dt.minute());
+    STANDARD_MODULES
+        .iter()
+        .any(|&(s, e)| s == hm(range.start) && e == hm(range.end))
+}
+
+/// Monday of the week containing `date`.
+pub fn week_start(date: Date) -> Date {
+    add_days(date, -i32::from(date.weekday().to_monday_zero_offset()))
+}
+
+pub fn add_days(date: Date, days: i32) -> Date {
+    date.checked_add(Span::new().days(days)).unwrap_or(date)
+}
+
+pub fn add_minutes(dt: DateTime, minutes: i64) -> Option<DateTime> {
+    dt.checked_add(Span::new().minutes(minutes)).ok()
+}
+
+pub fn is_weekend(date: Date) -> bool {
+    matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday)
+}
+
+/// A weekend day maps to the following Monday, a weekday to itself (the grid shows Mon–Fri).
+pub fn school_day(date: Date) -> Date {
+    match date.weekday() {
+        Weekday::Saturday => add_days(date, 2),
+        Weekday::Sunday => add_days(date, 1),
+        _ => date,
+    }
+}
+
+/// The next (`dir > 0`) or previous (`dir < 0`) school day, skipping weekends.
+pub fn step_school_day(date: Date, dir: i32) -> Date {
+    let dir = dir.signum();
+    let mut d = add_days(date, dir);
+    while is_weekend(d) {
+        d = add_days(d, dir);
+    }
+    d
+}
+
+pub fn week_days(date: Date) -> [Date; 5] {
+    let monday = week_start(date);
+    [0, 1, 2, 3, 4].map(|i| add_days(monday, i))
+}
+
+pub fn iso_week(date: Date) -> i8 {
+    date.iso_week_date().week()
+}
+
+pub fn short_weekday(date: Date) -> &'static str {
+    match date.weekday() {
+        Weekday::Monday => "Mon",
+        Weekday::Tuesday => "Tue",
+        Weekday::Wednesday => "Wed",
+        Weekday::Thursday => "Thu",
+        Weekday::Friday => "Fri",
+        Weekday::Saturday => "Sat",
+        Weekday::Sunday => "Sun",
+    }
+}
+
+pub fn long_weekday(date: Date) -> &'static str {
+    match date.weekday() {
+        Weekday::Monday => "Monday",
+        Weekday::Tuesday => "Tuesday",
+        Weekday::Wednesday => "Wednesday",
+        Weekday::Thursday => "Thursday",
+        Weekday::Friday => "Friday",
+        Weekday::Saturday => "Saturday",
+        Weekday::Sunday => "Sunday",
+    }
+}
+
+pub fn short_month(date: Date) -> &'static str {
+    const NAMES: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    NAMES
+        .get(usize::try_from(date.month() - 1).unwrap_or(0))
+        .copied()
+        .unwrap_or("")
+}
+
+/// `Week 50 · Dec 2026` (months spelled out when the school week straddles two).
+pub fn week_title(date: Date) -> String {
+    let [mon, .., fri] = week_days(date);
+    let week = iso_week(mon);
+    let span = if (mon.year(), mon.month()) == (fri.year(), fri.month()) {
+        format!("{} {}", short_month(mon), mon.year())
+    } else if mon.year() == fri.year() {
+        format!("{}–{} {}", short_month(mon), short_month(fri), fri.year())
+    } else {
+        format!(
+            "{} {}–{} {}",
+            short_month(mon),
+            mon.year(),
+            short_month(fri),
+            fri.year()
+        )
+    };
+    format!("Week {week} · {span}")
+}
+
+/// `Wednesday, Dec 9`.
+pub fn day_title(date: Date) -> String {
+    format!(
+        "{}, {} {}",
+        long_weekday(date),
+        short_month(date),
+        date.day()
+    )
+}
+
+pub fn clock(dt: DateTime) -> String {
+    format!("{:02}:{:02}", dt.hour(), dt.minute())
+}
+
+pub fn clock_range(range: &TimeRange) -> String {
+    format!("{}–{}", clock(range.start), clock(range.end))
+}
+
+pub fn minute_of_day(dt: DateTime) -> i32 {
+    i32::from(dt.hour()) * 60 + i32::from(dt.minute())
+}
+
+/// The first and one-past-last hour the grid shows for `lessons` (auto-expanding, clamped to a
+/// day).
+pub fn hour_range<'a>(lessons: impl IntoIterator<Item = &'a Lesson>) -> (i32, i32) {
+    let (mut start, mut end) = (MIN_START_HOUR, MIN_END_HOUR);
+    for lesson in lessons {
+        start = start.min(minute_of_day(lesson.time.start) / 60);
+        let end_min = if lesson.time.end.date() > lesson.time.start.date() {
+            24 * 60
+        } else {
+            minute_of_day(lesson.time.end)
+        };
+        end = end.max((end_min + 59) / 60);
+    }
+    (start.clamp(0, 23), end.clamp(start + 1, 24))
+}
+
+/// A lesson placed in a day column: which side-by-side lane it sits in and its vertical box in
+/// points, relative to the first hour line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed<'a> {
+    pub lesson: &'a Lesson,
+    pub lane: usize,
+    pub lanes: usize,
+    pub top: f32,
+    pub height: f32,
+}
+
+/// Lays one day's lessons out: sorted by start, overlapping ones split into side-by-side lanes
+/// (greedy first-fit; every lesson of an overlap cluster shares the cluster's lane count).
+pub fn layout_day<'a>(
+    mut lessons: Vec<&'a Lesson>,
+    start_hour: i32,
+    px_per_hour: f32,
+) -> Vec<Placed<'a>> {
+    lessons.sort_by_key(|l| (l.time.start, l.time.end));
+    let mut placed: Vec<Placed<'a>> = Vec::with_capacity(lessons.len());
+    let mut lane_ends: Vec<DateTime> = Vec::new();
+    let mut cluster_start = 0;
+    let mut cluster_end: Option<DateTime> = None;
+    for (i, lesson) in lessons.iter().enumerate() {
+        if cluster_end.is_some_and(|end| lesson.time.start >= end) {
+            let lanes = lane_ends.len().max(1);
+            for p in &mut placed[cluster_start..] {
+                p.lanes = lanes;
+            }
+            lane_ends.clear();
+            cluster_start = i;
+            cluster_end = None;
+        }
+        let lane = match lane_ends.iter().position(|&end| end <= lesson.time.start) {
+            Some(free) => free,
+            None => {
+                lane_ends.push(lesson.time.end);
+                lane_ends.len() - 1
+            }
+        };
+        if let Some(slot) = lane_ends.get_mut(lane) {
+            *slot = lesson.time.end;
+        }
+        cluster_end = Some(cluster_end.map_or(lesson.time.end, |e| e.max(lesson.time.end)));
+        let from = (minute_of_day(lesson.time.start) - start_hour * 60) as f32;
+        let minutes = (minute_of_day(lesson.time.end) - minute_of_day(lesson.time.start)).max(15);
+        placed.push(Placed {
+            lesson,
+            lane,
+            lanes: 1,
+            top: from / 60.0 * px_per_hour,
+            height: minutes as f32 / 60.0 * px_per_hour,
+        });
+    }
+    let lanes = lane_ends.len().max(1);
+    for p in &mut placed[cluster_start..] {
+        p.lanes = lanes;
+    }
+    placed
+}
+
+/// How a lesson currently looks, folded from the change events that mention it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub cancelled: bool,
+    pub added: bool,
+    /// `B12 → C04`
+    pub room_delta: Option<String>,
+    /// `13:55–15:25 → 14:10–15:40`
+    pub time_delta: Option<String>,
+    /// `13:55 → 14:10`: the compact form for narrow blocks.
+    pub time_short: Option<String>,
+    /// `ABC → DEF`
+    pub teacher_delta: Option<String>,
+    pub note_updated: bool,
+}
+
+impl Marks {
+    pub fn for_lesson(id: &LessonId, events: &[ScheduleEvent]) -> Marks {
+        let mut marks = Marks::default();
+        for event in events.iter().filter(|e| &e.lesson().id == id) {
+            match event {
+                ScheduleEvent::LessonCancelled { .. } => marks.cancelled = true,
+                ScheduleEvent::LessonAdded { .. } => marks.added = true,
+                ScheduleEvent::RoomChanged { from, to, .. } => {
+                    marks.room_delta = Some(format!("{} → {}", rooms(from), rooms(to)));
+                }
+                ScheduleEvent::TimeShifted { from, to, .. } => {
+                    marks.time_delta = Some(format!("{} → {}", clock_range(from), clock_range(to)));
+                    marks.time_short = Some(format!("{} → {}", clock(from.start), clock(to.start)));
+                }
+                ScheduleEvent::TeacherChanged { from, to, .. } => {
+                    marks.teacher_delta = Some(format!("{} → {}", teachers(from), teachers(to)));
+                }
+                ScheduleEvent::NoteUpdated { .. } => marks.note_updated = true,
+            }
+        }
+        marks
+    }
+
+    /// Room or time moved: the amber treatment.
+    pub fn changed(&self) -> bool {
+        self.room_delta.is_some() || self.time_delta.is_some()
+    }
+}
+
+pub fn rooms(rooms: &[String]) -> String {
+    if rooms.is_empty() {
+        "—".to_owned()
+    } else {
+        rooms.join(", ")
+    }
+}
+
+pub fn teachers(teachers: &[String]) -> String {
+    if teachers.is_empty() {
+        "—".to_owned()
+    } else {
+        teachers.join(", ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::{date, datetime};
+    use studica_core::model::LessonStatus;
+
+    fn lesson(id: &str, start: DateTime, end: DateTime) -> Lesson {
+        Lesson {
+            id: LessonId(id.to_owned()),
+            subject: "Matematik A".to_owned(),
+            time: TimeRange::new(start, end),
+            rooms: vec!["214".to_owned()],
+            teachers: vec!["ABC".to_owned()],
+            status: LessonStatus::Normal,
+            note: None,
+            has_homework: false,
+        }
+    }
+
+    #[test]
+    fn week_helpers_follow_iso_weeks() {
+        let wed = date(2026, 12, 9);
+        assert_eq!(week_start(wed), date(2026, 12, 7));
+        assert_eq!(iso_week(wed), 50);
+        assert_eq!(week_title(wed), "Week 50 · Dec 2026");
+        assert_eq!(week_days(wed)[4], date(2026, 12, 11));
+        assert_eq!(week_start(date(2026, 12, 13)), date(2026, 12, 7));
+        assert_eq!(week_title(date(2027, 1, 28)), "Week 4 · Jan 2027");
+        assert_eq!(
+            week_title(date(2026, 12, 30)),
+            "Week 53 · Dec 2026–Jan 2027"
+        );
+    }
+
+    #[test]
+    fn school_day_stepping_skips_weekends() {
+        assert_eq!(step_school_day(date(2026, 12, 11), 1), date(2026, 12, 14));
+        assert_eq!(step_school_day(date(2026, 12, 14), -1), date(2026, 12, 11));
+        assert_eq!(school_day(date(2026, 12, 12)), date(2026, 12, 14));
+        assert_eq!(school_day(date(2026, 12, 13)), date(2026, 12, 14));
+    }
+
+    #[test]
+    fn hour_range_defaults_and_expands() {
+        let day = date(2026, 12, 9);
+        let normal = lesson("a", day.at(8, 15, 0, 0), day.at(9, 45, 0, 0));
+        assert_eq!(hour_range([&normal]), (8, 16));
+        let early = lesson("b", day.at(7, 30, 0, 0), day.at(8, 15, 0, 0));
+        let late = lesson("c", day.at(15, 40, 0, 0), day.at(17, 5, 0, 0));
+        assert_eq!(hour_range([&normal, &early, &late]), (7, 18));
+        assert_eq!(hour_range(std::iter::empty()), (8, 16));
+    }
+
+    #[test]
+    fn overlapping_lessons_share_lanes() {
+        let day = date(2026, 12, 9);
+        let a = lesson("a", day.at(10, 5, 0, 0), day.at(11, 35, 0, 0));
+        let b = lesson("b", day.at(11, 0, 0, 0), day.at(12, 0, 0, 0));
+        let c = lesson("c", day.at(13, 0, 0, 0), day.at(14, 0, 0, 0));
+        let placed = layout_day(vec![&c, &b, &a], 8, 60.0);
+        let by_id = |id: &str| {
+            placed
+                .iter()
+                .find(|p| p.lesson.id.0 == id)
+                .map(|p| (p.lane, p.lanes))
+        };
+        assert_eq!(by_id("a"), Some((0, 2)));
+        assert_eq!(by_id("b"), Some((1, 2)));
+        assert_eq!(by_id("c"), Some((0, 1)));
+        let a_box = placed.iter().find(|p| p.lesson.id.0 == "a");
+        let near = |got: Option<f32>, want: f32| got.is_some_and(|g| (g - want).abs() < 0.01);
+        assert!(near(a_box.map(|p| p.top), 125.0));
+        assert!(near(a_box.map(|p| p.height), 90.0));
+    }
+
+    #[test]
+    fn standard_modules_are_recognised() {
+        let day = datetime(2026, 12, 9, 10, 5, 0, 0);
+        let std = TimeRange::new(day, datetime(2026, 12, 9, 11, 35, 0, 0));
+        let odd = TimeRange::new(day, datetime(2026, 12, 9, 11, 0, 0, 0));
+        assert!(is_standard(&std));
+        assert!(!is_standard(&odd));
+    }
+
+    #[test]
+    fn marks_fold_events_by_lesson() {
+        let day = date(2026, 12, 9);
+        let l = lesson("a", day.at(12, 10, 0, 0), day.at(13, 40, 0, 0));
+        let events = vec![
+            ScheduleEvent::RoomChanged {
+                lesson: l.clone(),
+                from: vec!["B12".to_owned()],
+                to: vec!["C04".to_owned()],
+            },
+            ScheduleEvent::NoteUpdated {
+                lesson: l.clone(),
+                from: None,
+                to: Some("x".to_owned()),
+            },
+        ];
+        let marks = Marks::for_lesson(&l.id, &events);
+        assert_eq!(marks.room_delta.as_deref(), Some("B12 → C04"));
+        assert!(marks.changed() && marks.note_updated && !marks.cancelled && !marks.added);
+        assert_eq!(
+            Marks::for_lesson(&LessonId("zzz".into()), &events),
+            Marks::default()
+        );
+    }
+}

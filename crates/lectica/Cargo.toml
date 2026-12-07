@@ -1,0 +1,17 @@
+[package]
+name = "lectica"
+description = "Unofficial, local-first Studica desktop client."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+studica-core = { workspace = true }
+jiff = { workspace = true }
+rune = { workspace = true }
+
+[lints]
+workspace = true

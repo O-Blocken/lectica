@@ -1,0 +1,276 @@
+mod common;
+
+use std::collections::VecDeque;
+use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::{date, datetime, lesson, snapshot};
+use jiff::civil::Date;
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use studica_core::{
+    Cache, PollCommand, PollMessage, PollOutcome, Poller, ScheduleEvent, ScheduleSnapshot,
+    ScheduleSource, SourceError, base_interval, fetch_window, with_jitter,
+};
+use tokio::sync::mpsc;
+
+#[derive(Clone, Default)]
+struct FakeSource {
+    inner: Arc<FakeSourceInner>,
+}
+
+#[derive(Default)]
+struct FakeSourceInner {
+    responses: Mutex<VecDeque<Result<ScheduleSnapshot, SourceError>>>,
+    calls: AtomicUsize,
+}
+
+impl FakeSource {
+    fn with_responses(responses: Vec<Result<ScheduleSnapshot, SourceError>>) -> Self {
+        Self {
+            inner: Arc::new(FakeSourceInner {
+                responses: Mutex::new(responses.into()),
+                calls: AtomicUsize::new(0),
+            }),
+        }
+    }
+
+    fn calls(&self) -> usize {
+        self.inner.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl ScheduleSource for FakeSource {
+    fn fetch(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
+        self.inner.calls.fetch_add(1, Ordering::SeqCst);
+        let response = self
+            .inner
+            .responses
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .pop_front()
+            .unwrap_or_else(|| {
+                Ok(ScheduleSnapshot {
+                    from,
+                    to,
+                    lessons: Vec::new(),
+                })
+            });
+        async move { response }
+    }
+}
+
+#[test]
+fn adaptive_interval_table_covers_school_weekend_and_overnight_periods() {
+    let cases = [
+        ("2026-12-07T00:00:00", 60),
+        ("2026-12-07T05:59:00", 60),
+        ("2026-12-07T06:00:00", 20),
+        ("2026-12-07T07:00:00", 5),
+        ("2026-12-07T15:59:00", 5),
+        ("2026-12-07T16:00:00", 20),
+        ("2026-12-08T20:00:00", 20),
+        ("2026-12-12T12:00:00", 30),
+        ("2026-12-13T17:59:00", 30),
+        ("2026-12-13T18:00:00", 10),
+        ("2026-12-13T22:59:00", 10),
+        ("2026-12-13T23:00:00", 30),
+    ];
+
+    for (value, minutes) in cases {
+        assert_eq!(
+            base_interval(datetime(value)),
+            Duration::from_secs(minutes * 60),
+            "wrong interval at {value}"
+        );
+    }
+}
+
+#[test]
+fn jitter_is_seeded_deterministic_and_stays_within_twenty_percent() {
+    let base = Duration::from_secs(300);
+    let mut first = StdRng::seed_from_u64(42);
+    let mut second = StdRng::seed_from_u64(42);
+    let mut samples = Vec::new();
+
+    for _ in 0..1_000 {
+        let jittered = with_jitter(base, &mut first);
+        assert!(jittered >= Duration::from_secs(240));
+        assert!(jittered <= Duration::from_secs(360));
+        samples.push(jittered);
+    }
+    for expected in samples {
+        assert_eq!(with_jitter(base, &mut second), expected);
+    }
+}
+
+#[test]
+fn fetch_window_is_this_monday_through_next_sunday() {
+    assert_eq!(
+        fetch_window(datetime("2026-12-07T08:00:00")).unwrap(),
+        (date("2026-12-07"), date("2026-12-20"))
+    );
+    assert_eq!(
+        fetch_window(datetime("2026-12-13T20:00:00")).unwrap(),
+        (date("2026-12-07"), date("2026-12-20"))
+    );
+}
+
+#[tokio::test]
+async fn successful_sync_updates_cache_change_log_metadata_and_notifications() {
+    let now = datetime("2026-12-07T07:00:00");
+    let before = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");
+    let mut after = before.clone();
+    after.status = studica_core::LessonStatus::Cancelled;
+    let next = snapshot("2026-12-07", "2026-12-20", vec![after]);
+    let cache = Cache::open_in_memory().unwrap();
+    cache
+        .save_snapshot(&snapshot("2026-12-07", "2026-12-20", vec![before]))
+        .unwrap();
+    let source = FakeSource::with_responses(vec![Ok(next.clone())]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, cache, message_tx);
+
+    let outcome = poller.sync(now).await.unwrap();
+    assert_eq!(
+        outcome,
+        PollOutcome::Synced {
+            events: 1,
+            notifications: 1,
+        }
+    );
+    assert_eq!(
+        poller
+            .cache()
+            .load_snapshot(date("2026-12-07"), date("2026-12-20"))
+            .unwrap(),
+        next
+    );
+    let entries = poller.cache().recent_events(10).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(matches!(
+        entries[0].event,
+        ScheduleEvent::LessonCancelled { .. }
+    ));
+    assert_eq!(poller.cache().last_successful_sync().unwrap(), Some(now));
+    match message_rx.recv().await {
+        Some(PollMessage::Notifications(notifications)) => {
+            assert_eq!(notifications.len(), 1);
+            assert_eq!(notifications[0].title, "Matematik A — Cancelled");
+        }
+        other => panic!("unexpected message: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn transient_failures_back_off_and_success_resets_the_backoff() {
+    let now = datetime("2026-12-07T08:00:00");
+    let source = FakeSource::with_responses(vec![
+        Err(SourceError::Transient),
+        Err(SourceError::RateLimited),
+        Ok(ScheduleSnapshot {
+            from: date("2026-12-07"),
+            to: date("2026-12-20"),
+            lessons: Vec::new(),
+        }),
+        Err(SourceError::Transient),
+    ]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+
+    assert_eq!(
+        poller.sync(now).await.unwrap(),
+        PollOutcome::Backoff {
+            error: SourceError::Transient,
+            retry_in: Duration::from_secs(300),
+        }
+    );
+    assert_eq!(
+        poller.sync(now).await.unwrap(),
+        PollOutcome::Backoff {
+            error: SourceError::RateLimited,
+            retry_in: Duration::from_secs(600),
+        }
+    );
+    assert!(matches!(
+        poller.sync(now).await.unwrap(),
+        PollOutcome::Synced { .. }
+    ));
+    assert_eq!(
+        poller.sync(now).await.unwrap(),
+        PollOutcome::Backoff {
+            error: SourceError::Transient,
+            retry_in: Duration::from_secs(300),
+        }
+    );
+    assert_eq!(poller.cache().recent_events(10).unwrap().len(), 0);
+    for expected in [
+        SourceError::Transient,
+        SourceError::RateLimited,
+        SourceError::Transient,
+    ] {
+        match message_rx.recv().await {
+            Some(PollMessage::SyncFailed { error, .. }) => assert_eq!(error, expected),
+            other => panic!("unexpected message: {other:?}"),
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn unauthorized_pauses_the_loop_emits_once_and_resume_restarts_it() {
+    let source = FakeSource::with_responses(vec![Err(SourceError::Unauthorized)]);
+    let observer = source.clone();
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let (command_tx, command_rx) = mpsc::channel(8);
+    let poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(7);
+    let task = tokio::spawn(async move { poller.run(command_rx, &mut rng).await });
+
+    assert_eq!(message_rx.recv().await, Some(PollMessage::SessionExpired));
+    assert_eq!(observer.calls(), 1);
+    tokio::time::advance(Duration::from_secs(86_400)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(observer.calls(), 1);
+    assert!(message_rx.try_recv().is_err());
+
+    command_tx.send(PollCommand::Resume).await.unwrap();
+    wait_for_calls(&observer, 2).await;
+    assert!(message_rx.try_recv().is_err());
+    command_tx.send(PollCommand::Shutdown).await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn sync_now_and_wake_from_sleep_trigger_immediate_fetches() {
+    let source = FakeSource::default();
+    let observer = source.clone();
+    let (message_tx, _message_rx) = mpsc::channel(8);
+    let (command_tx, command_rx) = mpsc::channel(8);
+    let poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(7);
+    let task = tokio::spawn(async move { poller.run(command_rx, &mut rng).await });
+
+    wait_for_calls(&observer, 1).await;
+    command_tx.send(PollCommand::SyncNow).await.unwrap();
+    wait_for_calls(&observer, 2).await;
+    command_tx.send(PollCommand::WokeFromSleep).await.unwrap();
+    wait_for_calls(&observer, 3).await;
+    command_tx.send(PollCommand::Shutdown).await.unwrap();
+    task.await.unwrap().unwrap();
+}
+
+async fn wait_for_calls(source: &FakeSource, expected: usize) {
+    for _ in 0..50 {
+        if source.calls() >= expected {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(source.calls(), expected);
+}

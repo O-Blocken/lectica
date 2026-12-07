@@ -1,0 +1,53 @@
+//! Rune views. `view` is the single entry point: it picks the sign-in screen or the app shell
+//! and layers the lesson slide-over on top.
+
+pub mod assignments;
+pub mod changes;
+pub mod detail;
+pub mod login;
+pub mod schedule;
+pub mod shell;
+pub mod theme;
+pub mod widgets;
+
+use crate::app::{App, Screen, View};
+use rune::{Cx, El, col, el, row};
+use theme::Theme;
+
+pub fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let t = Theme::dark();
+    theme::install(cx, &t);
+    match s.screen {
+        Screen::Login => login::login(s, &t),
+        Screen::Main => main_view(s, &t),
+    }
+}
+
+fn main_view(s: &App, t: &Theme) -> El {
+    let body = match s.view {
+        View::Schedule => schedule::schedule(s, t),
+        View::Assignments => assignments::assignments(t),
+        View::Changes => changes::changes(s, t),
+    };
+    let content = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .min_h(0.0)
+        .child(shell::topbar(s, t))
+        .child(col().grow(1.0).min_h(0.0).child(body));
+    let mut root = el().key("root").w_full().h_full().fill(t.bg_base).child(
+        row()
+            .w_full()
+            .h_full()
+            .child(shell::sidebar(s, t))
+            .child(content),
+    );
+    if let Some(overlay) = detail::slide_over(s, t) {
+        root = root.child(overlay);
+    }
+    root
+}
+
+#[cfg(test)]
+mod tests;

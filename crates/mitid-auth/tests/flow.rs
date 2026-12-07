@@ -1,0 +1,425 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
+
+use mitid_auth::{
+    MitIdError,
+    broker::BrokerParameters,
+    crypto::{FlowValues, app_password, create_flow_value_proof, encrypt_response_signature},
+    flow::{AppChallenge, MitIdClient, PollOutcome},
+    srp::SrpClient,
+    transport::{
+        HttpMethod, HttpRequest, HttpResponse, HttpTransport, MitIdEndpoints, TransportError,
+        TransportErrorKind,
+    },
+};
+use num_bigint::BigUint;
+use serde_json::{Value, json};
+use url::Url;
+
+#[derive(Clone, Default)]
+struct MockTransport {
+    responses: Arc<Mutex<VecDeque<HttpResponse>>>,
+    requests: Arc<Mutex<Vec<HttpRequest>>>,
+}
+
+impl MockTransport {
+    fn new(responses: impl IntoIterator<Item = HttpResponse>) -> Self {
+        Self {
+            responses: Arc::new(Mutex::new(responses.into_iter().collect())),
+            requests: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn requests(&self) -> Vec<HttpRequest> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl HttpTransport for MockTransport {
+    fn execute(
+        &self,
+        request: HttpRequest,
+    ) -> impl Future<Output = Result<HttpResponse, TransportError>> + Send {
+        self.requests.lock().unwrap().push(request.clone());
+        let response = self.responses.lock().unwrap().pop_front().ok_or_else(|| {
+            TransportError::new("mock response queue exhausted", TransportErrorKind::Other)
+        });
+        std::future::ready(response)
+    }
+}
+
+fn json_response(status: u16, value: Value) -> HttpResponse {
+    HttpResponse::new(status, serde_json::to_vec(&value).unwrap())
+}
+
+fn empty_response(status: u16) -> HttpResponse {
+    HttpResponse::new(status, Vec::new())
+}
+
+fn session_response() -> HttpResponse {
+    json_response(
+        200,
+        json!({
+            "brokerSecurityContext": "broker-context",
+            "serviceProviderName": "Example service",
+            "referenceTextHeader": "Log in to",
+            "referenceTextBody": "Example service"
+        }),
+    )
+}
+
+fn next_app_response() -> HttpResponse {
+    json_response(
+        200,
+        json!({
+            "errors": [],
+            "nextAuthenticator": {
+                "authenticatorType": "APP",
+                "authenticatorSessionFlowKey": "flow-key",
+                "eafeHash": "eafe-hash",
+                "authenticatorSessionId": "authenticator-session"
+            },
+            "combinations": [{"id": "S3", "combinationItems": [{"name": "MitID app"}]}]
+        }),
+    )
+}
+
+fn init_auth_response() -> HttpResponse {
+    json_response(
+        200,
+        json!({"pollUrl": "https://poll.example.test/poll", "ticket": "ticket-secret"}),
+    )
+}
+
+fn parameters() -> BrokerParameters {
+    BrokerParameters::new("auth-session", "aabb").unwrap()
+}
+
+fn endpoints() -> MitIdEndpoints {
+    MitIdEndpoints::new(Url::parse("https://mitid.example.test/").unwrap())
+}
+
+fn client_with(
+    responses: impl IntoIterator<Item = HttpResponse>,
+) -> (MitIdClient<MockTransport>, MockTransport) {
+    let transport = MockTransport::new(responses);
+    let client = MitIdClient::with_endpoints(transport.clone(), parameters(), endpoints());
+    (client, transport)
+}
+
+async fn begin(client: &mut MitIdClient<MockTransport>) -> AppChallenge {
+    client.begin("synthetic-user").await.unwrap()
+}
+
+#[tokio::test]
+async fn begin_initializes_identifies_selects_app_and_starts_polling() {
+    let (mut client, transport) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        json_response(
+            200,
+            json!({
+                "errors": [],
+                "nextAuthenticator": {
+                    "authenticatorType": "TOKEN",
+                    "authenticatorSessionFlowKey": "other-flow",
+                    "eafeHash": "other-eafe",
+                    "authenticatorSessionId": "other-authenticator"
+                },
+                "combinations": [
+                    {"id": "S1", "combinationItems": [{"name": "Code token"}]},
+                    {"id": "S3", "combinationItems": [{"name": "MitID app"}]}
+                ]
+            }),
+        ),
+        next_app_response(),
+        init_auth_response(),
+    ]);
+
+    assert!(matches!(begin(&mut client).await, AppChallenge::OpenApp));
+    assert_eq!(client.service_provider().unwrap().name(), "Example service");
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 5);
+    assert_eq!(requests[0].method, HttpMethod::Get);
+    assert_eq!(
+        requests[0].url.as_str(),
+        "https://mitid.example.test/mitid-core-client-backend/v1/authentication-sessions/auth-session"
+    );
+    assert_eq!(requests[1].method, HttpMethod::Put);
+    assert_eq!(
+        requests[1].body,
+        Some(json!({"identityClaim": "synthetic-user"}))
+    );
+    assert_eq!(requests[2].method, HttpMethod::Post);
+    assert_eq!(requests[2].body, Some(json!({"combinationId": ""})));
+    assert_eq!(requests[3].body, Some(json!({"combinationId": "S3"})));
+    assert_eq!(
+        requests[4].url.as_str(),
+        "https://mitid.example.test/mitid-code-app-auth/v1/authenticator-sessions/web/authenticator-session/init-auth"
+    );
+    assert_eq!(requests[4].body, Some(json!({})));
+}
+
+#[tokio::test]
+async fn poll_drives_timeout_qr_verified_and_approved_transitions() {
+    let (mut client, transport) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(200, json!({"status": "timeout"})),
+        json_response(
+            200,
+            json!({
+                "status": "channel_validation_tqr",
+                "channelBindingValue": "0123456789abcdef",
+                "updateCount": 1
+            }),
+        ),
+        json_response(200, json!({"status": "channel_verified", "updateCount": 1})),
+        json_response(
+            200,
+            json!({
+                "status": "OK",
+                "confirmation": true,
+                "payload": {"response": "cmVzcG9uc2U=", "responseSignature": "c2lnbmF0dXJl"}
+            }),
+        ),
+    ]);
+    begin(&mut client).await;
+
+    let pending = client.poll().await.unwrap();
+    let PollOutcome::Pending(pending) = pending else {
+        panic!("expected pending timeout")
+    };
+    assert!(matches!(pending.challenge, AppChallenge::OpenApp));
+    assert_eq!(pending.repoll_after.as_millis(), 500);
+
+    let PollOutcome::Pending(pending) = client.poll().await.unwrap() else {
+        panic!("expected QR pending")
+    };
+    let AppChallenge::Qr(frames) = pending.challenge else {
+        panic!("expected QR challenge")
+    };
+    assert_eq!(frames.update_count(), 1);
+    assert_eq!(pending.repoll_after.as_millis(), 0);
+
+    let PollOutcome::Pending(pending) = client.poll().await.unwrap() else {
+        panic!("expected verified pending")
+    };
+    assert!(matches!(pending.challenge, AppChallenge::AwaitingApproval));
+    assert!(matches!(
+        client.poll().await.unwrap(),
+        PollOutcome::Approved
+    ));
+
+    let requests = transport.requests();
+    assert_eq!(
+        requests[4].body,
+        Some(json!({"ticket": "ticket-secret", "updateCount": 0}))
+    );
+    assert_eq!(
+        requests[5].body,
+        Some(json!({"ticket": "ticket-secret", "updateCount": 0}))
+    );
+    assert_eq!(
+        requests[6].body,
+        Some(json!({"ticket": "ticket-secret", "updateCount": 1}))
+    );
+    assert_eq!(
+        requests[7].body,
+        Some(json!({"ticket": "ticket-secret", "updateCount": 1}))
+    );
+}
+
+#[tokio::test]
+async fn code_app_poll_returns_a_redacted_code_challenge() {
+    let (mut client, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(
+            200,
+            json!({"status": "channel_validation_otp", "channelBindingValue": "123456"}),
+        ),
+    ]);
+    begin(&mut client).await;
+    let PollOutcome::Pending(pending) = client.poll().await.unwrap() else {
+        panic!("expected code app pending")
+    };
+    let AppChallenge::CodeApp(code) = pending.challenge else {
+        panic!("expected code app challenge")
+    };
+    assert_eq!(code.code(), "123456");
+    assert!(!format!("{code:?}").contains("123456"));
+}
+
+#[tokio::test]
+async fn finish_proves_srp_encrypts_signature_and_returns_redacted_auth_result() {
+    let responses = vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(
+            200,
+            json!({
+                "status": "OK",
+                "confirmation": true,
+                "payload": {"response": "cmVzcG9uc2U=", "responseSignature": "c2lnbmF0dXJl"}
+            }),
+        ),
+        json_response(
+            200,
+            json!({"srpSalt": {"value": "aabbccdd"}, "randomB": {"value": "2"}}),
+        ),
+        json_response(200, json!({"m2": {"value": "placeholder"}})),
+        empty_response(204),
+        json_response(
+            200,
+            json!({"errors": [], "nextSessionId": "finalization-session"}),
+        ),
+        json_response(200, json!({"authorizationCode": "authorization-secret"})),
+    ];
+    let transport = MockTransport::new(responses);
+    let mut calls = 0usize;
+    let random = move |output: &mut [u8]| {
+        calls += 1;
+        if calls == 1 {
+            output.fill(0);
+            output[31] = 1;
+        } else {
+            output.fill(42);
+        }
+    };
+    let mut client = MitIdClient::with_endpoints_and_random(
+        transport.clone(),
+        parameters(),
+        endpoints(),
+        random,
+    );
+
+    let password = app_password("cmVzcG9uc2U=", "flow-key").unwrap();
+    let srp = SrpClient::from_private_key(BigUint::from(1u8))
+        .unwrap()
+        .derive_session("aabbccdd", "2", &password, "authenticator-session")
+        .unwrap();
+    let values = FlowValues {
+        authenticator_session_id: "authenticator-session",
+        authenticator_session_flow_key: "flow-key",
+        client_hash: "aabb",
+        eafe_hash: "eafe-hash",
+        broker_security_context: "broker-context",
+        reference_text_header: "Log in to",
+        reference_text_body: "Example service",
+        service_provider_name: "Example service",
+    };
+    let expected_flow_proof =
+        create_flow_value_proof(srp.session_key_bytes(), &values.proof_data()).unwrap();
+    let expected_encrypted =
+        encrypt_response_signature(srp.session_key_bytes(), "c2lnbmF0dXJl", [42; 16]).unwrap();
+    let expected_m2 = srp.expected_server_proof_hex();
+
+    // Replace the placeholder with the independently computed expected proof for this session.
+    if let Some(response) = transport
+        .responses
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|response| {
+            response
+                .body
+                .windows(11)
+                .any(|window| window == b"placeholder")
+        })
+    {
+        response.body = serde_json::to_vec(&json!({"m2": {"value": expected_m2}})).unwrap();
+    }
+
+    begin(&mut client).await;
+    assert!(matches!(
+        client.poll().await.unwrap(),
+        PollOutcome::Approved
+    ));
+    let result = client.finish().await.unwrap();
+    assert_eq!(result.authorization_code(), "authorization-secret");
+    assert!(!format!("{result:?}").contains("authorization-secret"));
+
+    let requests = transport.requests();
+    let init = &requests[5];
+    assert_eq!(init.body, Some(json!({"randomA": {"value": "2"}})));
+    let prove = &requests[6];
+    assert_eq!(
+        prove.body,
+        Some(json!({
+            "m1": {"value": srp.client_proof_hex()},
+            "flowValueProof": {"value": expected_flow_proof}
+        }))
+    );
+    let verify = &requests[7];
+    let verify_body = verify.body.as_ref().unwrap();
+    assert_eq!(verify_body["encAuth"], json!(expected_encrypted));
+    assert!(verify_body["frontEndProcessingTime"].is_u64());
+    assert_eq!(
+        requests[9].url.as_str(),
+        "https://mitid.example.test/mitid-core-client-backend/v1/authentication-sessions/finalization-session/finalization"
+    );
+}
+
+#[tokio::test]
+async fn rejection_expiry_and_bot_challenge_are_distinct() {
+    let (mut rejected, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(200, json!({"status": "OK", "confirmation": false})),
+    ]);
+    begin(&mut rejected).await;
+    assert!(matches!(
+        rejected.poll().await.unwrap(),
+        PollOutcome::Rejected
+    ));
+
+    let (mut expired, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(200, json!({"status": "expired"})),
+    ]);
+    begin(&mut expired).await;
+    assert!(matches!(
+        expired.poll().await.unwrap(),
+        PollOutcome::Expired
+    ));
+
+    let bot_response = json_response(200, json!({}))
+        .with_final_url(Url::parse("https://security-check.stil.dk/check").unwrap());
+    let (mut bot, _) = client_with(vec![bot_response]);
+    assert!(matches!(
+        bot.begin("synthetic-user").await,
+        Err(MitIdError::BotChallenge)
+    ));
+}
+
+#[tokio::test]
+async fn invalid_state_and_schema_errors_do_not_leak_response_bodies() {
+    let (mut client, _) = client_with(Vec::new());
+    assert!(client.poll().await.is_err());
+    assert!(client.finish().await.is_err());
+
+    let (mut malformed, _) = client_with(vec![HttpResponse::new(
+        200,
+        b"not-json-sensitive-body".to_vec(),
+    )]);
+    let error = malformed.begin("synthetic-user").await.unwrap_err();
+    let rendered = format!("{error:?} {error}");
+    assert!(!rendered.contains("not-json-sensitive-body"));
+}

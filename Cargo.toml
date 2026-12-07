@@ -1,0 +1,78 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/mitid-auth",
+    "crates/studica-api",
+    "crates/studica-core",
+    "crates/lectica",
+]
+# `cargo check` / `cargo test` without `-p` skip the Rune-based app so the library crates stay
+# fast to iterate on; `--workspace` (as in AGENTS.md) still builds everything.
+default-members = [
+    "crates/mitid-auth",
+    "crates/studica-api",
+    "crates/studica-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+repository = "https://github.com/O-Blocken/lectica"
+
+[workspace.dependencies]
+# Internal crates.
+mitid-auth = { path = "crates/mitid-auth" }
+studica-api = { path = "crates/studica-api" }
+studica-core = { path = "crates/studica-core" }
+
+# Shared.
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+jiff = { version = "1.1", features = ["serde"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rand = "0.10"
+url = "2.5"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "charset", "json", "cookies", "form", "query"] }
+
+# studica-core.
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+# mitid-auth (crypto + QR matrix generation).
+sha2 = "0.11"
+hmac = "0.13"
+aes-gcm = "0.11"
+num-bigint = "0.5"
+base64 = "0.23"
+hex = "0.4"
+qrcode = { version = "0.15", default-features = false }
+
+# lectica (desktop app).
+# Rune is pre-release: pinned to one `dev` revision. Every Rune line here and in
+# `[patch.crates-io]` must share this exact URL and rev. Do not bump unless asked.
+rune = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+
+[patch.crates-io]
+# Copied from Rune's root Cargo.toml at the pinned rev (Cargo does not inherit patches from a
+# git dependency). Keep in lockstep with the `rune` rev above.
+winit = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Production paths must not panic on network or SQLite data (AGENTS.md). Tests may unwrap
+# (see clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"

@@ -1,0 +1,16 @@
+[package]
+name = "studica-api"
+description = "Unofficial async client and typed models for the Studica API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "MIT"
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

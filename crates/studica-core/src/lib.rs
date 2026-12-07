@@ -1,0 +1,22 @@
+//! Local state for Lectica: the schedule domain model, the deterministic schedule diff engine,
+//! notification coalescing, the SQLite cache and the adaptive background poller.
+//!
+//! `model` is the contract the UI (`lectica`) and the diff engine share. Studica DTOs from
+//! `studica-api` are mapped into it here, never used directly by the UI.
+
+pub mod cache;
+pub mod diff;
+pub mod model;
+pub mod notify;
+pub mod poller;
+
+pub use cache::{Cache, ChangeLogEntry, CoreError};
+pub use diff::diff;
+pub use model::{
+    Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
+};
+pub use notify::{Notification, coalesce};
+pub use poller::{
+    PollCommand, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, base_interval,
+    fetch_window, with_jitter,
+};

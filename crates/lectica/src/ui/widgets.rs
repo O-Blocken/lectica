@@ -1,0 +1,242 @@
+//! Small building blocks shared by every view: vector glyphs, buttons, badges and the segmented
+//! control. Everything interactive is focusable and carries a role and an accessible label.
+
+use super::theme::{Theme, radius, space, ty};
+use rune::tok::TextStyle;
+use rune::{Color, El, LineCap, Shape, canvas, el, row, text};
+
+/// Line glyphs on a 24×24 grid (Lucide-style geometry), drawn as stroked vector paths so they
+/// stay crisp at any scale and take any colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glyph {
+    Calendar,
+    CheckSquare,
+    Swap,
+    Refresh,
+    Sliders,
+    ChevronLeft,
+    ChevronRight,
+    Book,
+    Close,
+    Alert,
+    Lock,
+    Clock,
+    Plus,
+    Pin,
+    User,
+    Note,
+    Phone,
+}
+
+impl Glyph {
+    fn path(self) -> &'static str {
+        match self {
+            Glyph::Calendar => {
+                "M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"
+            }
+            Glyph::CheckSquare => {
+                "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+            }
+            Glyph::Swap => "M8 3L4 7l4 4 M4 7h16 M16 21l4-4-4-4 M20 17H4",
+            Glyph::Refresh => "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5",
+            Glyph::Sliders => {
+                "M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4"
+            }
+            Glyph::ChevronLeft => "M15 18l-6-6 6-6",
+            Glyph::ChevronRight => "M9 18l6-6-6-6",
+            Glyph::Book => {
+                "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"
+            }
+            Glyph::Close => "M18 6L6 18 M6 6l12 12",
+            Glyph::Alert => {
+                "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z M12 9v4 M12 17h.01"
+            }
+            Glyph::Lock => {
+                "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4"
+            }
+            Glyph::Clock => "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2",
+            Glyph::Plus => "M12 5v14 M5 12h14",
+            Glyph::Pin => {
+                "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+            }
+            Glyph::User => {
+                "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+            }
+            Glyph::Note => {
+                "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"
+            }
+            Glyph::Phone => {
+                "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
+            }
+        }
+    }
+}
+
+/// A decorative glyph (screen readers skip it; give the *control* the label).
+pub fn glyph(g: Glyph, size: f32, color: Color) -> El {
+    let stroke = (size / 24.0 * 1.9).max(1.2);
+    canvas(
+        Shape::new()
+            .stroke_svg(g.path(), stroke, LineCap::Round, color)
+            .view_box(24.0, 24.0),
+    )
+    .size(size, size)
+}
+
+/// A filled dot.
+pub fn dot(size: f32, color: Color) -> El {
+    el().size(size, size).radius(size / 2.0).fill(color)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonKind {
+    Primary,
+    Ghost,
+}
+
+/// A text button. Attach the handler with `.on_press(..)`.
+pub fn button(t: &Theme, key: &str, label: &str, kind: ButtonKind) -> El {
+    let (fill, hover, ink, border) = match kind {
+        ButtonKind::Primary => (
+            t.accent_primary,
+            t.accent_primary.mix(Color::WHITE, 0.12),
+            t.on_accent,
+            t.accent_primary,
+        ),
+        ButtonKind::Ghost => (
+            Color::TRANSPARENT,
+            t.bg_elevated,
+            t.text_secondary,
+            Color::TRANSPARENT,
+        ),
+    };
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(36.0)
+        .px(space::S4)
+        .center()
+        .gap(space::S2)
+        .radius(radius::MD)
+        .fill(fill)
+        .border(1.0, border)
+        .hover_fill(hover)
+        .press_fill(fill.mix(Color::BLACK, 0.15))
+        .child(text(label).font(ty::base(600.0)).color(ink))
+}
+
+/// A square icon-only button; the label is what assistive technology and tooltips read.
+pub fn icon_button(t: &Theme, key: &str, label: &str, g: Glyph, size: f32) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .help(label)
+        .focusable(true)
+        .size(size, size)
+        .center()
+        .radius(radius::MD)
+        .hover_fill(t.bg_elevated)
+        .press_fill(t.border_subtle)
+        .child(glyph(g, size * 0.55, t.text_secondary))
+}
+
+/// A small pill: `color` text on a tinted `color` fill.
+pub fn badge(label: &str, color: Color) -> El {
+    row()
+        .h(18.0)
+        .px(6.0)
+        .center()
+        .radius(radius::SM)
+        .fill(color.alpha(0.16))
+        .child(text(label).font(ty::xs(600.0)).color(color))
+}
+
+/// The muted inline variant for minor changes (`Teacher: ABC → DEF`, `Note updated`).
+pub fn muted_badge(t: &Theme, label: &str) -> El {
+    row()
+        .h(18.0)
+        .px(6.0)
+        .center()
+        .radius(radius::SM)
+        .border(1.0, t.border_subtle)
+        .child(text(label).font(ty::xs(500.0)).color(t.text_secondary))
+}
+
+/// One option of a segmented control. `group` names the radio group for assistive technology.
+pub fn segment(t: &Theme, key: &str, label: &str, active: bool) -> El {
+    let ink = if active {
+        t.text_primary
+    } else {
+        t.text_secondary
+    };
+    row()
+        .key(key)
+        .role("radio")
+        .label(label)
+        .checked(active)
+        .focusable(true)
+        .h(26.0)
+        .px(space::S4)
+        .center()
+        .radius(radius::MD - 1.0)
+        .fill(if active {
+            t.bg_elevated
+        } else {
+            Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if active {
+                t.border_subtle
+            } else {
+                Color::TRANSPARENT
+            },
+        )
+        .hover_fill(if active { t.bg_elevated } else { t.bg_surface })
+        .child(
+            text(label)
+                .font(ty::sm(if active { 600.0 } else { 500.0 }))
+                .color(ink),
+        )
+}
+
+/// The track that holds segments.
+pub fn segmented(t: &Theme, label: &str, segments: Vec<El>) -> El {
+    row()
+        .key("topbar/segmented")
+        .role("radiogroup")
+        .label(label)
+        .padding(2.0)
+        .gap(2.0)
+        .radius(radius::MD + 2.0)
+        .fill(t.bg_base)
+        .border(1.0, t.border_subtle)
+        .children(segments)
+}
+
+/// A keycap-style hint (`4`).
+pub fn keycap(t: &Theme, label: &str) -> El {
+    row()
+        .min_w(18.0)
+        .h(18.0)
+        .px(5.0)
+        .center()
+        .radius(radius::SM)
+        .border(1.0, t.border_subtle)
+        .child(text(label).font(ty::xs(500.0)).color(t.text_secondary))
+}
+
+/// Section label: small, uppercase-looking, muted.
+pub fn eyebrow(t: &Theme, label: &str) -> El {
+    text(label.to_uppercase())
+        .font(TextStyle::new(11.0, 600.0).tracking(0.6))
+        .color(t.text_secondary)
+}
+
+/// A horizontal hairline.
+pub fn rule(t: &Theme) -> El {
+    el().w_full().h(1.0).fill(t.border_subtle)
+}
