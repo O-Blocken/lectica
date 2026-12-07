@@ -11,18 +11,19 @@
 
 | Path | Purpose | Current contents |
 | --- | --- | --- |
-| `README.md` | Project intro, in English and Danish, with links to the docs below | Written |
+| `README.md` | Project intro, in English and Danish, with links to the docs below | Includes Ubuntu build and headless snapshot prerequisites |
 | `AGENTS.md` | Rules for AI coding agents: crate boundaries, constraints, commands, conventions | Written |
 | `CHANGELOG.md` | Release history | Empty |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
-| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Written |
+| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, and headless snapshot setup |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
 | `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build |
 | `Cargo.lock` | Locked dependency graph | Generated |
 | `rust-toolchain.toml` | Toolchain pin | Rust 1.99.1, the toolchain the pinned Rune revision builds with |
 | `clippy.toml` | Clippy config | Allows `unwrap`/`expect` in tests only; the workspace warns on them elsewhere |
 | `docs/ARCHITECTURE.md` | Source of truth for the repository's current state (this file) | Project structure, dependencies, per-crate contents |
+| `docs/screenshots/linux-week.png`, `docs/screenshots/linux-detail.png` | Ubuntu verification screenshots | The `week` and `detail` demo scenes, rendered at scale 1 with Mesa software Vulkan |
 | `docs/IDEA.md` | Product spec and the project's only roadmap: problem, vision, principles, v1.0 / v1.1+ features, open risks | Written |
 | `docs/DESIGN.md` | UI and visual design spec: tokens, themes, dashboard widgets, share configs, views, tray, shortcuts; follows IDEA.md's release targets | Written (draft) |
 | `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, auth model (KMD OAuth2 code + PKCE, bearer + school-code headers), mapped endpoints, Lectica's school/student bootstrap selection and its remaining ambiguity, unmapped areas (assignments, absence overview, refresh-token lifetime), fixture commands |
@@ -51,6 +52,12 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; dev: `wiremock`, `num-bigint` |
 
 Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
+
+On Linux, Rune uses XDG autostart for native builds. Tray visibility depends on the desktop's
+StatusNotifierItem host, notifications on the desktop notification service or sandbox portal,
+and credential storage on Secret Service. Headless scene capture bypasses the desktop
+integrations and uses Vulkan; Mesa's software Vulkan driver is enough on Ubuntu. The
+[contributing guide](../.github/CONTRIBUTING.md#setting-up) lists the build and runtime packages.
 
 ## `mitid-auth`
 
