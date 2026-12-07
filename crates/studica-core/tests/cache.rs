@@ -1,11 +1,24 @@
 mod common;
 
 use std::fs;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use common::{datetime, lesson, snapshot};
-use studica_core::{Cache, LessonStatus, ScheduleEvent};
+use jiff::Span;
+use jiff::civil::{Date, DateTime, Time};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use studica_core::cache::{
+    CHANGELOG_MIN_ROWS, CHANGELOG_RETENTION_DAYS, LOOKUP_MAX_AGE_DAYS, LOOKUP_RETENTION_DAYS,
+    SNAPSHOT_RETENTION_FUTURE_DAYS, SNAPSHOT_RETENTION_PAST_DAYS,
+};
+use studica_core::{
+    Cache, LessonStatus, Poller, Priority, PruneReport, ScheduleEvent, ScheduleSnapshot,
+    ScheduleSource, SourceError, lookup_is_fresh,
+};
+use tokio::sync::mpsc;
 
 static NEXT_DB: AtomicU64 = AtomicU64::new(0);
 
@@ -15,9 +28,13 @@ struct TestDb {
 
 impl TestDb {
     fn new() -> Self {
+        Self::with_suffix("")
+    }
+
+    fn with_suffix(suffix: &str) -> Self {
         let sequence = NEXT_DB.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "lectica-core-test-{}-{sequence}.db",
+            "lectica-core-test-{}-{sequence}{suffix}.db",
             std::process::id()
         ));
         let _ = fs::remove_file(&path);
@@ -32,6 +49,10 @@ impl TestDb {
 impl Drop for TestDb {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
+        // WAL mode leaves two sidecar files behind when a test drops its last connection early.
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{suffix}", self.path.display()));
+        }
     }
 }
 
@@ -207,4 +228,412 @@ fn lessons_outside_the_snapshot_window_are_not_persisted() {
         .load_snapshot(common::date("2026-12-07"), common::date("2026-12-08"))
         .unwrap();
     assert_eq!(loaded.lessons, vec![inside]);
+}
+
+fn shift_date(date: Date, days: i64) -> Date {
+    date.saturating_add(Span::new().days(days))
+}
+
+fn shift_datetime(value: DateTime, days: i64) -> DateTime {
+    value.saturating_add(Span::new().days(days))
+}
+
+fn midnight(date: Date) -> DateTime {
+    date.at(0, 0, 0, 0)
+}
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "the helper only builds fixed valid clock times"
+)]
+fn time(hour: i8, minute: i8) -> Time {
+    Time::new(hour, minute, 0, 0).unwrap()
+}
+
+fn note_event(id: &str, note: &str) -> ScheduleEvent {
+    ScheduleEvent::NoteUpdated {
+        lesson: lesson(id, "2027-01-04T08:15:00", "2027-01-04T09:45:00"),
+        from: None,
+        to: Some(note.to_owned()),
+    }
+}
+
+fn cancelled_event(id: &str) -> ScheduleEvent {
+    let mut cancelled = lesson(id, "2027-01-04T08:15:00", "2027-01-04T09:45:00");
+    cancelled.status = LessonStatus::Cancelled;
+    ScheduleEvent::LessonCancelled { lesson: cancelled }
+}
+
+/// One single-day snapshot so every lesson also writes (and later loses) a window marker.
+fn day_snapshot(day: Date, id: &str) -> ScheduleSnapshot {
+    snapshot(
+        &day.to_string(),
+        &day.to_string(),
+        vec![lesson(
+            id,
+            &format!("{day}T08:15:00"),
+            &format!("{day}T09:45:00"),
+        )],
+    )
+}
+
+#[test]
+fn prune_keeps_the_lesson_window_edges_and_removes_everything_outside_them() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T12:00:00");
+    let today = now.date();
+    let kept = [
+        shift_date(today, -SNAPSHOT_RETENTION_PAST_DAYS),
+        today,
+        shift_date(today, SNAPSHOT_RETENTION_FUTURE_DAYS),
+    ];
+    let dropped = [
+        shift_date(today, -SNAPSHOT_RETENTION_PAST_DAYS - 1),
+        shift_date(today, SNAPSHOT_RETENTION_FUTURE_DAYS + 1),
+    ];
+    for day in kept.iter().chain(dropped.iter()) {
+        cache
+            .save_snapshot(&day_snapshot(*day, &format!("lesson-{day}")))
+            .unwrap();
+    }
+
+    let report = cache.prune(now).unwrap();
+    assert_eq!(
+        report.lessons,
+        dropped.len(),
+        "only the two out-of-window days go"
+    );
+    assert_eq!(report.snapshot_windows, dropped.len());
+    assert_eq!(report.events, 0);
+    assert_eq!(report.lookups, 0);
+
+    let loaded = cache.load_snapshot(dropped[0], kept[2]).unwrap();
+    let ids = loaded
+        .lessons
+        .iter()
+        .map(|lesson| lesson.id.0.as_str())
+        .collect::<Vec<_>>();
+    for day in &kept {
+        let id = format!("lesson-{day}");
+        assert!(
+            ids.contains(&id.as_str()),
+            "day {day} is inside the window and must survive"
+        );
+    }
+    for day in &dropped {
+        let id = format!("lesson-{day}");
+        assert!(
+            !ids.contains(&id.as_str()),
+            "day {day} is outside the window and must be gone"
+        );
+    }
+
+    // A pruned window is a fresh baseline again; a kept one still reports itself as saved.
+    assert!(!cache.has_snapshot(dropped[0], dropped[0]).unwrap());
+    assert!(cache.has_snapshot(kept[0], kept[0]).unwrap());
+
+    // Idempotent: the same `now` removes nothing the second time.
+    assert_eq!(cache.prune(now).unwrap(), PruneReport::default());
+}
+
+#[test]
+fn prune_keeps_the_change_log_age_edge_and_the_newest_rows() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T12:00:00");
+    let cutoff = shift_date(now.date(), -CHANGELOG_RETENTION_DAYS);
+    let older = shift_date(cutoff, -1);
+
+    // Written first, so this row is the oldest by id *and* exactly on the age edge.
+    cache
+        .append_events(&[note_event("edge", "edge")], midnight(cutoff))
+        .unwrap();
+    let edge_id = cache.recent_events(1).unwrap()[0].id;
+
+    let extra = usize::try_from(CHANGELOG_MIN_ROWS).unwrap() + 11;
+    let batch = (0..extra)
+        .map(|index| note_event(&format!("old-{index}"), "old"))
+        .collect::<Vec<_>>();
+    cache.append_events(&batch, midnight(older)).unwrap();
+
+    let report = cache.prune(now).unwrap();
+    assert_eq!(report.events, 11, "the cap keeps 500 of the 511 older rows");
+    let remaining = cache.recent_events(1_000).unwrap();
+    assert_eq!(
+        remaining.len(),
+        usize::try_from(CHANGELOG_MIN_ROWS).unwrap() + 1
+    );
+    assert!(
+        remaining.iter().any(|entry| entry.id == edge_id),
+        "the row detected exactly on the cutoff must survive"
+    );
+
+    assert_eq!(cache.prune(now).unwrap().events, 0);
+}
+
+#[test]
+fn prune_keeps_unseen_high_priority_changes_inside_the_window() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T12:00:00");
+    let cutoff = shift_date(now.date(), -CHANGELOG_RETENTION_DAYS);
+    let inside = shift_date(cutoff, 3);
+
+    // Both written before the out-of-window rows, so they are older by id and would lose against
+    // the newest-rows cap; only the age window protects them.
+    cache
+        .append_events(&[cancelled_event("inside")], midnight(inside))
+        .unwrap();
+    let high_id = cache.recent_events(1).unwrap()[0].id;
+    cache
+        .append_events(&[note_event("inside-low", "note")], midnight(inside))
+        .unwrap();
+    let low_id = cache.recent_events(1).unwrap()[0].id;
+
+    let older = shift_date(cutoff, -5);
+    let batch = (0..CHANGELOG_MIN_ROWS + 50)
+        .map(|index| note_event(&format!("old-{index}"), "old"))
+        .collect::<Vec<_>>();
+    cache.append_events(&batch, midnight(older)).unwrap();
+
+    let report = cache.prune(now).unwrap();
+    assert_eq!(report.events, 50);
+
+    let remaining = cache.recent_events(1_000).unwrap();
+    let high = remaining
+        .iter()
+        .find(|entry| entry.id == high_id)
+        .expect("an unseen high-priority change inside the window must survive");
+    assert_eq!(high.event.priority(), Priority::High);
+    assert!(!high.seen);
+    assert_eq!(high.detected_at, midnight(inside));
+    assert!(
+        remaining.iter().any(|entry| entry.id == low_id),
+        "low-priority rows inside the window survive too"
+    );
+}
+
+#[test]
+fn a_file_cache_is_stored_in_wal_mode() {
+    let database = TestDb::new();
+    let _cache = Cache::open(database.path()).unwrap();
+    // The journal mode is a property of the file, so a second connection sees what `Cache::open`
+    // configured. WAL lets the background poller write while the UI or the lookup cache reads.
+    let connection = rusqlite::Connection::open(database.path()).unwrap();
+    let journal: String = connection
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(journal.to_lowercase(), "wal");
+}
+
+#[test]
+fn daily_maintenance_runs_at_most_once_per_calendar_day() {
+    let cache = Cache::open_in_memory().unwrap();
+    let morning = datetime("2027-01-04T06:00:00");
+    assert_eq!(cache.last_prune().unwrap(), None);
+    assert!(cache.prune_due(morning).unwrap());
+
+    let first = cache
+        .run_daily_maintenance(morning)
+        .unwrap()
+        .expect("the first run of the day happens");
+    assert!(first.is_empty());
+    assert_eq!(cache.last_prune().unwrap(), Some(morning));
+
+    let evening = datetime("2027-01-04T23:59:00");
+    assert!(!cache.prune_due(evening).unwrap());
+    assert_eq!(cache.run_daily_maintenance(evening).unwrap(), None);
+    assert_eq!(cache.last_prune().unwrap(), Some(morning));
+
+    let next_day = datetime("2027-01-05T00:01:00");
+    assert!(cache.prune_due(next_day).unwrap());
+    assert!(cache.run_daily_maintenance(next_day).unwrap().is_some());
+    assert_eq!(cache.last_prune().unwrap(), Some(next_day));
+}
+
+#[test]
+fn lookups_survive_a_reopen_and_expire_on_the_ttl_edge() {
+    let database = TestDb::new();
+    let now = datetime("2027-01-04T06:00:00");
+    let employee = ("employee-1".to_owned(), "ABC".to_owned());
+    let room = ("room-1".to_owned(), "214".to_owned());
+    let hour = ("hour-1".to_owned(), time(8, 15), time(9, 45));
+    {
+        let cache = Cache::open(database.path()).unwrap();
+        cache
+            .store_employees(std::slice::from_ref(&employee), now)
+            .unwrap();
+        cache.store_rooms(std::slice::from_ref(&room), now).unwrap();
+        cache
+            .store_school_hours(std::slice::from_ref(&hour), now)
+            .unwrap();
+        assert_eq!(cache.rooms_fetched_at().unwrap(), Some(now));
+    }
+
+    let cache = Cache::open(database.path()).unwrap();
+    assert_eq!(
+        cache.load_employees(&[], now).unwrap().get("employee-1"),
+        Some(&"ABC".to_owned())
+    );
+    assert_eq!(
+        cache
+            .load_rooms(&["room-1".to_owned()], now)
+            .unwrap()
+            .get("room-1"),
+        Some(&"214".to_owned())
+    );
+    assert_eq!(
+        cache.load_school_hours(&[], now).unwrap().get("hour-1"),
+        Some(&(time(8, 15), time(9, 45)))
+    );
+    assert!(
+        cache
+            .load_rooms(&["room-2".to_owned()], now)
+            .unwrap()
+            .is_empty(),
+        "the ids filter only returns what was asked for"
+    );
+    assert_eq!(cache.rooms_fetched_at().unwrap(), Some(now));
+
+    // Exactly the TTL old is still fresh; one day more is not.
+    let edge = shift_datetime(now, LOOKUP_MAX_AGE_DAYS);
+    assert!(lookup_is_fresh(now, edge));
+    assert!(!cache.load_employees(&[], edge).unwrap().is_empty());
+    let stale = shift_datetime(now, LOOKUP_MAX_AGE_DAYS + 1);
+    assert!(!lookup_is_fresh(now, stale));
+    assert!(cache.load_employees(&[], stale).unwrap().is_empty());
+    assert!(cache.load_rooms(&[], stale).unwrap().is_empty());
+    assert!(cache.load_school_hours(&[], stale).unwrap().is_empty());
+}
+
+#[test]
+fn prune_drops_lookups_that_have_not_been_refreshed_for_a_quarter() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T06:00:00");
+    let stale_at = shift_datetime(now, -LOOKUP_RETENTION_DAYS - 1);
+    cache
+        .store_employees(&[("kept".to_owned(), "ABC".to_owned())], now)
+        .unwrap();
+    cache
+        .store_school_hours(&[("kept-hour".to_owned(), time(8, 15), time(9, 45))], now)
+        .unwrap();
+    cache
+        .store_employees(&[("old".to_owned(), "XYZ".to_owned())], stale_at)
+        .unwrap();
+    cache
+        .store_school_hours(
+            &[("old-hour".to_owned(), time(10, 0), time(11, 0))],
+            stale_at,
+        )
+        .unwrap();
+
+    let report = cache.prune(now).unwrap();
+    assert_eq!(report.lookups, 2, "the two quarter-old lookups go");
+    assert_eq!(cache.prune(now).unwrap().lookups, 0);
+    assert!(
+        cache.load_employees(&[], now).unwrap().contains_key("kept"),
+        "refreshed lookups stay"
+    );
+}
+
+#[test]
+fn a_version_one_database_upgrades_in_place_without_losing_data() {
+    let database = TestDb::new();
+    let now = datetime("2027-01-04T06:00:00");
+    let stored = lesson("ma-1", "2027-01-04T08:15:00", "2027-01-04T09:45:00");
+    let event = ScheduleEvent::LessonCancelled {
+        lesson: stored.clone(),
+    };
+    {
+        let connection = rusqlite::Connection::open(database.path()).unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0001_init.sql"))
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO lessons (lesson_id, lesson_date, payload) VALUES (?1, ?2, ?3)",
+                rusqlite::params![
+                    "ma-1",
+                    "2027-01-04",
+                    serde_json::to_string(&stored).unwrap()
+                ],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO change_events (detected_at, event_json) VALUES (?1, ?2)",
+                rusqlite::params![now.to_string(), serde_json::to_string(&event).unwrap()],
+            )
+            .unwrap();
+    }
+
+    let cache = Cache::open(database.path()).unwrap();
+    let day = common::date("2027-01-04");
+    assert_eq!(cache.load_snapshot(day, day).unwrap().lessons, vec![stored]);
+    assert_eq!(cache.recent_events(10).unwrap().len(), 1);
+    // A snapshot written before window markers existed still counts as a baseline.
+    assert!(cache.has_snapshot(day, day).unwrap());
+
+    let connection = rusqlite::Connection::open(database.path()).unwrap();
+    let version: i32 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 2, "the migration bumps the tracked schema version");
+    let (priority, seen): (i64, i64) = connection
+        .query_row("SELECT priority, seen FROM change_events", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(
+        (priority, seen),
+        (1, 0),
+        "an existing cancellation is backfilled as high priority and stays unseen"
+    );
+    for table in ["lookup_employees", "lookup_rooms", "lookup_school_hours"] {
+        let count: i64 = connection
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0, "{table} exists and is empty after the upgrade");
+    }
+}
+
+/// A source that returns an empty snapshot for whatever window it is given.
+struct EmptySource;
+
+impl ScheduleSource for EmptySource {
+    fn fetch(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
+        let snapshot = ScheduleSnapshot {
+            from,
+            to,
+            lessons: Vec::new(),
+        };
+        async move { Ok(snapshot) }
+    }
+}
+
+#[tokio::test]
+async fn the_poller_runs_retention_at_most_once_per_calendar_day() {
+    let (messages, _receiver) = mpsc::channel(4);
+    let mut poller = Poller::new(EmptySource, Cache::open_in_memory().unwrap(), messages);
+    let mut rng = StdRng::seed_from_u64(23);
+
+    let morning = datetime("2027-01-04T06:00:00");
+    poller.sync(morning, &mut rng).await.unwrap();
+    assert_eq!(poller.cache().last_prune().unwrap(), Some(morning));
+
+    let evening = datetime("2027-01-04T18:00:00");
+    poller.sync(evening, &mut rng).await.unwrap();
+    assert_eq!(
+        poller.cache().last_prune().unwrap(),
+        Some(morning),
+        "a second successful sync on the same day does not prune again"
+    );
+
+    let tomorrow = datetime("2027-01-05T00:05:00");
+    poller.sync(tomorrow, &mut rng).await.unwrap();
+    assert_eq!(poller.cache().last_prune().unwrap(), Some(tomorrow));
 }

@@ -1,17 +1,81 @@
-//! SQLite-backed schedule snapshots, change history and sync metadata.
+//! SQLite-backed schedule snapshots, change history, display lookups and sync metadata.
+//!
+//! Everything stored here is bounded. [`Cache::prune`] drops lesson snapshots and change-log rows
+//! outside the retention windows documented on the constants below, and
+//! [`Cache::run_daily_maintenance`] applies it at most once per calendar day. The poller calls that
+//! after every successful sync, so an app that stays in the tray for months neither grows its
+//! database nor its change log without limit.
+//!
+//! The cache holds schedule data only: no credentials, tokens or CPR numbers. Teacher initials, room
+//! designations and school-hour times are personal-ish, so their values are never logged, printed or
+//! put into an error message.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
-use jiff::civil::{Date, DateTime};
+use jiff::Span;
+use jiff::civil::{Date, DateTime, Time};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::model::{ScheduleEvent, ScheduleSnapshot};
+use crate::model::{Priority, ScheduleEvent, ScheduleSnapshot};
 
-const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(i32, &str)] = &[
+    (1, include_str!("../migrations/0001_init.sql")),
+    (2, include_str!("../migrations/0002_bounded_storage.sql")),
+];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
+const LAST_PRUNE_KEY: &str = "last_prune";
+const ROOMS_FETCHED_AT_KEY: &str = "lookup_rooms_fetched_at";
 const SNAPSHOT_WINDOW_KEY_PREFIX: &str = "snapshot_window:";
+
+/// How far back lesson snapshots are kept, in days.
+///
+/// The poller only ever stores the windows it fetched (this week plus next) and the UI shows the
+/// current week or the change log, so the past window only has to outlive a long weekend or a
+/// holiday break between two polls.
+pub const SNAPSHOT_RETENTION_PAST_DAYS: i64 = 28;
+
+/// How far ahead lesson snapshots are kept, in days.
+///
+/// Studica publishes about two weeks of timetable at a time, but a school may publish an exam or
+/// project week earlier; eight weeks covers that at the cost of a few dozen small rows.
+pub const SNAPSHOT_RETENTION_FUTURE_DAYS: i64 = 56;
+
+/// Change-log entries detected longer ago than this are removed, roughly one school term of history.
+pub const CHANGELOG_RETENTION_DAYS: i64 = 90;
+
+/// The newest change-log entries are always kept, whatever their age.
+///
+/// Retention is the union of the age window and this cap, i.e. whichever keeps more rows: a cache
+/// that sat unused for a season still shows the last changes instead of an empty history, and the
+/// change log still cannot grow past what 90 days produce.
+pub const CHANGELOG_MIN_ROWS: i64 = 500;
+
+/// Teacher, room and school-hour lookups are refetched once they are older than this, in days.
+///
+/// Studica has no endpoint that reports *what* changed, so the only safe refresh is a refetch. A
+/// week is short enough to pick up a renamed room or a moved timetable slot and long enough that a
+/// restart, or a week of restarts, never refetches anything.
+pub const LOOKUP_MAX_AGE_DAYS: i64 = 7;
+
+/// Lookup rows not refreshed for this long are deleted by [`Cache::prune`], in days.
+///
+/// They are far past [`LOOKUP_MAX_AGE_DAYS`], so no reader can return them again; this only
+/// reclaims ids for teachers, rooms and slots that left the schedule.
+pub const LOOKUP_RETENTION_DAYS: i64 = 90;
+
+/// Pages (`PRAGMA page_size` units) [`Cache::compact`] may hand back to the filesystem per day.
+///
+/// The default page size is 4 KiB, so 256 pages is about 1 MiB a day: enough to shrink a database
+/// that just lost a term of snapshots, small enough that the background thread is never blocked for
+/// long. A full `VACUUM` is deliberately never run automatically; it rewrites the whole file.
+const INCREMENTAL_VACUUM_PAGES: u32 = 256;
+
+/// How long a second connection (the lookup cache) may wait for the background writer.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Errors produced by local persistence or civil-time conversion.
 #[derive(Debug, Error)]
@@ -39,6 +103,27 @@ pub struct ChangeLogEntry {
     pub seen: bool,
 }
 
+/// What one [`Cache::prune`] call removed, per table.
+///
+/// Returned so the poller can log a maintenance summary without reading values back out of SQLite.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PruneReport {
+    /// Lesson rows outside the past and future retention windows.
+    pub lessons: usize,
+    /// Change-log rows past both the age window and the newest-rows cap.
+    pub events: usize,
+    /// Saved-window markers whose whole window left the lesson retention window.
+    pub snapshot_windows: usize,
+    /// Lookup rows that had not been refreshed within [`LOOKUP_RETENTION_DAYS`].
+    pub lookups: usize,
+}
+
+impl PruneReport {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Local Lectica state. It contains schedule data only; credentials never belong here.
 pub struct Cache {
     connection: Connection,
@@ -56,6 +141,7 @@ impl Cache {
     }
 
     fn from_connection(mut connection: Connection) -> Result<Self, CoreError> {
+        configure(&mut connection)?;
         migrate(&mut connection)?;
         Ok(Self { connection })
     }
@@ -102,16 +188,10 @@ impl Cache {
     /// introduced, so upgrading an existing cache does not create a new baseline.
     pub fn has_snapshot(&self, from: Date, to: Date) -> Result<bool, CoreError> {
         validate_window(from, to)?;
-        let marked = self
-            .connection
-            .query_row(
-                "SELECT value FROM sync_metadata WHERE key = ?1",
-                params![snapshot_window_key(from, to)],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?
-            .is_some();
-        if marked {
+        if self
+            .metadata_value(&snapshot_window_key(from, to))?
+            .is_some()
+        {
             return Ok(true);
         }
         self.connection
@@ -157,11 +237,15 @@ impl Cache {
         let transaction = self.connection.unchecked_transaction()?;
         {
             let mut statement = transaction.prepare_cached(
-                "INSERT INTO change_events (detected_at, event_json) VALUES (?1, ?2)",
+                "INSERT INTO change_events (detected_at, event_json, priority) VALUES (?1, ?2, ?3)",
             )?;
             let detected_at = detected_at.to_string();
             for event in events {
-                statement.execute(params![detected_at, serde_json::to_string(event)?])?;
+                statement.execute(params![
+                    detected_at,
+                    serde_json::to_string(event)?,
+                    priority_code(event),
+                ])?;
             }
         }
         transaction.commit()?;
@@ -213,28 +297,397 @@ impl Cache {
 
     /// Return the last fully successful schedule sync, if one has completed.
     pub fn last_successful_sync(&self) -> Result<Option<DateTime>, CoreError> {
-        let value = self
-            .connection
-            .query_row(
-                "SELECT value FROM sync_metadata WHERE key = ?1",
-                params![LAST_SUCCESSFUL_SYNC_KEY],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?;
-        value
-            .map(|value| value.parse().map_err(CoreError::from))
-            .transpose()
+        self.metadata_time(LAST_SUCCESSFUL_SYNC_KEY)
     }
 
     /// Record or replace the last fully successful schedule sync.
     pub fn set_last_successful_sync(&self, detected_at: DateTime) -> Result<(), CoreError> {
+        self.set_metadata_time(LAST_SUCCESSFUL_SYNC_KEY, detected_at)
+    }
+
+    /// Remove rows outside the retention windows and return what was removed.
+    ///
+    /// Pure with respect to the injected `now` and idempotent: a second call with the same `now`
+    /// removes nothing. It does not record itself, so a caller that wants the once-a-day policy
+    /// should use [`Self::run_daily_maintenance`].
+    ///
+    /// Retention rules, inclusive on both edges:
+    ///
+    /// - lessons are kept for `lesson_date` in
+    ///   `[now - SNAPSHOT_RETENTION_PAST_DAYS, now + SNAPSHOT_RETENTION_FUTURE_DAYS]`;
+    /// - change-log rows are kept when detected on or after `now - CHANGELOG_RETENTION_DAYS` or
+    ///   when they are among the newest `CHANGELOG_MIN_ROWS` rows, whichever keeps more;
+    /// - no unseen high-priority change inside the age window is deleted;
+    /// - saved-window markers are dropped once their whole window is outside the lesson window, so
+    ///   `has_snapshot` reports a fresh baseline for a window whose lessons are gone;
+    /// - lookups unused for `LOOKUP_RETENTION_DAYS` are dropped.
+    pub fn prune(&self, now: DateTime) -> Result<PruneReport, CoreError> {
+        let today = now.date();
+        let first_lesson = today.saturating_sub(days(SNAPSHOT_RETENTION_PAST_DAYS));
+        let last_lesson = today.saturating_add(days(SNAPSHOT_RETENTION_FUTURE_DAYS));
+        let changelog_cutoff = today.saturating_sub(days(CHANGELOG_RETENTION_DAYS));
+        let lookup_cutoff = today.saturating_sub(days(LOOKUP_RETENTION_DAYS));
+
+        let transaction = self.connection.unchecked_transaction()?;
+        let lessons = transaction.execute(
+            "DELETE FROM lessons WHERE lesson_date < ?1 OR lesson_date > ?2",
+            params![first_lesson.to_string(), last_lesson.to_string()],
+        )?;
+        // `snapshot_window:` is 16 characters, so the first date sits at offset 17 and the second
+        // at offset 28. ISO dates compare correctly as text, which is why the schema stores them
+        // that way. A marker is only dropped once its whole window is outside the kept range: a
+        // window that straddles the edge keeps it, so `has_snapshot` still matches the lessons it
+        // partly retains.
+        let snapshot_windows = transaction.execute(
+            "DELETE FROM sync_metadata
+             WHERE key LIKE ?1
+               AND (substr(key, 28, 10) < ?2 OR substr(key, 17, 10) > ?3)",
+            params![
+                format!("{SNAPSHOT_WINDOW_KEY_PREFIX}%"),
+                first_lesson.to_string(),
+                last_lesson.to_string()
+            ],
+        )?;
+        // `detected_at` holds ISO-8601 date-times, so a date-only cutoff sorts before everything
+        // on that date. The high-priority clause is implied by the age term today; it is spelled out
+        // so a later change to the age policy cannot silently drop a change the user has not seen.
+        let events = transaction.execute(
+            "DELETE FROM change_events
+             WHERE detected_at < ?1
+               AND id NOT IN (SELECT id FROM change_events ORDER BY id DESC LIMIT ?2)
+               AND NOT (seen = 0 AND priority = ?3 AND detected_at >= ?1)",
+            params![
+                changelog_cutoff.to_string(),
+                CHANGELOG_MIN_ROWS,
+                priority_high(),
+            ],
+        )?;
+        let mut lookups = 0;
+        for table in ["lookup_employees", "lookup_rooms", "lookup_school_hours"] {
+            lookups += transaction.execute(
+                &format!("DELETE FROM {table} WHERE fetched_at < ?1"),
+                params![lookup_cutoff.to_string()],
+            )?;
+        }
+        transaction.commit()?;
+
+        Ok(PruneReport {
+            lessons,
+            events,
+            snapshot_windows,
+            lookups,
+        })
+    }
+
+    /// Whether the once-a-day maintenance has not run yet today.
+    pub fn prune_due(&self, now: DateTime) -> Result<bool, CoreError> {
+        Ok(match self.last_prune()? {
+            None => true,
+            Some(last) => last.date() < now.date(),
+        })
+    }
+
+    /// Return when retention last ran, if it ever has.
+    pub fn last_prune(&self) -> Result<Option<DateTime>, CoreError> {
+        self.metadata_time(LAST_PRUNE_KEY)
+    }
+
+    /// Run retention and a bounded compaction, at most once per calendar day.
+    ///
+    /// This is what the poller calls after a successful sync. It returns `None` when the last run
+    /// was earlier the same day and the counts of the day's run otherwise. The attempt is recorded
+    /// before the work, so a failed prune is retried the next day rather than on every poll, and a
+    /// compaction failure is logged and ignored because reclaiming file space must never fail a
+    /// sync.
+    pub fn run_daily_maintenance(&self, now: DateTime) -> Result<Option<PruneReport>, CoreError> {
+        if !self.prune_due(now)? {
+            return Ok(None);
+        }
+        self.set_metadata_time(LAST_PRUNE_KEY, now)?;
+        let report = self.prune(now)?;
+        if let Err(error) = self.compact() {
+            tracing::warn!(%error, "cache compaction failed");
+        }
+        Ok(Some(report))
+    }
+
+    /// Hand a bounded number of freed pages back to the filesystem and trim the WAL.
+    ///
+    /// `wal_checkpoint(PASSIVE)` never blocks a writer or reader: it copies what it can and returns.
+    /// `incremental_vacuum` only does anything on a database created with `auto_vacuum=INCREMENTAL`
+    /// (see `configure`). On an older file it is a no-op and freed pages are reused by the next
+    /// insert, which keeps the file at its high-water mark instead of letting it grow. A full
+    /// `VACUUM` rewrites the whole file, so it is never run automatically.
+    pub fn compact(&self) -> Result<(), CoreError> {
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(PASSIVE)")?;
+        self.connection.execute_batch(&format!(
+            "PRAGMA incremental_vacuum({INCREMENTAL_VACUUM_PAGES})"
+        ))?;
+        Ok(())
+    }
+
+    /// Return the untouched cached display names of employees that are still fresh.
+    ///
+    /// `ids` restricts the result; an empty slice returns every fresh entry. Entries older than
+    /// [`LOOKUP_MAX_AGE_DAYS`] are omitted so the caller refetches them, and a row whose timestamp
+    /// cannot be parsed counts as stale instead of failing the whole lookup.
+    pub fn load_employees(
+        &self,
+        ids: &[String],
+        now: DateTime,
+    ) -> Result<HashMap<String, String>, CoreError> {
+        let cutoff = lookup_cutoff(now).to_string();
+        let mut statement = self.connection.prepare_cached(
+            "SELECT id, display_name, fetched_at FROM lookup_employees WHERE fetched_at >= ?1",
+        )?;
+        let rows = statement.query_map(params![cutoff], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut entries = HashMap::new();
+        for row in rows {
+            let (id, display_name, fetched_at) = row?;
+            if wanted(ids, &id) && fresh(&fetched_at, now) {
+                entries.insert(id, display_name);
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Insert or refresh employee display names.
+    pub fn store_employees(
+        &self,
+        entries: &[(String, String)],
+        fetched_at: DateTime,
+    ) -> Result<(), CoreError> {
+        store_rows(
+            &self.connection,
+            entries,
+            fetched_at,
+            "INSERT INTO lookup_employees (id, display_name, fetched_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET
+                 display_name = excluded.display_name,
+                 fetched_at = excluded.fetched_at",
+        )
+    }
+
+    /// Return the untouched cached room designations that are still fresh.
+    ///
+    /// Same `ids` and freshness rules as [`Self::load_employees`].
+    pub fn load_rooms(
+        &self,
+        ids: &[String],
+        now: DateTime,
+    ) -> Result<HashMap<String, String>, CoreError> {
+        let cutoff = lookup_cutoff(now).to_string();
+        let mut statement = self.connection.prepare_cached(
+            "SELECT id, designation, fetched_at FROM lookup_rooms WHERE fetched_at >= ?1",
+        )?;
+        let rows = statement.query_map(params![cutoff], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut entries = HashMap::new();
+        for row in rows {
+            let (id, designation, fetched_at) = row?;
+            if wanted(ids, &id) && fresh(&fetched_at, now) {
+                entries.insert(id, designation);
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Insert or refresh room designations and record when the whole room table was fetched.
+    ///
+    /// The room endpoint returns the full table, so one fetch time is stored for all rows and
+    /// [`Self::rooms_fetched_at`] tells a restart whether it may trust the table as a whole.
+    pub fn store_rooms(
+        &self,
+        entries: &[(String, String)],
+        fetched_at: DateTime,
+    ) -> Result<(), CoreError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        {
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO lookup_rooms (id, designation, fetched_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(id) DO UPDATE SET
+                     designation = excluded.designation,
+                     fetched_at = excluded.fetched_at",
+            )?;
+            let stamp = fetched_at.to_string();
+            for (id, designation) in entries {
+                statement.execute(params![id, designation, stamp])?;
+            }
+        }
+        transaction.execute(
+            "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![ROOMS_FETCHED_AT_KEY, fetched_at.to_string()],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Return when the complete room table was last fetched, if it ever was.
+    pub fn rooms_fetched_at(&self) -> Result<Option<DateTime>, CoreError> {
+        self.metadata_time(ROOMS_FETCHED_AT_KEY)
+    }
+
+    /// Return the cached school-hour start/end times that are still fresh.
+    ///
+    /// Same `ids` and freshness rules as [`Self::load_employees`].
+    pub fn load_school_hours(
+        &self,
+        ids: &[String],
+        now: DateTime,
+    ) -> Result<HashMap<String, (Time, Time)>, CoreError> {
+        let cutoff = lookup_cutoff(now).to_string();
+        let mut statement = self.connection.prepare_cached(
+            "SELECT id, start_time, end_time, fetched_at FROM lookup_school_hours
+             WHERE fetched_at >= ?1",
+        )?;
+        let rows = statement.query_map(params![cutoff], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut entries = HashMap::new();
+        for row in rows {
+            let (id, start, end, fetched_at) = row?;
+            if !wanted(ids, &id) || !fresh(&fetched_at, now) {
+                continue;
+            }
+            let (Ok(start), Ok(end)) = (start.parse::<Time>(), end.parse::<Time>()) else {
+                // Anything this cache wrote is parseable; treat a corrupt row as stale so the
+                // caller refetches instead of failing the whole fetch.
+                continue;
+            };
+            entries.insert(id, (start, end));
+        }
+        Ok(entries)
+    }
+
+    /// Insert or refresh school-hour start/end times.
+    pub fn store_school_hours(
+        &self,
+        entries: &[(String, Time, Time)],
+        fetched_at: DateTime,
+    ) -> Result<(), CoreError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let transaction = self.connection.unchecked_transaction()?;
+        {
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO lookup_school_hours (id, start_time, end_time, fetched_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET
+                     start_time = excluded.start_time,
+                     end_time = excluded.end_time,
+                     fetched_at = excluded.fetched_at",
+            )?;
+            let stamp = fetched_at.to_string();
+            for (id, start, end) in entries {
+                statement.execute(params![id, start.to_string(), end.to_string(), stamp])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn metadata_value(&self, key: &str) -> Result<Option<String>, CoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT value FROM sync_metadata WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?)
+    }
+
+    fn metadata_time(&self, key: &str) -> Result<Option<DateTime>, CoreError> {
+        self.metadata_value(key)?
+            .map(|value| value.parse().map_err(CoreError::from))
+            .transpose()
+    }
+
+    fn set_metadata_time(&self, key: &str, value: DateTime) -> Result<(), CoreError> {
         self.connection.execute(
             "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![LAST_SUCCESSFUL_SYNC_KEY, detected_at.to_string()],
+            params![key, value.to_string()],
         )?;
         Ok(())
     }
+}
+
+/// Whether a lookup stored at `fetched_at` is still within [`LOOKUP_MAX_AGE_DAYS`] of `now`.
+///
+/// The rule is day-granular, which matches the SQL cutoff the `load_*` methods use: a value fetched
+/// exactly `LOOKUP_MAX_AGE_DAYS` ago is still fresh, one day older is not.
+pub fn lookup_is_fresh(fetched_at: DateTime, now: DateTime) -> bool {
+    fetched_at.date() >= lookup_cutoff(now)
+}
+
+fn lookup_cutoff(now: DateTime) -> Date {
+    now.date().saturating_sub(days(LOOKUP_MAX_AGE_DAYS))
+}
+
+fn days(count: i64) -> Span {
+    Span::new().days(count)
+}
+
+fn wanted(ids: &[String], id: &str) -> bool {
+    ids.is_empty() || ids.iter().any(|candidate| candidate == id)
+}
+
+fn fresh(fetched_at: &str, now: DateTime) -> bool {
+    fetched_at
+        .parse::<DateTime>()
+        .is_ok_and(|fetched_at| lookup_is_fresh(fetched_at, now))
+}
+
+fn store_rows(
+    connection: &Connection,
+    entries: &[(String, String)],
+    fetched_at: DateTime,
+    sql: &str,
+) -> Result<(), CoreError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let transaction = connection.unchecked_transaction()?;
+    {
+        let mut statement = transaction.prepare_cached(sql)?;
+        let stamp = fetched_at.to_string();
+        for (id, value) in entries {
+            statement.execute(params![id, value, stamp])?;
+        }
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+fn priority_code(event: &ScheduleEvent) -> i64 {
+    match event.priority() {
+        Priority::High => priority_high(),
+        Priority::Low => 0,
+    }
+}
+
+fn priority_high() -> i64 {
+    1
 }
 
 fn snapshot_window_key(from: Date, to: Date) -> String {
@@ -247,6 +700,29 @@ fn validate_window(from: Date, to: Date) -> Result<(), CoreError> {
     } else {
         Ok(())
     }
+}
+
+/// Apply the durability and concurrency settings the cache runs with.
+///
+/// `journal_mode=WAL` lets the background poller write while other readers (the persisted lookup
+/// cache holds its own connection) read, `synchronous=NORMAL` is the standard WAL pairing (a power
+/// loss can lose the last transaction but never corrupt the database, and a schedule snapshot is
+/// refetched anyway) and the busy timeout absorbs the brief contention between those connections.
+///
+/// `auto_vacuum=INCREMENTAL` has to be set before the first table exists, so it only takes effect on
+/// a database this version creates; SQLite needs a full `VACUUM` to switch an existing file and that
+/// rewrite is not worth doing at startup. On an older file [`Cache::compact`] is a safe no-op and
+/// freed pages are reused, so the file stops growing at its high-water mark.
+fn configure(connection: &mut Connection) -> Result<(), CoreError> {
+    connection.busy_timeout(BUSY_TIMEOUT)?;
+    connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
+    // The journal mode belongs to the file, not to a transaction, so this runs before any migration
+    // opens one. On an in-memory database it reports "memory" and stays as it is.
+    connection.query_row("PRAGMA journal_mode = WAL", [], |row| {
+        row.get::<_, String>(0)
+    })?;
+    connection.execute_batch("PRAGMA synchronous = NORMAL")?;
+    Ok(())
 }
 
 fn migrate(connection: &mut Connection) -> Result<(), CoreError> {

@@ -267,6 +267,21 @@ impl<S: ScheduleSource> Poller<S> {
         self.cache.save_snapshot(&next)?;
         self.cache.append_events(&events, now)?;
         self.cache.set_last_successful_sync(now)?;
+        // Retention rides on the successful sync so the app gets bounded storage without any extra
+        // scheduling: at most once per calendar day, and never as a reason to fail a sync.
+        match self.cache.run_daily_maintenance(now) {
+            Ok(Some(report)) => tracing::debug!(
+                lessons = report.lessons,
+                events = report.events,
+                snapshot_windows = report.snapshot_windows,
+                lookups = report.lookups,
+                "cache retention removed rows outside its window"
+            ),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%error, "cache retention failed; it will retry on the next sync");
+            }
+        }
         self.consecutive_failures = 0;
         self.session_expired_emitted = false;
         let next_delay = with_jitter(base_interval(now), rng);

@@ -1,17 +1,54 @@
 #![allow(clippy::expect_used)]
 
-use jiff::civil::Date;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use jiff::civil::{Date, DateTime, Time};
+use studica_api::models::administration::{EmployeeName, RoomDesignation, SchoolHourEntryTime};
 use studica_api::models::schedule::SessionPlan;
 use studica_api::{ClientConfig, Session, StudicaClient};
-use studica_core::{LessonStatus, ScheduleSource, SourceError, StudicaSource};
+use studica_core::{Cache, LessonStatus, ScheduleSource, SourceError, StudicaSource};
 use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+static NEXT_DB: AtomicU64 = AtomicU64::new(0);
 
 const SESSION_PLAN: &str = include_str!("../../../fixtures/session-plan.json");
 const CUSTOM_TITLE_PLAN: &str = include_str!("../../../fixtures/session-plan-custom-title.json");
 const EMPLOYEE_NAMES: &str = include_str!("../../../fixtures/employee-names.json");
 const ROOM_DESIGNATIONS: &str = include_str!("../../../fixtures/room-designations.json");
 const SCHOOL_HOUR_TIMES: &str = include_str!("../../../fixtures/school-hour-entry-times.json");
+
+/// A file-backed cache the test can reopen, standing in for an app restart.
+struct TestDb {
+    path: PathBuf,
+}
+
+impl TestDb {
+    fn new() -> Self {
+        let sequence = NEXT_DB.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "lectica-source-test-{}-{sequence}.db",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        Self { path }
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TestDb {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{suffix}", self.path.display()));
+        }
+    }
+}
 
 fn date(value: &str) -> Date {
     value.parse().expect("date")
@@ -297,4 +334,196 @@ async fn transport_failures_are_transient() {
         source.fetch(date("2026-11-16"), date("2026-11-22")).await,
         Err(SourceError::Transient)
     );
+}
+
+fn plan_ids(plan: &SessionPlan) -> (Vec<String>, Vec<String>) {
+    let teachers = unique_ids(
+        plan.sessions
+            .iter()
+            .flat_map(|session| session.teacher_ids.iter().cloned()),
+    );
+    let hours = unique_ids(
+        plan.sessions
+            .iter()
+            .filter_map(|session| session.school_hour_entry_id.clone()),
+    );
+    (teachers, hours)
+}
+
+fn employee_entries() -> Vec<(String, String)> {
+    serde_json::from_str::<Vec<EmployeeName>>(EMPLOYEE_NAMES)
+        .expect("employees")
+        .into_iter()
+        .map(|employee| (employee.id, employee.initials))
+        .collect()
+}
+
+fn room_entries() -> Vec<(String, String)> {
+    serde_json::from_str::<Vec<RoomDesignation>>(ROOM_DESIGNATIONS)
+        .expect("rooms")
+        .into_iter()
+        .map(|room| (room.id, room.designation))
+        .collect()
+}
+
+fn hour_entries() -> Vec<(String, Time, Time)> {
+    serde_json::from_str::<Vec<SchoolHourEntryTime>>(SCHOOL_HOUR_TIMES)
+        .expect("hours")
+        .into_iter()
+        .map(|hour| (hour.school_hour_entry_id, hour.start_time, hour.end_time))
+        .collect()
+}
+
+#[tokio::test]
+async fn persisted_lookups_are_reused_after_a_restart_without_lookup_requests() {
+    let server = MockServer::start().await;
+    let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
+    let (teacher_ids, hour_ids) = plan_ids(&plan);
+
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(SESSION_PLAN, "application/json"))
+        .expect(2)
+        .mount(&server)
+        .await;
+    // One request each in total: the cold run resolves the lookups, the warm run must not.
+    Mock::given(method("POST"))
+        .and(path("/api-school-administration/EmployeeNames"))
+        .and(body_json(serde_json::json!({"employeeIds": teacher_ids})))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(EMPLOYEE_NAMES, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes",
+        ))
+        .and(body_json(serde_json::json!(
+            {"schoolHourEntryIds": hour_ids}
+        )))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SCHOOL_HOUR_TIMES, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let database = TestDb::new();
+    let first = {
+        let client = StudicaClient::new(config(&server), Session::with_bearer("test-token"))
+            .expect("client");
+        let cache = Cache::open(database.path()).expect("cache");
+        StudicaSource::with_cache(client, "student-entity-id", cache)
+            .fetch(date("2026-11-16"), date("2026-11-22"))
+            .await
+            .expect("cold snapshot")
+    };
+    let second = {
+        let client = StudicaClient::new(config(&server), Session::with_bearer("test-token"))
+            .expect("client");
+        let cache = Cache::open(database.path()).expect("cache");
+        StudicaSource::with_cache(client, "student-entity-id", cache)
+            .fetch(date("2026-11-16"), date("2026-11-22"))
+            .await
+            .expect("warm snapshot")
+    };
+
+    assert_eq!(first, second, "the restart maps the same lessons");
+    assert_eq!(first.lessons.len(), 3);
+    assert!(
+        !first.lessons[0].teachers.is_empty(),
+        "teacher initials came from the cache, not the network"
+    );
+    assert!(!first.lessons[0].rooms.is_empty());
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn stale_persisted_lookups_are_refetched_from_the_api() {
+    let server = MockServer::start().await;
+    let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
+    let (teacher_ids, hour_ids) = plan_ids(&plan);
+
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(SESSION_PLAN, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api-school-administration/EmployeeNames"))
+        .and(body_json(serde_json::json!({"employeeIds": teacher_ids})))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(EMPLOYEE_NAMES, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(
+            "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes",
+        ))
+        .and(body_json(serde_json::json!(
+            {"schoolHourEntryIds": hour_ids}
+        )))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(SCHOOL_HOUR_TIMES, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let database = TestDb::new();
+    // A cache written long before the TTL: every lookup must be refreshed from the API once.
+    let seeded_at = "2020-01-01T00:00:00"
+        .parse::<DateTime>()
+        .expect("seed time");
+    {
+        let cache = Cache::open(database.path()).expect("cache");
+        cache
+            .store_employees(&employee_entries(), seeded_at)
+            .expect("seed employees");
+        cache
+            .store_rooms(&room_entries(), seeded_at)
+            .expect("seed rooms");
+        cache
+            .store_school_hours(&hour_entries(), seeded_at)
+            .expect("seed hours");
+        assert_eq!(
+            cache.rooms_fetched_at().expect("rooms marker"),
+            Some(seeded_at)
+        );
+    }
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let cache = Cache::open(database.path()).expect("cache");
+    let snapshot = StudicaSource::with_cache(client, "student-entity-id", cache)
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("snapshot");
+
+    assert_eq!(snapshot.lessons.len(), 3);
+    let employees: Vec<EmployeeName> = serde_json::from_str(EMPLOYEE_NAMES).expect("employees");
+    let expected = unique_ids(plan.sessions[0].teacher_ids.clone())
+        .iter()
+        .filter_map(|id| employees.iter().find(|employee| &employee.id == id))
+        .map(|employee| employee.initials.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(snapshot.lessons[0].teachers, expected);
+    server.verify().await;
 }
