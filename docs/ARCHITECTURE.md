@@ -18,7 +18,7 @@
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
 | `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, and headless snapshot setup |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
-| `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build; `exclude` keeps `crates/mitid-auth/fuzz` standalone |
+| `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Five members (the four core crates plus `tools/mitid-pp-probe`); `default-members` keeps plain `cargo check`/`test` on the three library crates; `exclude` keeps `crates/mitid-auth/fuzz` standalone |
 | `Cargo.lock` | Locked dependency graph | Generated |
 | `rust-toolchain.toml` | Toolchain pin | Rust 1.99.1, the toolchain the pinned Rune revision builds with |
 | `clippy.toml` | Clippy config | Allows `unwrap`/`expect` in tests only; the workspace warns on them elsewhere |
@@ -40,6 +40,7 @@
 | `fixtures/` | Anonymised offline JSON fixtures for API tests | `README.md` (rules), `session-plan.json`, `session-plan-custom-title.json`, `employee-names.json`, `room-designations.json`, `school-hour-entry-times.json`, `authorization-claims.json`, `available-schools.json`, `student-profile.json`; ids hashed consistently so they join |
 | `scripts/har_tool.py` | Stdlib-only HAR tool: `sanitize` (redact secrets, including hidden-form and inline-script secrets, and personal data; `--pii TERM` for names or school ids the heuristics can't know), `inventory` (endpoint table and JSON key shapes), `fixture` (anonymised response bodies: free text replaced, ids hashed across fixtures; `--index`, `--all-matching`, `--max-records`, `--related-to`). Refuses to write into the repo without `--allow-repo` | Written |
 | `scripts/tests/` | `unittest` suite for `har_tool.py` with a synthetic HAR (`synthetic.har.json`) | Written |
+| `tools/mitid-pp-probe/` | Opt-in CLI that drives `mitid-auth`'s public `MitIdClient` API against MitID's pre-production environment (`pp.mitid.dk`) to catch core-client protocol drift | See below |
 
 User configuration (`themes/*.toml`, `dashboard.toml`, both v1.1+) lives in the OS config directory, not in the repository: `%APPDATA%\lectica\` on Windows, `~/.config/lectica/` on Linux and macOS.
 
@@ -53,6 +54,7 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | `studica-api` | `thiserror`, `serde`, `serde_json`, `reqwest`, `url`, `tracing`, `httpdate`, `zeroize`, `base64`, `rand`, `sha2` (PKCE), `jiff`, `uuid` (correlation ids); dev: `wiremock`, `tokio` |
 | `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing`; dev: `wiremock`, `proptest` |
 | `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; dev: `wiremock`, `num-bigint` |
+| `mitid-pp-probe` | `mitid-auth`, `base64`, `reqwest`, `serde`, `serde_json`, `thiserror`, `tokio`, `url`; dev: `wiremock`, `num-bigint`, `sha2`, `hex`, `aes-gcm` |
 
 Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
 
@@ -130,3 +132,19 @@ Endpoints and field names live only under `src/models/`; see `docs/research/STUD
 | `src/ui/tests.rs`, `a11y_tests.rs` | `rune::Runtime` tests for navigation, keys, login states and the slide-over; accessibility tests for names, roles, states, focus order, landmarks, live regions, target sizes and text scaling |
 
 Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. Headless scenes and tests always use deterministic demo state and never touch the OS credential store or network. Normal launches use the real backend; `LECTICA_DEMO=1` selects the demo source and scripted login. `RUST_LOG=lectica=debug` logs static login-hop names/hosts/statuses and schedule-sync outcome categories without credentials, identifiers, paths with session IDs, or query values.
+
+## `mitid-pp-probe`
+
+Opt-in developer CLI under `tools/mitid-pp-probe/` that exercises `mitid-auth`'s public `MitIdClient` API against MitID's public pre-production test environment (`https://pp.mitid.dk`) using caller-supplied fictitious test identities from environment variables. Never runs during `cargo test` and never contacts production MitID.
+
+| File | Contents |
+| --- | --- |
+| `src/guard.rs` | `HostPolicy` (`PreprodOnly` hard-pinned to `https://pp.mitid.dk`, `LoopbackOnly` for offline tests) and `GuardedTransport<T>` wrapping `HttpTransport` with origin allowlist enforcement and redacted `StepTrace` recording (`redact_path`) |
+| `src/bootstrap.rs` | `BootstrapMode` and `bootstrap`: obtains `BrokerParameters` via `pp.mitid.dk`'s `/mitid-administrative-idp/v1/initialize` (with optional guarded start-URL redirects) or from pre-bootstrapped `MITID_PP_AUX_B64` / `MITID_PP_SESSION_ID` + `MITID_PP_CLIENT_HASH` |
+| `src/simulator.rs` | Unauthenticated Code App Simulator auto-approver (`auth-key` -> `pull` -> `perform-auth` -> `confirm`) over `GuardedTransport` using caller-supplied test identity UUID and simulator authenticator ID |
+| `src/probe.rs` | `run_probe`: drives `MitIdClient::{with_endpoints, begin, poll, finish}` with optional concurrent simulator approval, returning a redacted `ProbeReport` or `ProbeFailure` with collected step traces |
+| `src/error.rs` | Redacted `ProbeError` (`thiserror`) |
+| `src/main.rs` | Opt-in CLI (`--no-approve`, `--json`, `--timeout`, `--help`), reading test identity values from `MITID_PP_*` env vars and enforcing `HostPolicy::PreprodOnly` |
+| `tests/offline_probe.rs` | Offline `wiremock` integration tests: full end-to-end flow with real 4096-bit SRP-6a verification and AES-256-GCM signature decryption, concurrent simulator approval, production-origin and `pollUrl` escape blocking, schema-drift reporting, rejection handling, and secret-redaction checks |
+| `README.md` | Usage instructions, env vars, safety guardrails, and published MitID / NemLog-in pre-production documentation citations |
+
