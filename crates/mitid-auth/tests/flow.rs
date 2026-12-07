@@ -9,7 +9,7 @@ use mitid_auth::{
     MitIdError,
     broker::BrokerParameters,
     crypto::{FlowValues, app_password, create_flow_value_proof, encrypt_response_signature},
-    flow::{AppChallenge, MitIdClient, PollOutcome},
+    flow::{AppChallenge, CodeAppChallenge, MitIdClient, PollOutcome},
     srp::SrpClient,
     transport::{
         HttpMethod, HttpRequest, HttpResponse, HttpTransport, MitIdEndpoints, TransportError,
@@ -235,6 +235,13 @@ async fn poll_drives_timeout_qr_verified_and_approved_transitions() {
         requests[7].body,
         Some(json!({"ticket": "ticket-secret", "updateCount": 1}))
     );
+}
+
+#[test]
+fn code_app_challenge_constructor_preserves_the_code_and_redacts_debug() {
+    let challenge = CodeAppChallenge::new("4821 7396");
+    assert_eq!(challenge.code(), "4821 7396");
+    assert_eq!(format!("{challenge:?}"), "CodeAppChallenge([redacted])");
 }
 
 #[tokio::test]

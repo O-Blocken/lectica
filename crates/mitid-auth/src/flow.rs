@@ -51,6 +51,14 @@ pub struct CodeAppChallenge {
 }
 
 impl CodeAppChallenge {
+    /// Construct a code-app challenge from the exact code supplied by MitID.
+    ///
+    /// This is public so callers can drive their UI with captured or scripted challenges. The
+    /// code remains redacted in [`Debug`](fmt::Debug) output.
+    pub fn new(code: impl Into<String>) -> Self {
+        Self { code: code.into() }
+    }
+
     pub fn code(&self) -> &str {
         &self.code
     }
