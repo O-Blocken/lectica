@@ -538,7 +538,14 @@ where
             }
             Err(error) => {
                 let login_error = login_error(&error);
-                tracing::debug!(attempt, category = ?login_error, "login driver failed");
+                // MitID HTTP failures carry only the step name, status and MitID's own error code.
+                let detail = match &error {
+                    LoginDriveError::MitId(source @ mitid_auth::MitIdError::HttpStatus { .. }) => {
+                        Some(source.to_string())
+                    }
+                    _ => None,
+                };
+                tracing::debug!(attempt, category = ?login_error, detail, "login driver failed");
                 self.emit(BackendEvent::LoginFailed {
                     attempt,
                     error: login_error,

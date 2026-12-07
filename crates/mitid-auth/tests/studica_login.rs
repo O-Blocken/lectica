@@ -323,10 +323,7 @@ async fn synthetic_chain_returns_code_without_calling_studica() {
         requests[11].body,
         Some(json!({"identityClaim": "synthetic-user"}))
     );
-    assert_eq!(
-        requests[13].body,
-        Some(json!({"riskdata": [{"obs": "", "pc": "", "pt": ""}]}))
-    );
+    assert_eq!(requests[13].body, Some(json!({})));
     assert_eq!(
         header(&requests[13], "MITID-CH-UA-Platform-Version"),
         Some("synthetic-platform-version")
@@ -335,16 +332,17 @@ async fn synthetic_chain_returns_code_without_calling_studica() {
     assert_eq!(requests[15].body.as_ref().unwrap()["updateCount"], 1);
     assert_eq!(requests[16].body.as_ref().unwrap()["updateCount"], 2);
     assert_eq!(requests[17].body.as_ref().unwrap()["randomA"]["value"], "2");
-    assert_eq!(
-        requests[17].body.as_ref().unwrap()["riskdata"]
-            .as_array()
+    assert!(
+        requests[17]
+            .body
+            .as_ref()
             .unwrap()
-            .len(),
-        2
+            .get("riskdata")
+            .is_none()
     );
     assert_eq!(
         requests[18].body.as_ref().unwrap()["flowValueProof"],
-        json!(proof.flow_proof)
+        json!({"value": proof.flow_proof})
     );
     assert_eq!(
         requests[19].body.as_ref().unwrap()["encAuth"],

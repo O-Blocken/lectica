@@ -50,7 +50,7 @@
   "srpInit": {
     "pbkdf2Salt": "synthetic-pbkdf2-salt",
     "randomB": {"value": "2"},
-    "srpSalt": "aabbccdd"
+    "srpSalt": {"value": "aabbccdd"}
   },
   "nextFinal": {
     "combinations": [{"combinationItems": [{"name": "MitID app"}], "id": "L2"}],

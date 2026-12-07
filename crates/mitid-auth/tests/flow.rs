@@ -162,10 +162,8 @@ async fn begin_initializes_identifies_selects_app_and_starts_polling() {
         requests[4].url.as_str(),
         "https://mitid.example.test/mitid-code-app-auth/v1/authenticator-sessions/web/authenticator-session/init-auth"
     );
-    assert_eq!(
-        requests[4].body,
-        Some(json!({"riskdata": [{"obs": "", "pc": "", "pt": ""}]}))
-    );
+    // Public clients send an empty object; empty risk-data entries got HTTP 400 live.
+    assert_eq!(requests[4].body, Some(json!({})));
 }
 
 #[tokio::test]
@@ -287,7 +285,7 @@ async fn finish_proves_srp_encrypts_signature_and_returns_redacted_auth_result()
         ),
         json_response(
             200,
-            json!({"srpSalt": "aabbccdd", "randomB": {"value": "2"}, "pbkdf2Salt": "synthetic"}),
+            json!({"srpSalt": {"value": "aabbccdd"}, "randomB": {"value": "2"}, "pbkdf2Salt": "synthetic"}),
         ),
         json_response(200, json!({"m2": {"value": "placeholder"}})),
         empty_response(204),
@@ -363,39 +361,20 @@ async fn finish_proves_srp_encrypts_signature_and_returns_redacted_auth_result()
 
     let requests = transport.requests();
     let init = &requests[5];
-    assert_eq!(
-        init.body,
-        Some(json!({
-            "randomA": {"value": "2"},
-            "riskdata": [
-                {"obs": "", "pc": "", "pt": ""},
-                {"obs": "", "pc": "", "pt": ""}
-            ]
-        }))
-    );
+    assert_eq!(init.body, Some(json!({"randomA": {"value": "2"}})));
     let prove = &requests[6];
     assert_eq!(
         prove.body,
         Some(json!({
             "m1": {"value": srp.client_proof_hex()},
-            "flowValueProof": expected_flow_proof,
-            "riskdata": [
-                {"obs": "", "pc": "", "pt": ""},
-                {"obs": "", "pc": "", "pt": ""}
-            ]
+            "flowValueProof": {"value": expected_flow_proof}
         }))
     );
     let verify = &requests[7];
     let verify_body = verify.body.as_ref().unwrap();
     assert_eq!(verify_body["encAuth"], json!(expected_encrypted));
     assert!(verify_body["frontEndProcessingTime"].is_u64());
-    assert_eq!(
-        verify_body["riskdata"],
-        json!([
-            {"obs": "", "pc": "", "pt": ""},
-            {"obs": "", "pc": "", "pt": ""}
-        ])
-    );
+    assert!(verify_body.get("riskdata").is_none());
     assert_eq!(requests[9].body, Some(json!({})));
     assert_eq!(
         requests[9].url.as_str(),

@@ -143,10 +143,12 @@ impl fmt::Debug for RiskDataEntry {
     }
 }
 
-/// Risk-data arrays used by app bootstrap and by the three SRP requests. The
-/// production capture has one bootstrap entry and two SRP entries. Empty values
-/// avoid inventing a device fingerprint; callers can supply real client data.
-#[derive(Clone)]
+/// Optional risk-data arrays for app bootstrap and the three SRP requests. The
+/// browser client sends them, but the default is empty and empty arrays are not
+/// serialized at all: MitID answered `init-auth` with HTTP 400 when it got
+/// entries with empty values, while public clients that omit the field (body
+/// `{}`) are accepted. Callers can still supply real client data.
+#[derive(Clone, Default)]
 pub struct RiskData {
     bootstrap: Vec<RiskDataEntry>,
     proof: Vec<RiskDataEntry>,
@@ -178,17 +180,6 @@ impl RiskData {
 
     fn proof(&self) -> &[RiskDataEntry] {
         &self.proof
-    }
-}
-
-impl Default for RiskData {
-    fn default() -> Self {
-        let entry = RiskDataEntry::default();
-        Self {
-            bootstrap: vec![entry.clone()],
-            proof: vec![entry.clone(), entry],
-            platform_version: None,
-        }
     }
 }
 
@@ -299,9 +290,27 @@ pub(crate) struct ValueWrapper {
     pub value: String,
 }
 
+/// `{"value": "..."}` as MitID sends it, also accepting a bare string.
+fn wrapped_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum WrappedOrBare {
+        Wrapped(ValueWrapper),
+        Bare(String),
+    }
+    Ok(match WrappedOrBare::deserialize(deserializer)? {
+        WrappedOrBare::Wrapped(wrapper) => wrapper.value,
+        WrappedOrBare::Bare(value) => value,
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SrpInitResponse {
+    #[serde(deserialize_with = "wrapped_string")]
     pub srp_salt: String,
     pub random_b: ValueWrapper,
 }
@@ -328,6 +337,7 @@ pub(crate) struct QrPayload<'a> {
 
 #[derive(Serialize)]
 struct InitAuthRequest<'a> {
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     riskdata: &'a [RiskDataEntry],
 }
 
@@ -335,6 +345,7 @@ struct InitAuthRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct RandomARequest<'a> {
     random_a: ValueWrapperRef<'a>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     riskdata: &'a [RiskDataEntry],
 }
 
@@ -347,7 +358,8 @@ struct ValueWrapperRef<'a> {
 #[serde(rename_all = "camelCase")]
 struct ProveRequest<'a> {
     m1: ValueWrapperRef<'a>,
-    flow_value_proof: &'a str,
+    flow_value_proof: ValueWrapperRef<'a>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     riskdata: &'a [RiskDataEntry],
 }
 
@@ -356,6 +368,7 @@ struct ProveRequest<'a> {
 struct VerifyRequest<'a> {
     enc_auth: &'a str,
     front_end_processing_time: u64,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     riskdata: &'a [RiskDataEntry],
 }
 
@@ -428,7 +441,7 @@ pub(crate) fn prove_request(
 ) -> Result<Value, serde_json::Error> {
     serde_json::to_value(ProveRequest {
         m1: ValueWrapperRef { value: m1 },
-        flow_value_proof: flow_proof,
+        flow_value_proof: ValueWrapperRef { value: flow_proof },
         riskdata: risk_data.proof(),
     })
 }
