@@ -68,6 +68,7 @@ directories = "6.0"
 toml = "1.2"
 tempfile = "3.27"
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
 # Rune is pre-release: pinned to one `dev` revision. Every Rune line here and in
 # `[patch.crates-io]` must share this exact URL and rev. Do not bump unless asked.
 rune = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
