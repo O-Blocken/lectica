@@ -1,2 +1,151 @@
-# lectica
-Lectica is an unofficial, student-led Studica client built to be blazingly fast in Rust. If you or a loved one have been wronged by the removal of Lectio, you may be entitled to Lectica.
+# Lectica
+
+**[English](#english)** · **[Dansk](#dansk)**
+
+---
+
+<a id="english"></a>
+
+## English
+
+**Lectica** is an unofficial, student-led Studica client built to be blazingly fast in Rust.  
+*If you or a fellow student has been wronged by the replacement of Lectio, you may be entitled to Lectica.*
+
+> **Status:** Early development — targeting a free public v1 release this December.
+
+### Why Lectica?
+
+When Danish schools migrated from Lectio to `app.studica.dk`, students lost a fast, dense overview of their school day. Studica's web interface is slow, splits core workflows across too many views, and gives no reliable background awareness when your schedule changes.
+
+Lectica replaces the browser tab with a lightweight, local-first desktop app designed to stay running quietly in your system tray all day:
+
+- **Minimal Memory Footprint:** Pure Rust with no bundled browser, Electron, or WebView runtime.
+- **Live Schedule Notifications:** Adaptive background polling with deterministic diffing—get native OS notifications when a class is cancelled, moved, or rescheduled, without notification spam.
+- **Instant Local Overview:** Schedules, assignments, and absence data are cached locally in SQLite so the app launches instantaneously and works offline.
+- **Absence Analytics (planned, v1.1+):** Unified per-subject and total absence tracking with a local "what-if" calculator.
+- **Local-First Privacy:** Direct device-to-Studica communication. No proxy servers, no telemetry, and no credential collection—authentication runs via native MitID QR code login, and tokens are stored in your OS credential store.
+
+### Tech Stack & Architecture
+
+Lectica is built as a Cargo workspace with four decoupled crates:
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **UI** | [Rune](https://github.com/anomalyco/rune) | Native GPU-rendered Rust UI framework (with software renderer fallback) |
+| **Auth** | `mitid-auth` (Pure Rust) | Pure-HTTP MitID (SRP-6a + alternating QR) & Unilogin broker handshake |
+| **API** | `studica-api` (`reqwest` + `serde`) | Async HTTP client & typed Studica DTOs |
+| **Core** | `studica-core` (`rusqlite` + `tokio`) | Local SQLite cache, schedule diff engine & adaptive background poller |
+| **OS Plumbing** | `tray-icon`, `notify-rust`, `keyring`, `auto-launch` | System tray, native notifications, OS credential store & autostart |
+
+```text
+crates/
+├── mitid-auth/    # Pure-HTTP MitID & Unilogin handshake
+├── studica-api/   # Async Studica API client & models
+├── studica-core/  # SQLite cache, diff engine & background poller
+└── lectica/       # Rune desktop UI & OS integrations
+```
+
+### How to Run
+
+#### Prerequisites
+- [Rust](https://rustup.rs/) (latest stable)
+- **Windows:** If building Rune from source requires `dlltool`, install [MSYS2](https://www.msys2.org/) and run `pacman -S mingw-w64-ucrt-x86_64-binutils`, then add `C:\msys64\ucrt64\bin` to your `PATH`.
+
+#### Build & Launch
+
+```bash
+git clone https://github.com/O-Blocken/lectica.git
+cd lectica
+cargo run -p lectica
+```
+
+#### Run Offline Tests
+
+```bash
+cargo test -p studica-api -p studica-core
+```
+
+### Documentation & Contributing
+
+- [Architecture](docs/ARCHITECTURE.md): the current structure of the repository. Start here.
+- [Product spec & roadmap](docs/IDEA.md) and [UI design spec](docs/DESIGN.md).
+- [Contributing guide](.github/CONTRIBUTING.md).
+- [Security policy](.github/SECURITY.md): report vulnerabilities privately, never in a public issue.
+
+### Disclaimer & License
+
+Lectica is an independent, unofficial open-source project and is **not affiliated with, endorsed by, or connected to KMD A/S, Studica, STIL, or MitID**.
+
+- The **Lectica** desktop application (`lectica`, `studica-core`) is licensed under [GPL-3.0](LICENSE).
+- The **`studica-api`** crate is licensed under [MIT](crates/studica-api/LICENSE) so other developers can freely build their own tools on top of it.
+
+---
+
+<a id="dansk"></a>
+
+## Dansk
+
+**Lectica** er en uofficiel, elevdrevet Studica-klient skrevet i Rust, så den kører lynhurtigt.  
+*Hvis du eller en medelev er blevet ramt af overgangen fra Lectio, kan du være berettiget til Lectica.*
+
+> **Status:** Tidlig udvikling — sigter mod en gratis, offentlig v1-udgivelse i december.
+
+### Hvorfor Lectica?
+
+Da skolerne skiftede fra Lectio til `app.studica.dk`, forsvandt det hurtige overblik over skoledagen. Studicas webside er langsom, spreder simple funktioner over for mange faner og giver ikke besked i baggrunden, når skemaet ændrer sig.
+
+Lectica erstatter browserfanen med en letvægts desktop-app, der kan køre stille i baggrunden hele dagen uden at æde din RAM:
+
+- **Minimalt RAM-forbrug:** Ren Rust uden indbygget browser, Electron eller WebView.
+- **Notifikationer ved skemaændringer:** Kører i baggrunden og sammenligner dit skema lokalt—du får besked direkte i Windows/macOS/Linux, hvis et modul bliver aflyst, flyttet til et andet lokale eller rykket.
+- **Øjeblikkeligt overblik:** Skema, lektier, afleveringer og fravær gemmes lokalt i SQLite, så appen åbner med det samme og virker offline.
+- **Fraværsoverblik (planlagt, v1.1+):** Samlet visning af total- og fagfravær med lokal "hvad nu hvis"-beregner.
+- **Privatliv først:** Direkte forbindelse fra din computer til Studica. Ingen mellemservere, ingen telemetri og ingen adgangskoder—login sker via MitID QR-kode, og sessionstokens gemmes sikkert i operativsystemets nøglering.
+
+### Tech Stack & Arkitektur
+
+Projektet er opbygget som et Cargo workspace med fire adskilte crates:
+
+| Lag | Teknologi | Formål |
+| :--- | :--- | :--- |
+| **UI** | [Rune](https://github.com/anomalyco/rune) | Native GPU-renderet Rust UI-framework (med software-renderer som fallback) |
+| **Auth** | `mitid-auth` (Ren Rust) | Pure-HTTP MitID (SRP-6a + QR-kode) & Unilogin-handshake |
+| **API** | `studica-api` (`reqwest` + `serde`) | Asynkron HTTP-klient & typede Studica-modeller |
+| **Core** | `studica-core` (`rusqlite` + `tokio`) | Lokal SQLite-cache, skema-diffing & baggrunds-poller |
+| **OS-integration** | `tray-icon`, `notify-rust`, `keyring`, `auto-launch` | System tray, notifikationer, nøglering & autostart |
+
+### Sådan kører du det
+
+#### Krav
+- [Rust](https://rustup.rs/) (seneste stable)
+- **Windows:** Hvis kompilering af Rune kræver `dlltool`, installer [MSYS2](https://www.msys2.org/), kør `pacman -S mingw-w64-ucrt-x86_64-binutils`, og tilføj `C:\msys64\ucrt64\bin` til din `PATH`.
+
+#### Byg & start
+
+```bash
+git clone https://github.com/O-Blocken/lectica.git
+cd lectica
+cargo run -p lectica
+```
+
+#### Kør offline tests
+
+```bash
+cargo test -p studica-api -p studica-core
+```
+
+### Dokumentation & bidrag
+
+Dokumentationen er på engelsk.
+
+- [Arkitektur](docs/ARCHITECTURE.md): repositoriets nuværende struktur. Start her.
+- [Produktspecifikation & roadmap](docs/IDEA.md) og [UI-designspecifikation](docs/DESIGN.md).
+- [Guide til bidragydere](.github/CONTRIBUTING.md).
+- [Sikkerhedspolitik](.github/SECURITY.md): rapportér sårbarheder privat, aldrig i et offentligt issue.
+
+### Ansvarsfraskrivelse & Licens
+
+Lectica er et uafhængigt, uofficielt open source-projekt og er **ikke tilknyttet, godkendt af eller forbundet med KMD A/S, Studica, STIL eller MitID**.
+
+- **Lectica**-applikationen (`lectica`, `studica-core`) er udgivet under [GPL-3.0](LICENSE).
+- **`studica-api`**-craten er udgivet under [MIT](crates/studica-api/LICENSE), så andre udviklere frit kan bygge deres egne værktøjer oven på den.

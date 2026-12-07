@@ -1,0 +1,1 @@
+This file will include the results of exploring the studica endpoints

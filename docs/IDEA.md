@@ -1,0 +1,79 @@
+# Lectica — Product & Design Spec
+
+## The Problem
+
+When Danish gymnasiums migrated from Lectio to `app.studica.dk`, students lost a fast, dense, and reliable overview of their school day:
+
+- **Slow & fragmented:** Checking your schedule, homework, and absence requires clicking through sluggish, scattered web views.
+- **No background awareness:** If a morning module is cancelled or moved to another room, you only find out if you manually refresh the browser tab in time.
+- **Heavy footprint:** Keeping a browser tab (or an Electron wrapper) open all day wastes RAM and battery on school laptops.
+
+## The Vision
+
+**Lectica** is a lightweight, local-first desktop client for Studica written in pure Rust. It sits quietly in the system tray all day using minimal memory, keeps your school data synced locally, and alerts you the moment something in your schedule actually changes.
+
+*Target: A free, open-source v1 Christmas release for students this December.*
+
+---
+
+## Core Design Principles
+
+1. **Background-First, Minimal Footprint:** No Electron, no bundled browser, no WebView. Pure Rust (`Rune` UI with software renderer fallback) so students can leave it running 24/7 on low-spec laptops without noticing it.
+2. **Instant & Offline-First:** Every view renders immediately from a local SQLite cache, then stale-while-revalidates in the background.
+3. **Signal Over Noise:** Deterministic schedule diffing with notification coalescing. If three consecutive modules are cancelled, fire one clear summary toast—not three.
+4. **Zero-Trust Privacy:** Direct device-to-Studica traffic only. No proxy servers, no telemetry, no password prompts. Auth uses native MitID QR codes and stores tokens strictly in the OS credential store.
+5. **Resilient by Isolation:** Studica's internal API and MitID's handshake can drift. Auth (`mitid-auth`), API (`studica-api`), state/diffing (`studica-core`), and UI (`lectica`) stay strictly decoupled so upstream breakages are fast to patch.
+
+---
+
+## Feature Roadmap
+
+This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) follow the release targets set here.
+
+### v1.0 — Christmas Release (MVP)
+
+- **Native MitID Login (`mitid-auth`):**
+  - Pure-HTTP Unilogin + MitID SRP-6a handshake.
+  - Native alternating QR code rendered directly inside Rune (username only, zero password handling).
+  - Explicit detection and clear guidance if STIL's `security-check.stil.dk` bot challenge triggers (e.g., VPN active).
+- **System Tray & Background Poller (`studica-core`):**
+  - Adaptive polling with random jitter (frequent during school hours and Sunday evenings, slow overnight).
+  - Wake-from-sleep sync when opening a laptop between classes.
+  - Tray tooltip/menu showing the next upcoming class, time, and room.
+  - Graceful `401` handling: pause polling, badge the tray icon, and fire a single "Session expired" notification.
+- **Smart Schedule Notifications:**
+  - High priority: `LessonCancelled`, `RoomChanged` (same day), `TimeShifted`, `LessonAdded`.
+  - Low priority: `TeacherChanged`, `NoteUpdated`.
+  - Local change log inside the app so dismissed notifications aren't lost.
+- **Fast Schedule View:**
+  - Compact week view and detailed day view, switched with a Week / Day toggle, with keyboard navigation.
+  - Clear visual distinction for cancelled lessons, room/teacher changes, and attached homework.
+- **Unified Assignments & Homework:**
+  - Single filterable list sorted by actual due date, pulling together homework and hand-ins.
+
+### v1.1+ — Post-Launch Enhancements
+
+- **Absence Analytics & "What-If" Calculator:**
+  - Unified dashboard combining total absence, per-subject percentages, and warning thresholds.
+  - Local simulator: toggle upcoming blocks to see the exact impact on total and per-subject absence.
+- **Calendar Sync (`.ics` Export):**
+  - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
+- **Command Palette (`Ctrl+K`):**
+  - Instant keyboard jump to any class, room, assignment, or grade.
+- **Theming & Density:**
+  - Clean dark/light modes and adjustable schedule density (Lectio-inspired compact mode vs. spacious mode). v1.0 ships Dark Mode on the same semantic theme tokens.
+  - Community themes (`themes/*.toml`) with live hot-reload.
+- **Configurable Dashboard ("Your Space"):**
+  - Widget-based home screen driven by `dashboard.toml`, with built-in presets; drag-and-drop Edit Mode follows.
+- **Shareable Configs:**
+  - Export/import themes, layouts and combined spaces as `.toml` files or `lectica:v1:` share codes.
+- **Ecosystem (`studica-api`):**
+  - Publish `studica-api` under MIT so other students can build CLI tools, Discord bots, or mobile clients on top of it.
+
+---
+
+## Open Questions & Technical Risks
+
+- **Token Lifespan & Refresh:** Need to verify from the `app.studica.dk` HAR trace whether Studica issues long-lived refresh tokens or short-lived session cookies, and how often MitID re-auth is forced.
+- **School-Specific Variations:** Some schools route Unilogin through Microsoft Entra ID / school SSO before or alongside MitID; need to verify how the broker redirect chain differs across institutions.
+- **KMD Schema Drift:** Studica's internal JSON endpoints are undocumented and unversioned—all DTOs must use defensive deserialization (`#[serde(default)]`) and offline fixture tests.

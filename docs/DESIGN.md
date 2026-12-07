@@ -1,0 +1,241 @@
+# Lectica — UI & Visual Design Spec
+
+> **Status:** Draft — defines visual language, theme engine, configurable dashboard architecture, shareable configs, and interaction patterns for the Rune desktop client.
+>
+> **Scope:** [`IDEA.md`](IDEA.md) owns the roadmap. v1.0 ships the semantic theme tokens (Dark Mode default), the Schedule, Assignments and Changes views, the login view, and the tray. Light Mode, the density toggle, community themes, hot-reload, the configurable dashboard and shareable configs are **v1.1+**, and are marked as such below.
+
+## 1. Design Philosophy
+
+Lectica is built for **high-density, glanceable clarity** paired with **deep personalization**. Students open their schedule dozens of times a day between classes; the UI should answer *"Where do I need to be next, and did anything change?"* in under a second, while letting every student tailor their workspace to how they actually study.
+
+- **Lectio Density, Modern Polish:** Compact information layout without cramped typography or wasted whitespace.
+- **Instant Visual Diffs:** Cancelled lessons, room changes, and moved modules must be unmistakable at a glance—never buried behind a click.
+- **Data-Driven Customization:** Themes and dashboard layouts live in declarative TOML configs, never hardcoded into Rust views.
+- **Keyboard-First, Mouse-Friendly:** Every primary view and week navigation action is reachable via keyboard shortcuts.
+- **Zero Chrome Bloat:** Minimalist sidebar, clean borders, no heavy drop shadows or unnecessary animations.
+
+---
+
+## 2. Color System & Community Theme Engine
+
+All colors, radii, and density values are resolved through semantic tokens in `crates/lectica/src/ui/theme.rs` so Dark Mode (default), Light Mode, and community themes switch cleanly without hardcoded hex values in views.
+
+### Semantic Token Baseline (v1.0)
+
+v1.0 ships Dark Mode only; the Light Mode column is defined now so the token set does not change when it lands in v1.1.
+
+| Token | Role | Dark Mode (Default) | Light Mode (v1.1+) |
+| :--- | :--- | :--- | :--- |
+| `bg_base` | Main window background | `#0F1115` | `#F8F9FA` |
+| `bg_surface` | Cards, sidebar, schedule grid | `#161920` | `#FFFFFF` |
+| `bg_elevated` | Modals, popovers, hover states | `#1F242E` | `#F1F3F5` |
+| `border_subtle` | Grid lines, dividers | `#262B36` | `#E2E6EC` |
+| `text_primary` | Titles, subject names, times | `#F3F4F6` | `#111827` |
+| `text_secondary` | Rooms, teachers, metadata | `#9CA3AF` | `#4B5563` |
+| `accent_primary` | Active nav, current time indicator, primary CTA | `#3B82F6` | `#2563EB` |
+
+### Status & Schedule Diff Tokens
+
+| State | Visual Treatment | Default Accent |
+| :--- | :--- | :--- |
+| **Normal Lesson** | Neutral surface card with subtle left subject strip | `border_subtle` / subject hue |
+| **Current Lesson** | Highlighted border + live horizontal "now" line across the grid | `accent_primary` (`#3B82F6`) |
+| **Cancelled (`LessonCancelled`)** | Muted opacity (`50%`), strikethrough title, red status pill/border | `status_cancelled` (`#EF4444`) |
+| **Changed (`RoomChanged` / `TimeShifted`)** | Amber left accent bar + inline delta badge (e.g., `B12 -> C04`) | `status_changed` (`#F59E0B`) |
+| **Added (`LessonAdded`)** | Green left accent bar + `NEW` badge | `status_added` (`#10B981`) |
+| **Minor change (`TeacherChanged` / `NoteUpdated`)** | No accent bar; small muted inline badge (e.g., `Teacher: ABC -> DEF`, `Note updated`) in the bottom row | `text_secondary` |
+| **Homework / Note Attached** | Small corner indicator dot or paperclip/book icon | `text_secondary` / `#8B5CF6` |
+
+### Community Themes (`themes/*.toml`) — v1.1+
+
+- **Built-in Starter Pack:** Ship 4 defaults out of the box — *Lectica Dark*, *Lectica Light*, *High Contrast*, and *Lectio Classic*.
+- **Drop-In Directory:** Custom themes are loaded from the user's config directory (e.g., `%APPDATA%\lectica\themes\` on Windows, `~/.config/lectica/themes/` on Linux/macOS).
+- **Safe Fallback Inheritance:** Every theme specifies `base = "dark"` or `base = "light"`. Any omitted token automatically inherits from the base theme so partial or outdated community themes never break the UI.
+- **Live Hot-Reload:** Watching the `themes/` directory allows theme authors to edit `.toml` files and see live updates in Rune without restarting.
+
+---
+
+## 3. Typography & Spacing
+
+- **UI Font:** System sans-serif (`Segoe UI` / `SF Pro` / bundled `Inter` fallback); overridable via theme config.
+- **Monospace / Tabular Numbers:** Use tabular figures (`tnum`) for all timestamps (`08:15–09:45`), room codes, and absence percentages so columns align vertically.
+- **Scale:**
+  - `xs` (`11px`): Timestamps, badges, grid hour markers
+  - `sm` (`13px`): Room numbers, teacher initials, secondary metadata
+  - `base` (`14px`): Subject names, body copy, list items
+  - `lg` (`18px`): View headers (e.g., *"Week 49 · Dec 2026"*)
+- **Spacing Grid:** Strict `4px` base unit (`4, 8, 12, 16, 24`).
+
+---
+
+## 4. Configurable Dashboard ("Your Space") — v1.1+
+
+The home screen is a **data-driven bento grid** powered by a `dashboard.toml` in the user's config directory (next to `themes/`, e.g. `%APPDATA%\lectica\dashboard.toml`), allowing students to arrange their school overview however they want. The file is parsed and clamped by the `crates/lectica/src/config/` module (see §9). Until it ships, v1.0 opens on the Schedule view.
+
+### Grid Mechanics
+- **12-Column Snap Grid:** Widgets snap to integer grid coordinates (`x`, `y`, `w`, `h`) and reflow cleanly when the window is resized below desktop width.
+- **Built-in Presets:** Ship ready-to-use layouts (*Minimalist*, *Lectio Dense*, *Exam Prep*) so new users get a polished start immediately.
+- **Rollout Scope:**
+  - **v1.1:** Full widget registry, preset switcher, and `dashboard.toml` hot-reload.
+  - **After the dashboard lands (v1.1+):** Interactive **Edit Mode** with drag-and-drop repositioning, corner resize handles, and an *"Add Widget"* drawer writing directly to the same `dashboard.toml` schema.
+
+### Modular Widget Registry
+
+Every widget is a self-contained Rune component declaring its minimum and default grid dimensions:
+
+| Widget ID | Default Size | Purpose | Target |
+| :--- | :--- | :--- | :--- |
+| `next_class` | `4x2` | Live countdown to the next module, room code, and teacher | v1.1 |
+| `today_timeline` | `4x6` | Vertical strip of today's lessons with live time marker | v1.1 |
+| `week_grid` | `8x8` | Compact 5-day schedule overview | v1.1 |
+| `upcoming_deadlines` | `4x4` | Next homework and hand-ins sorted by due date | v1.1 |
+| `schedule_changes` | `4x4` | Live feed of recent `studica-core` schedule diffs | v1.1 |
+| `quick_notes` | `4x3` | Local Markdown/text scratchpad (never exported in share configs) | v1.1 |
+| `absence_meter` | `4x3` | Total and per-subject absence bars with warning thresholds | v1.1+ |
+
+---
+
+## 5. Shareable Configurations (Themes, Layouts & Spaces) — v1.1+
+
+Themes and dashboard layouts share a unified `serde` schema so students can trade setups effortlessly across GitHub, Discord, and class chats.
+
+### Two Sharing Formats, One Schema
+
+1. **`.toml` Files (Power Users & GitHub):**
+   - Export or import a standalone `theme.toml`, standalone `layout.toml`, or a combined **`space.toml`** (theme + dashboard layout).
+   - Drag-and-drop any `.toml` file directly onto the Lectica window to trigger the import preview.
+2. **Share Codes (Discord / Class Chats):**
+   - Serialize the config to compact JSON, compress with raw deflate (`flate2`), and Base64url-encode (no padding) with a version prefix. The `v1` format is fixed to exactly this pipeline; any change to it requires a new prefix (`v2`):
+     `lectica:v1:eJyLV...`
+   - One-click **"Copy Share Code"** and **"Import Share Code"** in Settings.
+
+```toml
+schema_version = 1
+
+[meta]
+name = "Lectio Compact Dark"
+author = "exp"
+kind = "space" # "theme" | "layout" | "space"
+
+[theme]
+base = "dark"
+accent_primary = "#3B82F6"
+status_cancelled = "#EF4444"
+density = "compact"
+radius_md = 6
+
+[dashboard]
+columns = 12
+
+[[dashboard.widgets]]
+type = "next_class"
+x = 0
+y = 0
+w = 4
+h = 2
+
+[[dashboard.widgets]]
+type = "week_grid"
+x = 0
+y = 2
+w = 8
+h = 8
+
+[[dashboard.widgets]]
+type = "upcoming_deadlines"
+x = 8
+y = 0
+w = 4
+h = 5
+
+[[dashboard.widgets]]
+type = "schedule_changes"
+x = 8
+y = 5
+w = 4
+h = 5
+```
+
+### Safety, Privacy & Resilience Guarantees
+
+- **Zero PII Export:** Exported configs serialize *only* visual tokens, widget types, grid coordinates, and generic display flags (e.g., `show_weekends = false`). Personal content—such as text inside `quick_notes`, student name, school ID, or session tokens—is **never** included.
+- **Purely Declarative (No Code Execution):** Configs are strictly data. On import, all numeric fields are clamped to safe ranges (e.g., font scale `0.8..=1.5`, border radius `0..=24`, grid bounds within `12` columns) so malformed or trolling share codes cannot crash or soft-lock the Rune layout engine.
+- **Forward Compatibility (`schema_version`):** Unknown widget types (e.g., importing a v1.2 layout into v1.0) render as a safe *"Update Lectica to view widget"* placeholder instead of failing the import.
+- **Preview Before Apply:** Importing a file or share code opens a preview modal showing author metadata, color swatches, and the widget list with **"Apply"** or **"Save as Preset"**—never silently overwriting the active setup.
+
+---
+
+## 6. Core Views & Layout
+
+### App Shell
+- **Left Sidebar (`200px` fixed, collapsible to `56px` icon rail):**
+  - Navigation: **Space / Dashboard** (`1`, v1.1+), **Schedule** (`2`), **Assignments** (`3`), **Changes** (`4`), **Absence** (`5`, v1.1+). Shortcut numbers stay fixed so they do not shift when v1.1 views arrive.
+  - Bottom utility strip: Sync status indicator (last synced timestamp + manual refresh), Theme/Space quick-switcher (v1.1+), Settings, and Session status.
+- **Top Context Bar (`48px` height):**
+  - View title, context controls (e.g., `Week` / `Day` toggle and period selector `<` · `Today` · `>` on Schedule, or Preset/Edit controls on Space), and density toggle (v1.1+).
+
+### 6.1 Login View (Native MitID QR)
+- Centered single-column card (`380px` max width).
+- **Step 1:** MitID username input + *"Continue"* button. Helper note: *"Lectica never asks for your password."*
+- **Step 2:** Crisp, high-contrast **alternating QR code** rendered directly on a Rune canvas with a subtle pulsing border and *"Scan with MitID app"* prompt.
+- **Error State (STIL Bot Check):** Dedicated inline banner if `security-check.stil.dk` triggers, instructing the user to disable VPN/proxy and retry.
+
+### 6.2 Full Schedule View
+- **Week / Day Toggle:** A segmented `Week` | `Day` control in the top context bar switches modes; the `<` / `>` selector then steps by week or by day. The chosen mode is remembered between launches.
+- **Week Grid (Default on desktop):** 5-column Mon–Fri time grid (`08:00–16:00`, auto-expanding if early/late modules exist).
+- **Day View:** A single full-width column for one day, using the same time axis, with each lesson block expanded to show teacher name, full notes and attached homework inline.
+- **Lesson Block Anatomy:**
+  1. Top row: Subject name (bold) + right-aligned room code (tabular).
+  2. Second row: Teacher initials + time range (if non-standard).
+  3. Bottom/badge row: Change delta (`Room: 2.14`) or homework indicator.
+- **Detail Slide-Over:** Clicking any lesson opens a lightweight side panel showing full notes, attached homework, teacher name, and change history without leaving the week grid.
+
+### 6.3 Assignments & Homework View
+- Single unified list grouped by urgency: **Overdue**, **Due Today**, **This Week**, **Upcoming**.
+- Filter pills by subject and type (`All`, `Homework`, `Hand-ins`).
+- Each row shows due date/time, subject badge, title, and completion/submission status.
+
+### 6.4 Change Log View
+- Reverse-chronological feed of all diffs detected by `studica-core`: high priority (`LessonCancelled`, `RoomChanged`, `TimeShifted`, `LessonAdded`) and low priority (`TeacherChanged`, `NoteUpdated`, shown with the muted treatment from §2).
+- Ensures students can review every change even after dismissing an OS toast notification.
+
+---
+
+## 7. System Tray & Notifications
+
+### Tray Menu
+- **Header (non-clickable):** Next class summary — e.g., `Next: Matematik A · 10:05 · Lok. 214` (or `No more classes today`).
+- **Actions:** `Open Lectica`, `Sync Now`, `Pause Notifications`, `Quit`.
+- **Icon States:**
+  - `tray-idle`: Monochrome/standard app icon.
+  - `tray-alert`: Red/amber dot badge when a session expires (`401`) or an unread high-priority change occurs.
+
+### Notification Formatting
+- **Single Change:**
+  - Title: `Matematik A — Cancelled`
+  - Body: `Today 08:15–09:45 (originally Lok. 214)`
+- **Coalesced Changes:**
+  - Title: `3 schedule changes today`
+  - Body: `2 lessons cancelled, 1 room change (Fysik B -> Lab 2)`
+
+---
+
+## 8. Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `1` – `5` | Switch primary views (Space, Schedule, Assignments, Changes, Absence) |
+| `Left` / `Right` | Previous / next week or day (in Schedule view, following the Week / Day toggle) |
+| `T` | Jump to today / current week |
+| `R` | Force background sync |
+| `Escape` | Close detail panel / modal |
+| `Ctrl+K` | Command palette *(v1.1+)* |
+
+---
+
+## 9. Rune Implementation Notes
+
+- **Renderer:** Hardware `wgpu` by default; automatic fallback to Rune's software renderer on older school laptops.
+- **Theme Tokens (v1.0):** Semantic tokens live in `crates/lectica/src/ui/theme.rs`.
+- **Config Module (v1.1+):** Keep `ThemeConfig`, `DashboardConfig`, and `ShareBundle` deserialization/clamping isolated in `crates/lectica/src/config/` with unit tests covering malformed TOML, out-of-bounds grid widgets, and unknown `schema_version` / widget IDs.
+- **Visual Regression:** Capture headless PNG snapshots of the Week Grid and Day View (normal, cancelled, room-changed and minor-change states) and the MitID QR screen in `crates/lectica` tests to catch layout regressions early; add the Space Dashboard once it lands in v1.1.
