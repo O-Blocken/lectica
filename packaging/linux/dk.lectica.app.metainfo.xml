@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dk.lectica.app</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Lectica</name>
+  <summary>School schedule with offline access and change notifications</summary>
+  <summary xml:lang="da">Skoleskema med offlineadgang og besked om ændringer</summary>
+  <description>
+    <p>View your Studica school schedule in an unofficial desktop client. The
+    app keeps a local copy of your schedule for offline use and can notify you
+    when lessons are cancelled, moved, or rescheduled.</p>
+    <p xml:lang="da">Se dit Studica-skoleskema i en uofficiel desktopapp. Appen
+    gemmer en lokal kopi af skemaet til offlinebrug og kan give besked, når
+    undervisningen aflyses, flyttes eller får et nyt tidspunkt.</p>
+  </description>
+  <launchable type="desktop-id">dk.lectica.app.desktop</launchable>
+  <url type="homepage">https://github.com/O-Blocken/lectica</url>
+  <developer id="io.github.o-blocken">
+    <name>O-Blocken</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>
