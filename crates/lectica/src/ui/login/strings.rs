@@ -115,6 +115,22 @@ pub const NETWORK_BODY: &str =
     "Check your internet connection, then try again. Nothing was signed in.";
 pub const UNKNOWN_USER_BODY: &str = "Check the spelling and try again.";
 pub const PARALLEL_BODY: &str = "Close the other MitID request in the app, then try again.";
+pub const TIMEOUT_TITLE: &str = "MitID didn’t answer in time";
+pub const TIMEOUT_BODY: &str =
+    "Check your internet connection, then try again. Nothing was signed in.";
+pub const PROTOCOL_TITLE: &str = "MitID refused the request";
+pub fn protocol_body() -> String {
+    format!(
+        "Try again. If it keeps happening, MitID may have changed something and {APP_NAME} needs an update."
+    )
+}
+pub const VERIFICATION_TITLE: &str = "Sign-in couldn’t be verified";
+pub const VERIFICATION_BODY: &str =
+    "The sign-in answer didn’t match this request, so nothing was signed in. Try again.";
+pub const SESSION_SAVE_TITLE: &str = "Couldn’t save your sign-in";
+pub const SESSION_SAVE_BODY: &str = "You were signed in, but your system’s credential store refused to save the session. Try again.";
+pub const STUDICA_TITLE: &str = "Studica couldn’t load your account";
+pub const STUDICA_BODY: &str = "You were signed in, but Studica didn’t return your school or schedule details. Try again in a moment.";
 
 pub fn no_app_body() -> String {
     format!(

@@ -773,16 +773,25 @@ where
     }
 }
 
+/// Maps the detailed backend category (`real::login_error`) onto the login screen's states.
 fn login_error(error: &LoginDriveError) -> LoginError {
-    match error {
-        LoginDriveError::MitId(error) => LoginError::from(error),
-        LoginDriveError::Rejected => LoginError::Rejected,
-        LoginDriveError::Expired => LoginError::Expired,
-        LoginDriveError::Timeout => LoginError::Network,
-        LoginDriveError::Cancelled
-        | LoginDriveError::Auth(_)
-        | LoginDriveError::Real(_)
-        | LoginDriveError::StateMismatch => LoginError::Network,
+    use crate::real::LoginError as Detail;
+    match crate::real::login_error(error) {
+        Detail::Network | Detail::Cancelled => LoginError::Network,
+        Detail::Timeout => LoginError::Timeout,
+        Detail::Protocol { .. } => LoginError::Protocol,
+        Detail::StateMismatch | Detail::Authentication => LoginError::Verification,
+        Detail::TokenPersistence => LoginError::SessionSave,
+        Detail::AvailableSchools
+        | Detail::AuthorizationClaims
+        | Detail::StudentProfile
+        | Detail::ScheduleBootstrap => LoginError::Studica,
+        Detail::Rejected => LoginError::Rejected,
+        Detail::Expired => LoginError::Expired,
+        Detail::BotCheck => LoginError::BotCheck,
+        Detail::UnknownUser => LoginError::UnknownUser,
+        Detail::ParallelSessions => LoginError::ParallelSessions,
+        Detail::NoApp => LoginError::NoApp,
     }
 }
 

@@ -603,7 +603,8 @@ impl App {
             // Escape backs out of a pending challenge or error banner.
             let busy = self.login.kind().is_some()
                 || self.login.error.is_some()
-                || self.login.step == LoginStep::SigningIn;
+                || self.login.step == LoginStep::SigningIn
+                || self.login.step == LoginStep::School;
             if ev.key == Key::Escape && busy {
                 self.login_back();
                 return true;

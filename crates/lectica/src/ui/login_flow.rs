@@ -70,6 +70,16 @@ pub enum LoginError {
     ParallelSessions,
     /// The account has no MitID app authenticator.
     NoApp,
+    /// MitID or KMD did not answer in time.
+    Timeout,
+    /// MitID refused a request (an HTTP error from the protocol, not the network).
+    Protocol,
+    /// The sign-in could not be verified (OAuth state mismatch or a rejected code exchange).
+    Verification,
+    /// Sign-in succeeded but the session could not be saved in the OS credential store.
+    SessionSave,
+    /// Signed in, but Studica could not load the account (schools, permissions, profile).
+    Studica,
 }
 
 impl From<&MitIdError> for LoginError {
@@ -99,6 +109,11 @@ impl LoginError {
             LoginError::UnknownUser => strings::UNKNOWN_USER_TITLE,
             LoginError::ParallelSessions => strings::PARALLEL_TITLE,
             LoginError::NoApp => strings::NO_APP_TITLE,
+            LoginError::Timeout => strings::TIMEOUT_TITLE,
+            LoginError::Protocol => strings::PROTOCOL_TITLE,
+            LoginError::Verification => strings::VERIFICATION_TITLE,
+            LoginError::SessionSave => strings::SESSION_SAVE_TITLE,
+            LoginError::Studica => strings::STUDICA_TITLE,
         }
     }
 
@@ -112,6 +127,11 @@ impl LoginError {
             LoginError::UnknownUser => strings::UNKNOWN_USER_BODY.to_owned(),
             LoginError::ParallelSessions => strings::PARALLEL_BODY.to_owned(),
             LoginError::NoApp => strings::no_app_body(),
+            LoginError::Timeout => strings::TIMEOUT_BODY.to_owned(),
+            LoginError::Protocol => strings::protocol_body(),
+            LoginError::Verification => strings::VERIFICATION_BODY.to_owned(),
+            LoginError::SessionSave => strings::SESSION_SAVE_BODY.to_owned(),
+            LoginError::Studica => strings::STUDICA_BODY.to_owned(),
         }
     }
 }
