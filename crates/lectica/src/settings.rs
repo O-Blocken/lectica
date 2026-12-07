@@ -8,6 +8,22 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+/// Preferences and non-secret session identity shared with the real backend source.
+pub type SharedSettings = Arc<Mutex<Settings>>;
+
+pub fn shared(settings: Settings) -> SharedSettings {
+    Arc::new(Mutex::new(settings))
+}
+
+/// Recover the values even if another backend component panicked while holding the lock.
+pub fn lock(settings: &SharedSettings) -> MutexGuard<'_, Settings> {
+    match settings.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
 
 /// Load preferences without letting a missing or damaged file prevent startup.
 pub fn load(path: &Path) -> Settings {
@@ -53,6 +69,17 @@ pub struct Settings {
     pub sidebar_collapsed: bool,
     /// Schedule opens in week view (`true`) or day view (`false`); remembered between launches.
     pub week_view: bool,
+    /// Non-secret Studica school selection. Refresh tokens never belong in this file.
+    pub school_code: Option<String>,
+    /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
+    pub student_entity_id: Option<String>,
+}
+
+impl Settings {
+    pub fn clear_session_identity(&mut self) {
+        self.school_code = None;
+        self.student_entity_id = None;
+    }
 }
 
 impl Default for Settings {
@@ -62,6 +89,8 @@ impl Default for Settings {
             start_with_os: false,
             sidebar_collapsed: false,
             week_view: true,
+            school_code: None,
+            student_entity_id: None,
         }
     }
 }
@@ -117,6 +146,8 @@ mod tests {
             start_with_os: true,
             sidebar_collapsed: true,
             week_view: false,
+            school_code: Some("<school-code>".to_owned()),
+            student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);

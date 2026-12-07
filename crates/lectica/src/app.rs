@@ -124,13 +124,15 @@ pub struct App {
     pub settings_from: View,
     pub sync_status: SyncStatus,
     pub last_error: Option<String>,
-    backend: Option<BackendConnection>,
+    pub(crate) backend: Option<BackendConnection>,
     tray: Option<TrayController>,
-    notifications: NotificationDispatcher,
+    pub(crate) notifications: NotificationDispatcher,
     applied_settings: Settings,
     unseen_change_ids: Vec<i64>,
-    sign_out_sent: bool,
-    resume_needed: bool,
+    pub(crate) sign_out_sent: bool,
+    pub(crate) resume_needed: bool,
+    pub(crate) demo_mode: bool,
+    pub(crate) login_attempt: u64,
 }
 
 impl Default for App {
@@ -178,6 +180,8 @@ impl App {
             unseen_change_ids: Vec::new(),
             sign_out_sent: false,
             resume_needed: false,
+            demo_mode: true,
+            login_attempt: 0,
         }
     }
 
@@ -188,14 +192,33 @@ impl App {
         connection: BackendConnection,
         tray: Option<TrayController>,
         notifications: NotificationDispatcher,
+        demo_mode: bool,
+        startup_session: Session,
     ) -> App {
         let mut app = App::live_demo();
+        app.demo_mode = demo_mode;
+        app.login = if demo_mode {
+            Login::new()
+        } else {
+            Login::real()
+        };
         app.apply_settings(settings.clone());
         app.applied_settings = settings;
         app.backend = Some(connection);
         app.tray = tray;
         app.notifications = notifications;
         app.apply_snapshot(initial);
+        app.session = startup_session;
+        app.screen = if startup_session == Session::Active {
+            Screen::Main
+        } else {
+            Screen::Login
+        };
+        app.sign_out_sent = startup_session == Session::SignedOut;
+        app.resume_needed = startup_session == Session::Expired;
+        if startup_session == Session::Expired {
+            app.notifications.session_expired();
+        }
         app
     }
 
@@ -342,6 +365,9 @@ impl App {
 
     pub fn shutdown_backend(&mut self) {
         if let Some(backend) = &self.backend {
+            if !self.demo_mode {
+                backend.cancel_login(self.login_attempt);
+            }
             backend.send(BackendCommand::Shutdown);
         }
     }
@@ -418,16 +444,55 @@ impl App {
                     self.session = Session::Expired;
                     self.sync_status = SyncStatus::Paused;
                     self.resume_needed = true;
+                    self.open_login();
                     self.notifications.session_expired();
                     changed = true;
                 }
                 BackendEvent::SignedOut => {
                     self.session = Session::SignedOut;
                     self.sync_status = SyncStatus::Paused;
-                    self.resume_needed = true;
+                    self.settings.clear_session_identity();
+                    self.applied_settings.clear_session_identity();
+                    self.open_login();
                     changed = true;
                 }
+                BackendEvent::LoginPending { attempt, pending } => {
+                    if self.accept_login_attempt(attempt) {
+                        self.login
+                            .apply_poll(mitid_auth::PollOutcome::Pending(pending));
+                        changed = true;
+                    }
+                }
+                BackendEvent::LoginApproved { attempt } => {
+                    if self.accept_login_attempt(attempt) {
+                        self.login.signing_in();
+                        changed = true;
+                    }
+                }
+                BackendEvent::LoginReady { attempt } => {
+                    if self.accept_login_attempt(attempt) {
+                        self.finish_login();
+                        changed = true;
+                    }
+                }
+                BackendEvent::LoginFailed { attempt, error } => {
+                    if self.accept_login_attempt(attempt) {
+                        self.login.fail(error);
+                        changed = true;
+                    }
+                }
+                BackendEvent::SchoolSelection { attempt, schools } => {
+                    if !self.demo_mode && self.login_attempt == attempt {
+                        self.login.show_schools(schools);
+                        self.screen = Screen::Login;
+                        self.session = Session::Active;
+                        self.sync_status = SyncStatus::Paused;
+                        changed = true;
+                    }
+                }
                 BackendEvent::SettingsApplied(settings) => {
+                    self.settings.school_code = settings.school_code.clone();
+                    self.settings.student_entity_id = settings.student_entity_id.clone();
                     self.applied_settings = settings;
                 }
                 BackendEvent::Error(error) => {
@@ -444,6 +509,10 @@ impl App {
             changed = true;
         }
         changed
+    }
+
+    fn accept_login_attempt(&self, attempt: u64) -> bool {
+        !self.demo_mode && self.screen == Screen::Login && self.login_attempt == attempt
     }
 
     fn sync_session_with_backend(&mut self) {
@@ -503,7 +572,9 @@ impl App {
     pub fn handle_key(&mut self, ev: &KeyEvent) -> bool {
         if self.screen == Screen::Login {
             // Escape backs out of a pending challenge or error banner.
-            let busy = self.login.kind().is_some() || self.login.error.is_some();
+            let busy = self.login.kind().is_some()
+                || self.login.error.is_some()
+                || self.login.step == LoginStep::SigningIn;
             if ev.key == Key::Escape && busy {
                 self.login_back();
                 return true;
@@ -618,6 +689,30 @@ mod tests {
         key(Key::Text(s.to_owned()))
     }
 
+    fn real_app_with_backend() -> (
+        App,
+        tokio::sync::mpsc::Receiver<BackendCommand>,
+        tokio::sync::mpsc::Sender<BackendEvent>,
+    ) {
+        let (connection, commands, events) = BackendConnection::test_connection();
+        let now = demo::fixed_now();
+        let initial = SnapshotData {
+            snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+            changes: Vec::new(),
+            last_sync: None,
+        };
+        let app = App::with_backend(
+            initial,
+            Settings::default(),
+            connection,
+            None,
+            NotificationDispatcher::dry_run(),
+            false,
+            Session::Active,
+        );
+        (app, commands, events)
+    }
+
     #[test]
     fn number_keys_switch_views_and_reserved_numbers_do_nothing() {
         let mut app = App::fixed_demo();
@@ -704,5 +799,63 @@ mod tests {
         assert_eq!(history.len(), 2);
         assert!(history[0].detected_at >= history[1].detected_at);
         assert_eq!(app.high_priority_count(), 4);
+    }
+
+    #[test]
+    fn cancelled_login_drops_stale_challenge_and_completion_events() {
+        let (mut app, _commands, events) = real_app_with_backend();
+        app.session = Session::SignedOut;
+        app.open_login();
+        app.login.username = rune::TextEdit::new("synthetic-user");
+        assert!(app.login_continue());
+        assert_eq!(app.login.step, LoginStep::SigningIn);
+        app.login_back();
+        events
+            .try_send(BackendEvent::LoginPending {
+                attempt: 1,
+                pending: mitid_auth::flow::Pending {
+                    challenge: mitid_auth::AppChallenge::OpenApp,
+                    update_count: 0,
+                    repoll_after: Duration::ZERO,
+                },
+            })
+            .unwrap();
+        events
+            .try_send(BackendEvent::LoginReady { attempt: 1 })
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.screen, Screen::Login);
+        assert_eq!(app.login.step, LoginStep::Username);
+        assert!(app.login.challenge.is_none());
+        assert_ne!(app.session, Session::Active);
+    }
+
+    #[test]
+    fn startup_school_discovery_opens_the_picker_from_the_cached_schedule() {
+        let (mut app, _commands, events) = real_app_with_backend();
+        events
+            .try_send(BackendEvent::SchoolSelection {
+                attempt: 0,
+                schools: vec![crate::real::SchoolChoice {
+                    code: "school-one".to_owned(),
+                    name: "School Example".to_owned(),
+                }],
+            })
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.screen, Screen::Login);
+        assert_eq!(app.login.step, LoginStep::School);
+        assert_eq!(app.login.schools.len(), 1);
+    }
+
+    #[test]
+    fn refresh_expired_shows_login_and_posts_exactly_one_toast() {
+        let (mut app, _commands, events) = real_app_with_backend();
+        events.try_send(BackendEvent::SessionExpired).unwrap();
+        events.try_send(BackendEvent::SessionExpired).unwrap();
+        app.drain_backend();
+        assert_eq!(app.screen, Screen::Login);
+        assert_eq!(app.session, Session::Expired);
+        assert_eq!(app.notifications.session_expired_post_count(), 1);
     }
 }

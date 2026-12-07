@@ -3,6 +3,7 @@
 
 use crate::app::{App, Mode, Session, View};
 use crate::demo;
+use crate::real::SchoolChoice;
 use crate::ui::login_flow::{DemoStep, LoginError};
 
 fn base(s: &mut App) {
@@ -99,6 +100,27 @@ pub fn login_botcheck(s: &mut App) {
     s.login.error = Some(LoginError::BotCheck);
 }
 
+pub fn login_signing_in(s: &mut App) {
+    login_username(s);
+    s.login = crate::app::Login::real();
+    s.login.signing_in();
+}
+
+pub fn login_school(s: &mut App) {
+    login_username(s);
+    s.login = crate::app::Login::real();
+    s.login.show_schools(vec![
+        SchoolChoice {
+            code: "school-one".to_owned(),
+            name: "School Example One".to_owned(),
+        },
+        SchoolChoice {
+            code: "school-two".to_owned(),
+            name: "School Example Two".to_owned(),
+        },
+    ]);
+}
+
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
@@ -118,4 +140,6 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("login-rejected", login_rejected),
     ("login-expired", login_expired),
     ("login-botcheck", login_botcheck),
+    ("login-signing-in", login_signing_in),
+    ("login-school", login_school),
 ];

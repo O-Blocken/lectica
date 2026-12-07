@@ -59,10 +59,26 @@ cd lectica
 cargo run -p lectica
 ```
 
+A normal launch uses the real MitID login and Studica schedule source. Only the refresh token and its optional expiry are stored in the OS credential store; access tokens stay in memory. For the deterministic demo instead:
+
+```bash
+LECTICA_DEMO=1 cargo run -p lectica
+# Demo with schedule mutations every few polls (also implies demo mode):
+LECTICA_DEMO_CHANGES=1 cargo run -p lectica
+```
+
+For redacted login-hop and sync diagnostics (no credentials, identifiers or query values):
+
+```bash
+RUST_LOG=lectica=debug cargo run -p lectica
+```
+
+Headless scenes and tests always use demo state and never make network or OS credential-store calls.
+
 #### Run Offline Tests
 
 ```bash
-cargo test -p studica-api -p studica-core
+cargo test --workspace
 ```
 
 ### Documentation & Contributing
@@ -128,10 +144,26 @@ cd lectica
 cargo run -p lectica
 ```
 
+En almindelig start bruger den rigtige MitID-login og Studica-skemakilde. Kun refresh-tokenet og dets valgfrie udløbstid gemmes i operativsystemets nøglering; access tokens bliver kun i hukommelsen. Brug den deterministiske demo i stedet:
+
+```bash
+LECTICA_DEMO=1 cargo run -p lectica
+# Demo med skemaændringer (aktiverer også demotilstand):
+LECTICA_DEMO_CHANGES=1 cargo run -p lectica
+```
+
+For anonymiseret diagnostik af login-trin og synkronisering (uden legitimationsoplysninger, id'er eller forespørgselsværdier):
+
+```bash
+RUST_LOG=lectica=debug cargo run -p lectica
+```
+
+Headless-scener og tests bruger altid demodata og kalder aldrig netværket eller operativsystemets nøglering.
+
 #### Kør offline tests
 
 ```bash
-cargo test -p studica-api -p studica-core
+cargo test --workspace
 ```
 
 ### Dokumentation & bidrag

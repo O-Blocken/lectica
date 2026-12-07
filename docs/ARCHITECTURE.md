@@ -4,8 +4,9 @@
 
 > Status: early implementation. The workspace builds and its offline tests pass. The Studica schedule API,
 > KMD OAuth2 and the MitID-route login chain (Studica -> KMD identity -> Unilogin -> NemLog-in -> MitID) are
-> mapped from sanitized captures and implemented, but tested only offline: no live login has run yet, and the
-> desktop app still runs on its demo schedule source and scripted login.
+> mapped from sanitized captures and implemented. The desktop app wires the real login, token refresh and
+> Studica schedule source, with replayed fixtures and loopback mocks covering the full chain. No live login
+> has run yet. `LECTICA_DEMO=1` keeps the deterministic demo source and scripted login for demos and tests.
 > Update the "Current contents" column as files land. Rows marked *Planned* are paths the specs name that do not exist yet.
 
 | Path | Purpose | Current contents |
@@ -24,12 +25,12 @@
 | `docs/ARCHITECTURE.md` | Source of truth for the repository's current state (this file) | Project structure, dependencies, per-crate contents |
 | `docs/IDEA.md` | Product spec and the project's only roadmap: problem, vision, principles, v1.0 / v1.1+ features, open risks | Written |
 | `docs/DESIGN.md` | UI and visual design spec: tokens, themes, dashboard widgets, share configs, views, tray, shortcuts; follows IDEA.md's release targets | Written (draft) |
-| `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, auth model (KMD OAuth2 code + PKCE, bearer + school-code headers), mapped endpoints, unmapped areas (assignments, absence overview, refresh-token lifetime), fixture commands |
+| `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, auth model (KMD OAuth2 code + PKCE, bearer + school-code headers), mapped endpoints, Lectica's school/student bootstrap selection and its remaining ambiguity, unmapped areas (assignments, absence overview, refresh-token lifetime), fixture commands |
 | `docs/research/MITID_PROTOCOL.md` | MitID protocol as implemented in `mitid-auth`: the 28-hop login chain, steps, sources and licences, what the capture verified, what still needs a live test | Written |
 | `crates/mitid-auth/` | Pure-HTTP MitID login (SRP-6a, two-frame QR, code app) and the Studica login hop chain through KMD, Unilogin and NemLog-in. No UI | See below |
 | `crates/studica-api/` | Async Studica client, KMD OAuth2 client and typed DTOs (MIT, `LICENSE` in the crate) | See below |
 | `crates/studica-core/` | Schedule domain model, diff engine, notification coalescing, SQLite cache, poller, Studica schedule source | See below |
-| `crates/lectica/` | Rune desktop app | UI, background runtime and OS plumbing on a demo source; see below |
+| `crates/lectica/` | Rune desktop app | Real and demo backends, UI, background runtime and OS plumbing; see below |
 | `crates/lectica/src/config/` | Theme, dashboard and share-code parsing and clamping (v1.1+) | *Planned* |
 | `assets/fonts/`, `assets/icons/` | Bundled fonts and app/tray icons | Empty (Rune's embedded Inter, inline SVG icons, tray icons drawn in code) |
 | `fixtures/` | Anonymised offline JSON fixtures for API tests | `README.md` (rules), `session-plan.json`, `session-plan-custom-title.json`, `employee-names.json`, `room-designations.json`, `school-hour-entry-times.json`, `authorization-claims.json`, `available-schools.json`, `student-profile.json`; ids hashed consistently so they join |
@@ -47,7 +48,7 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | `mitid-auth` | `thiserror`, `serde`, `serde_json`, `reqwest` (rustls, cookies), `url`, `rand`, `tracing`, `sha2`, `hmac`, `aes-gcm`, `num-bigint`, `base64`, `hex`, `qrcode`, `html5gum` (HTML form parsing); dev: `tokio` |
 | `studica-api` | `thiserror`, `serde`, `serde_json`, `reqwest`, `url`, `tracing`, `httpdate`, `zeroize`, `base64`, `rand`, `sha2` (PKCE), `jiff`, `uuid` (correlation ids); dev: `wiremock`, `tokio` |
 | `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing`; dev: `wiremock` |
-| `lectica` | `studica-core`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `toml`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile` |
+| `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; dev: `wiremock`, `num-bigint` |
 
 Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
 
@@ -99,19 +100,21 @@ Endpoints and field names live only under `src/models/`; see `docs/research/STUD
 
 | File | Contents |
 | --- | --- |
-| `src/main.rs` | Entry point: single instance, tray, toasts and the backend start only for real (non-headless) runs |
-| `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape); `poll` drains backend events |
-| `src/backend.rs` | Background thread with a Tokio runtime owning the `ScheduleSource`, `Poller`, SQLite `Cache`, token store and settings saves; talks to the UI over channels and wakes Rune. Uses core baseline, scheduling and pause outcomes without duplicating them. `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it every few polls) |
-| `src/settings.rs` | `Settings` and its TOML persistence (`settings.toml` in the config dir; atomic save, corrupt file falls back to defaults) |
-| `src/platform/` | `tray.rs` (next-class header, menu, alert icon), `notify.rs` (toasts, one session-expired toast), `keyring.rs` (`TokenStore`), `autostart.rs` (opt-in login item) |
+| `src/main.rs` | Entry point: single instance, tray, toasts and backend start only for non-headless runs. Real mode is the default; `LECTICA_DEMO=1` selects demo mode and `LECTICA_DEMO_CHANGES=1` implies it |
+| `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape); `poll` drains backend events, applies startup session state, school selection and attempt-scoped login outcomes, and opens login on expiry/sign-out |
+| `src/backend.rs` | One background thread and Tokio runtime owning `AppSource` (`Demo` or boxed `Real`), `Poller`, SQLite `Cache`, token store and shared settings. UI commands/events use channels plus a dedicated attempt-numbered login-cancellation channel. Runs the real login driver and silent session bootstrap; `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it) |
+| `src/real.rs` | Real session controller and source: PKCE/`StudicaLogin` driver with state validation, redacted hop diagnostics, in-memory access tokens, refresh-token persistence and rotation, silent/near-expiry/401 refresh, school discovery and profile-verified student entity selection. `RealSource` delegates to core's `StudicaSource`; sign-out drops secrets and cached identity |
+| `src/real/tests.rs` | Offline integration tests replaying `mitid-auth`'s synthetic chain and using loopback `wiremock` OAuth/Studica endpoints plus in-memory credentials: end-to-end schedule poll, state mismatch, cancellation, refresh/rotation/expiry, 401 retry, multiple schools and sign-out |
+| `src/settings.rs` | `Settings` and atomic TOML persistence (`settings.toml` in the config dir; corrupt file falls back to defaults). Stores preferences and only non-secret school/student-entity IDs, never tokens or usernames; shared with the real source |
+| `src/platform/` | `tray.rs` (next-class header, menu, alert icon), `notify.rs` (toasts, one session-expired toast), `keyring.rs` (`TokenStore`: versioned refresh token plus optional absolute expiry in the OS credential store, redacted `Debug`), `autostart.rs` (opt-in login item) |
 | `src/timeline.rs` | ISO weeks, the auto-expanding hour axis, lane layout for overlapping lessons, change marks per lesson |
 | `src/demo.rs` | Fake demo week and change events covering all six variants |
-| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `week-rail`, `settings`, `login-username`, `login-openapp`, `login-codeapp`, `login-qr`, `login-qr-b`, `login-approving`, `login-rejected`, `login-expired`, `login-botcheck` |
+| `src/scenes.rs` | Headless scenes: `week`, `day`, `detail`, `changes`, `assignments`, `expired`, `week-rail`, `settings`, `login-username`, `login-openapp`, `login-codeapp`, `login-qr`, `login-qr-b`, `login-approving`, `login-rejected`, `login-expired`, `login-botcheck`, `login-signing-in`, `login-school` |
 | `src/ui/theme.rs` | Semantic dark-mode tokens and type scale |
 | `src/ui/shell.rs`, `widgets.rs` | Sidebar (collapsible to the 56 px rail), top bar, shared controls (segmented toggle, buttons, badges, icons) |
 | `src/ui/schedule.rs`, `detail.rs` | Week grid and day view; lesson detail slide-over |
 | `src/ui/changes.rs`, `assignments.rs`, `settings.rs` | Change log; assignments empty state; Settings view (notifications, opt-in autostart, default week view, sign out, about) |
-| `src/ui/login.rs`, `login_flow.rs` | MitID login screens and their state, using `mitid-auth`'s `AppChallenge`/`CodeAppChallenge`/`PollOutcome`/`MitIdError` directly; real two-frame QR from `QrFrames`; scripted demo flow, no network |
-| `src/ui/tests.rs` | `rune::Runtime` tests for navigation, keys and the slide-over |
+| `src/ui/login.rs`, `login_flow.rs` | MitID screens and state using `AppChallenge`/`CodeAppChallenge`/`PollOutcome`/`MitIdError` directly; real two-frame QR, signing-in progress and multi-school picker. Real outcomes are attempt-scoped so Cancel drops stale events; deterministic scripted flow and demo controls remain in demo mode |
+| `src/ui/tests.rs` | `rune::Runtime` tests for navigation, keys, login states and the slide-over |
 
-Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. The live app polls the demo source through `studica-core`; the login screens are not yet connected to `StudicaLogin`, and `StudicaSource` is not yet wired in.
+Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. Headless scenes and tests always use deterministic demo state and never touch the OS credential store or network. Normal launches use the real backend; `LECTICA_DEMO=1` selects the demo source and scripted login. `RUST_LOG=lectica=debug` logs static login-hop names/hosts/statuses and schedule-sync outcome categories without credentials, identifiers, paths with session IDs, or query values.

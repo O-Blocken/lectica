@@ -10,6 +10,8 @@
 //! pinned by the demo controls). It never performs a request and uses a made-up channel binding.
 
 use crate::app::{App, Screen, Session, View};
+use crate::backend::BackendCommand;
+use crate::real::SchoolChoice;
 use mitid_auth::flow::CodeAppChallenge;
 use mitid_auth::qr::QrFrames;
 use mitid_auth::{AppChallenge, MitIdError, PollOutcome};
@@ -34,8 +36,12 @@ const APPROVING_SECS: f64 = 3.0;
 pub enum LoginStep {
     /// Asking for the MitID username.
     Username,
+    /// Running the broker chain before the first challenge, or exchanging the approved code.
+    SigningIn,
     /// Waiting on the MitID app; `Login::challenge` says what to show.
     Challenge,
+    /// The access token offers more than one school.
+    School,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +78,10 @@ impl From<&MitIdError> for LoginError {
             MitIdError::IdentityNotFound => LoginError::UnknownUser,
             MitIdError::ParallelSessions => LoginError::ParallelSessions,
             MitIdError::AppAuthenticatorUnavailable => LoginError::NoApp,
+            MitIdError::AuthenticationRejected { .. } | MitIdError::UserCancelled { .. } => {
+                LoginError::Rejected
+            }
+            MitIdError::AuthenticationExpired { .. } => LoginError::Expired,
             _ => LoginError::Network,
         }
     }
@@ -184,6 +194,8 @@ pub struct Login {
     update_count: u64,
     /// Clock reading when the current challenge appeared.
     entered: Option<f64>,
+    /// Non-secret choices supplied by AvailableSchools.
+    pub schools: Vec<SchoolChoice>,
 }
 
 impl Login {
@@ -198,7 +210,15 @@ impl Login {
             demo_controls: true,
             update_count: 0,
             entered: None,
+            schools: Vec::new(),
         }
+    }
+
+    pub fn real() -> Login {
+        let mut login = Login::new();
+        login.auto = false;
+        login.demo_controls = false;
+        login
     }
 
     pub fn kind(&self) -> Option<ChallengeKind> {
@@ -229,10 +249,30 @@ impl Login {
         self.set_challenge(AppChallenge::OpenApp);
     }
 
+    /// Real mode shows progress until the backend produces the first server challenge.
+    pub fn signing_in(&mut self) {
+        self.error = None;
+        self.challenge = None;
+        self.schools.clear();
+        self.step = LoginStep::SigningIn;
+        self.auto = false;
+        self.entered = None;
+    }
+
+    pub fn show_schools(&mut self, schools: Vec<SchoolChoice>) {
+        self.error = None;
+        self.challenge = None;
+        self.schools = schools;
+        self.step = LoginStep::School;
+        self.auto = false;
+        self.entered = None;
+    }
+
     /// Back to the username step, dropping any challenge and error.
     pub fn cancel(&mut self) {
         self.error = None;
         self.challenge = None;
+        self.schools.clear();
         self.step = LoginStep::Username;
         self.entered = None;
     }
@@ -243,12 +283,14 @@ impl Login {
         }
         self.step = LoginStep::Challenge;
         self.error = None;
+        self.schools.clear();
         self.challenge = Some(challenge);
         self.entered = None;
     }
 
-    fn fail(&mut self, error: LoginError) {
+    pub(crate) fn fail(&mut self, error: LoginError) {
         self.challenge = None;
+        self.schools.clear();
         self.step = LoginStep::Username;
         self.error = Some(error);
         self.entered = None;
@@ -398,19 +440,63 @@ impl DemoStep {
 }
 
 impl App {
+    fn fresh_login(&self) -> Login {
+        if self.demo_mode {
+            Login::new()
+        } else {
+            Login::real()
+        }
+    }
+
     /// "Continue" on the username step: starts the flow when a username is present. `true` when
     /// it started (the caller then wakes `poll` so timers begin).
     pub fn login_continue(&mut self) -> bool {
         if !self.login.can_continue() {
             return false;
         }
-        self.login.begin();
-        true
+        if self.demo_mode || self.backend.is_none() {
+            self.login.begin();
+            return true;
+        }
+        let attempt = self.login_attempt.wrapping_add(1);
+        let username = self.login.username.text.trim().to_owned();
+        let started = self
+            .backend
+            .as_ref()
+            .is_some_and(|backend| backend.send(BackendCommand::StartLogin { attempt, username }));
+        if started {
+            self.login_attempt = attempt;
+            self.login.signing_in();
+        }
+        started
     }
 
     /// Leaves the challenge (or dismisses an error banner) and returns to the username step.
     pub fn login_back(&mut self) {
+        if !self.demo_mode {
+            if let Some(backend) = &self.backend {
+                backend.cancel_login(self.login_attempt);
+            }
+            // Invalidate every outcome the cancelled driver may already have queued.
+            self.login_attempt = self.login_attempt.wrapping_add(1);
+        }
         self.login.cancel();
+    }
+
+    /// Select one of the schools returned by AvailableSchools.
+    pub fn select_school(&mut self, code: String) -> bool {
+        if self.demo_mode {
+            return false;
+        }
+        let attempt = self.login_attempt;
+        let sent = self
+            .backend
+            .as_ref()
+            .is_some_and(|backend| backend.send(BackendCommand::SelectSchool { attempt, code }));
+        if sent {
+            self.login.signing_in();
+        }
+        sent
     }
 
     /// The banner's Retry: starts over with the typed username, or just clears the banner when
@@ -446,15 +532,25 @@ impl App {
 
     /// Sign-in succeeded: into the app shell with a live session.
     pub fn finish_login(&mut self) {
-        self.login = Login::new();
+        self.login = self.fresh_login();
         self.screen = Screen::Main;
         self.session = Session::Active;
+        self.resume_needed = false;
+        self.sign_out_sent = false;
+        self.notifications.session_restored();
     }
 
     /// "Sign out": drops the session and shows the login screen. The backend clears the stored
     /// credentials when it sees [`Session::SignedOut`].
     pub fn sign_out(&mut self) {
-        self.login = Login::new();
+        if !self.demo_mode
+            && let Some(backend) = &self.backend
+        {
+            backend.cancel_login(self.login_attempt);
+        }
+        self.login_attempt = self.login_attempt.wrapping_add(1);
+        self.login = self.fresh_login();
+        self.settings.clear_session_identity();
         self.session = Session::SignedOut;
         self.view = View::Schedule;
         self.selected = None;
@@ -603,6 +699,18 @@ mod tests {
             (MitIdError::IdentityNotFound, LoginError::UnknownUser),
             (MitIdError::ParallelSessions, LoginError::ParallelSessions),
             (MitIdError::AppAuthenticatorUnavailable, LoginError::NoApp),
+            (
+                MitIdError::AuthenticationRejected { step: "test" },
+                LoginError::Rejected,
+            ),
+            (
+                MitIdError::UserCancelled { step: "test" },
+                LoginError::Rejected,
+            ),
+            (
+                MitIdError::AuthenticationExpired { step: "test" },
+                LoginError::Expired,
+            ),
             (MitIdError::InvalidPollUrl, LoginError::Network),
         ];
         for (error, want) in cases {

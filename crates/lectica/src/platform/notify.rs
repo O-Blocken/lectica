@@ -29,11 +29,25 @@ pub struct NotificationDispatcher<S = RuneToastSink> {
     sink: S,
     next_id: u64,
     session_expired_active: bool,
+    #[cfg(test)]
+    dry_run: bool,
+    #[cfg(test)]
+    session_expired_posts: usize,
 }
 
 impl Default for NotificationDispatcher<RuneToastSink> {
     fn default() -> Self {
         Self::new(RuneToastSink)
+    }
+}
+
+#[cfg(test)]
+impl NotificationDispatcher<RuneToastSink> {
+    pub fn dry_run() -> Self {
+        Self {
+            dry_run: true,
+            ..Self::default()
+        }
     }
 }
 
@@ -43,6 +57,10 @@ impl<S: ToastSink> NotificationDispatcher<S> {
             sink,
             next_id: 0,
             session_expired_active: false,
+            #[cfg(test)]
+            dry_run: false,
+            #[cfg(test)]
+            session_expired_posts: 0,
         }
     }
 
@@ -68,6 +86,13 @@ impl<S: ToastSink> NotificationDispatcher<S> {
             return;
         }
         self.session_expired_active = true;
+        #[cfg(test)]
+        {
+            self.session_expired_posts += 1;
+            if self.dry_run {
+                return;
+            }
+        }
         let posted = self.sink.post(
             "session-expired",
             "Session expired",
@@ -78,6 +103,11 @@ impl<S: ToastSink> NotificationDispatcher<S> {
 
     pub fn session_restored(&mut self) {
         self.session_expired_active = false;
+    }
+
+    #[cfg(test)]
+    pub fn session_expired_post_count(&self) -> usize {
+        self.session_expired_posts
     }
 }
 

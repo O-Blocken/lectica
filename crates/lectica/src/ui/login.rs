@@ -47,6 +47,8 @@ pub fn login(s: &App, t: &Theme) -> El {
         (LoginStep::Challenge, Some(challenge)) => {
             card.child(challenge_step(l, t, challenge).key("login/step-challenge"))
         }
+        (LoginStep::SigningIn, _) => card.child(signing_in_step(t).key("login/step-signing-in")),
+        (LoginStep::School, _) => card.child(school_step(s, t).key("login/step-school")),
         _ => card.child(username_step(s, t).key("login/step-username")),
     };
 
@@ -90,6 +92,8 @@ fn heading(l: &Login, t: &Theme) -> El {
                 ChallengeKind::AwaitingApproval => "Approve in the MitID app",
             },
         ),
+        (LoginStep::SigningIn, _) => ("Secure MitID login", "Signing in…"),
+        (LoginStep::School, _) => ("One more step", "Choose your school"),
         _ => ("Step 1 of 2", "Sign in with MitID"),
     };
     col()
@@ -162,6 +166,62 @@ fn username_step(s: &App, t: &Theme) -> El {
                         .color(t.text_secondary),
                 ),
         )
+}
+
+fn signing_in_step(t: &Theme) -> El {
+    col()
+        .center()
+        .gap(space::S3)
+        .child(phone_tile(t))
+        .child(caption(
+            t,
+            "Opening the secure Studica and MitID login. Your username is kept only in memory.",
+        ))
+        .child(progress(t))
+        .child(
+            button(t, "login/back", "Cancel", ButtonKind::Ghost)
+                .w_full()
+                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                    s.login_back();
+                    tx.focus_when_shown("login/username", false);
+                }),
+        )
+}
+
+fn school_step(s: &App, t: &Theme) -> El {
+    let mut schools = col().w_full().gap(space::S2);
+    for school in &s.login.schools {
+        let code = school.code.clone();
+        let name = if school.name.trim().is_empty() {
+            "Studica school"
+        } else {
+            school.name.as_str()
+        };
+        schools = schools.child(
+            button(
+                t,
+                &format!("login/school/{}", school.code),
+                name,
+                ButtonKind::Ghost,
+            )
+            .key(format!("login/school/{}", school.code))
+            .w_full()
+            .border(1.0, t.border_subtle)
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                if s.select_school(code.clone()) {
+                    kick(tx);
+                }
+            }),
+        );
+    }
+    col()
+        .w_full()
+        .gap(space::S3)
+        .child(caption(
+            t,
+            "This account can access more than one school. Choose the one whose schedule Lectica should sync.",
+        ))
+        .child(schools)
 }
 
 fn challenge_step(l: &Login, t: &Theme, challenge: &AppChallenge) -> El {

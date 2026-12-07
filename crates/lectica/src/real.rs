@@ -1,0 +1,690 @@
+//! Real Studica authentication and schedule-source wiring.
+//!
+//! The backend thread owns this module's state. Access tokens live only in memory; the refresh
+//! token (and optional expiry) is persisted through `TokenStore`. School and student entity IDs
+//! are non-secret and live in `settings.toml`.
+
+use crate::app::Session as AppSession;
+use crate::backend::{BackendEvent, Wake};
+use crate::platform::keyring::{SessionToken, TokenStore, TokenStoreError};
+use crate::settings::{self, SharedSettings};
+use jiff::civil::Date;
+use mitid_auth::flow::{Pending, PollOutcome};
+use mitid_auth::transport::{
+    HttpRequest, HttpResponse, HttpTransport, ReqwestTransport, TransportError,
+};
+use mitid_auth::{MitIdError, StudicaLogin};
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+use studica_api::auth::{AuthError, OAuthClient, OAuthConfig, PkceVerifier, TokenSet};
+use studica_api::models::permission::AvailableSchool;
+use studica_api::{ApiError, ClientConfig, StudicaClient};
+use studica_core::StudicaSource;
+use studica_core::model::ScheduleSnapshot;
+use studica_core::poller::{ScheduleSource, SourceError};
+use thiserror::Error;
+use tokio::sync::{Mutex as AsyncMutex, mpsc};
+use url::Url;
+
+const REDIRECT_URI: &str = "https://app.studica.dk/";
+const STUDICA_BASE_URL: &str = "https://app.studica.dk/";
+const ACCESS_TOKEN_REFRESH_SKEW: Duration = Duration::from_secs(60);
+
+#[derive(Clone)]
+pub struct RealEndpoints {
+    oauth: OAuthConfig,
+    api_base: Url,
+    redirect_uri: Url,
+}
+
+impl RealEndpoints {
+    pub fn production() -> Result<Self, RealError> {
+        let redirect_uri = Url::parse(REDIRECT_URI).map_err(|_| AuthError::Build)?;
+        let api_base = Url::parse(STUDICA_BASE_URL).map_err(|_| AuthError::Build)?;
+        Ok(Self {
+            oauth: OAuthConfig::studica(redirect_uri.clone()),
+            api_base,
+            redirect_uri,
+        })
+    }
+
+    #[cfg(test)]
+    fn for_test(authorize_url: Url, token_url: Url, api_base: Url) -> Self {
+        let redirect_uri = Url::parse(REDIRECT_URI).unwrap();
+        Self {
+            oauth: OAuthConfig::studica(redirect_uri.clone())
+                .with_endpoints(authorize_url, token_url),
+            api_base,
+            redirect_uri,
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum RealError {
+    #[error(transparent)]
+    TokenStore(#[from] TokenStoreError),
+    #[error(transparent)]
+    Auth(#[from] AuthError),
+    #[error(transparent)]
+    Api(#[from] ApiError),
+    #[error("session identity settings could not be saved: {0}")]
+    Settings(#[from] io::Error),
+    #[error("the Studica account has no available school")]
+    NoSchool,
+    #[error("no Studica student schedule could be verified for this account")]
+    NoStudent,
+    #[error("the selected school is not available for this account")]
+    InvalidSchool,
+    #[error("Studica did not return a refresh token")]
+    MissingRefreshToken,
+    #[error("school selection is still required")]
+    SchoolSelectionRequired,
+}
+
+impl RealError {
+    pub fn source_error(&self) -> SourceError {
+        match self {
+            Self::Auth(AuthError::RefreshTokenExpired) | Self::Api(ApiError::Unauthorized) => {
+                SourceError::Unauthorized
+            }
+            Self::Api(ApiError::RateLimited { .. }) => SourceError::RateLimited,
+            Self::Auth(AuthError::Network)
+            | Self::Api(ApiError::Network { .. })
+            | Self::Api(ApiError::Http {
+                status: 500..=599, ..
+            }) => SourceError::Transient,
+            _ => SourceError::Other,
+        }
+    }
+
+    pub fn is_session_expired(&self) -> bool {
+        self.source_error() == SourceError::Unauthorized
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchoolChoice {
+    pub code: String,
+    pub name: String,
+}
+
+impl From<AvailableSchool> for SchoolChoice {
+    fn from(school: AvailableSchool) -> Self {
+        Self {
+            code: school.school_code,
+            name: school.school_name,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prepare {
+    Ready,
+    Schools(Vec<SchoolChoice>),
+    SignedOut,
+}
+
+struct RealState {
+    tokens: Option<TokenSet>,
+    stored_refresh: Option<SessionToken>,
+    source: Option<StudicaSource>,
+    pending_schools: Vec<SchoolChoice>,
+    next_error: Option<SourceError>,
+}
+
+#[derive(Clone)]
+pub struct RealControl {
+    inner: Arc<AsyncMutex<RealState>>,
+    oauth: Arc<OAuthClient>,
+    endpoints: RealEndpoints,
+    settings: SharedSettings,
+    settings_path: Option<PathBuf>,
+    token_store: TokenStore,
+}
+
+impl RealControl {
+    pub fn new(
+        endpoints: RealEndpoints,
+        settings: SharedSettings,
+        settings_path: Option<PathBuf>,
+        token_store: TokenStore,
+    ) -> Result<(Self, AppSession), RealError> {
+        let oauth = OAuthClient::new(endpoints.oauth.clone())?;
+        let (stored_refresh, startup) = match token_store.load() {
+            Ok(None) => (None, AppSession::SignedOut),
+            Ok(Some(token)) if token.is_expired() => (Some(token), AppSession::Expired),
+            Ok(Some(token)) => (Some(token), AppSession::Active),
+            Err(_) => {
+                tracing::warn!("stored refresh token could not be read; login is required");
+                (None, AppSession::Expired)
+            }
+        };
+        let control = Self {
+            inner: Arc::new(AsyncMutex::new(RealState {
+                tokens: None,
+                stored_refresh,
+                source: None,
+                pending_schools: Vec::new(),
+                next_error: None,
+            })),
+            oauth: Arc::new(oauth),
+            endpoints,
+            settings,
+            settings_path,
+            token_store,
+        };
+        Ok((control, startup))
+    }
+
+    pub async fn install_tokens(&self, tokens: TokenSet) -> Result<(), RealError> {
+        let mut state = self.inner.lock().await;
+        let stored = session_token(&tokens, None)?;
+        self.token_store.save(&stored)?;
+        state.stored_refresh = Some(stored);
+        state.tokens = Some(tokens);
+        state.source = None;
+        state.pending_schools.clear();
+        state.next_error = None;
+        Ok(())
+    }
+
+    pub async fn prepare(&self) -> Result<Prepare, RealError> {
+        let mut state = self.inner.lock().await;
+        state.next_error = None;
+        if state.tokens.is_none() && state.stored_refresh.is_none() {
+            return Ok(Prepare::SignedOut);
+        }
+        self.refresh_locked(&mut state, false).await?;
+        self.ensure_source_locked(&mut state).await
+    }
+
+    pub async fn fail_next(&self, error: SourceError) {
+        self.inner.lock().await.next_error = Some(error);
+    }
+
+    pub async fn select_school(&self, code: &str) -> Result<(), RealError> {
+        let selected = {
+            let mut state = self.inner.lock().await;
+            let selected = state
+                .pending_schools
+                .iter()
+                .find(|school| school.code == code)
+                .cloned()
+                .ok_or(RealError::InvalidSchool)?;
+            state.pending_schools.clear();
+            state.source = None;
+            selected
+        };
+        {
+            let mut settings = settings::lock(&self.settings);
+            settings.school_code = Some(selected.code);
+            settings.student_entity_id = None;
+            self.save_settings(&settings)?;
+        }
+        Ok(())
+    }
+
+    pub async fn sign_out(&self) -> Result<(), RealError> {
+        let delete_result = self.token_store.delete();
+        {
+            let mut state = self.inner.lock().await;
+            state.tokens = None;
+            state.stored_refresh = None;
+            state.source = None;
+            state.pending_schools.clear();
+            state.next_error = None;
+        }
+        let settings_result = {
+            let mut settings = settings::lock(&self.settings);
+            settings.clear_session_identity();
+            self.save_settings(&settings)
+        };
+        delete_result?;
+        settings_result?;
+        Ok(())
+    }
+
+    async fn take_next_error(&self) -> Option<SourceError> {
+        self.inner.lock().await.next_error.take()
+    }
+
+    async fn refresh_locked(&self, state: &mut RealState, force: bool) -> Result<(), RealError> {
+        let fresh = state
+            .tokens
+            .as_ref()
+            .is_some_and(|tokens| tokens.expires_at() > Instant::now() + ACCESS_TOKEN_REFRESH_SKEW);
+        if fresh && !force {
+            return Ok(());
+        }
+        let previous_expiry = state
+            .stored_refresh
+            .as_ref()
+            .and_then(SessionToken::refresh_expires_at);
+        let refresh_token = state
+            .tokens
+            .as_ref()
+            .and_then(TokenSet::refresh_token)
+            .map(str::to_owned)
+            .or_else(|| {
+                state
+                    .stored_refresh
+                    .as_ref()
+                    .map(|token| token.expose_secret().to_owned())
+            });
+        let Some(refresh_token) = refresh_token else {
+            return Err(RealError::MissingRefreshToken);
+        };
+        if state
+            .stored_refresh
+            .as_ref()
+            .is_some_and(SessionToken::is_expired)
+        {
+            self.expire_locked(state);
+            return Err(AuthError::RefreshTokenExpired.into());
+        }
+        tracing::debug!(forced = force, "oauth refresh started");
+        let tokens = match self.oauth.refresh(&refresh_token).await {
+            Ok(tokens) => tokens,
+            Err(AuthError::RefreshTokenExpired) => {
+                self.expire_locked(state);
+                tracing::debug!(forced = force, status = "expired", "oauth refresh failed");
+                return Err(AuthError::RefreshTokenExpired.into());
+            }
+            Err(error) => {
+                tracing::debug!(forced = force, status = "error", "oauth refresh failed");
+                return Err(error.into());
+            }
+        };
+        let stored = session_token(&tokens, previous_expiry)?;
+        self.token_store.save(&stored)?;
+        state.stored_refresh = Some(stored);
+        state.tokens = Some(tokens);
+        state.source = None;
+        tracing::debug!("oauth refresh succeeded; rotated refresh token persisted");
+        Ok(())
+    }
+
+    fn expire_locked(&self, state: &mut RealState) {
+        state.tokens = None;
+        state.stored_refresh = None;
+        state.source = None;
+        if self.token_store.delete().is_err() {
+            tracing::warn!("expired refresh token could not be deleted from the credential store");
+        }
+    }
+
+    async fn ensure_source_locked(&self, state: &mut RealState) -> Result<Prepare, RealError> {
+        if state.source.is_some() {
+            return Ok(Prepare::Ready);
+        }
+        let session = state
+            .tokens
+            .as_ref()
+            .ok_or(AuthError::RefreshTokenExpired)?
+            .session();
+        let (cached_school, cached_entity) = {
+            let settings = settings::lock(&self.settings);
+            (
+                settings.school_code.clone(),
+                settings.student_entity_id.clone(),
+            )
+        };
+
+        let school = match cached_school {
+            Some(school) => school,
+            None => {
+                let discovery = StudicaClient::new(
+                    ClientConfig::new(self.endpoints.api_base.clone()),
+                    session.clone(),
+                )?;
+                let schools = discovery.available_schools().await?;
+                let choices: Vec<SchoolChoice> =
+                    schools.into_iter().map(SchoolChoice::from).collect();
+                match choices.as_slice() {
+                    [] => return Err(RealError::NoSchool),
+                    [school] => school.code.clone(),
+                    _ => {
+                        state.pending_schools = choices.clone();
+                        return Ok(Prepare::Schools(choices));
+                    }
+                }
+            }
+        };
+
+        let client = StudicaClient::new(
+            ClientConfig::new(self.endpoints.api_base.clone()).with_school_code(school.clone()),
+            session,
+        )?;
+        let entity = match cached_entity {
+            Some(entity) => entity,
+            None => {
+                let claims = client.authorization_claims().await?;
+                if !claims.school_code.is_empty() && claims.school_code != school {
+                    return Err(RealError::NoStudent);
+                }
+                let mut candidates = Vec::new();
+                for role in claims.user_roles {
+                    if !role.entity_id.is_empty() && !candidates.contains(&role.entity_id) {
+                        candidates.push(role.entity_id);
+                    }
+                }
+                let mut verified = None;
+                for candidate in candidates {
+                    match client.student_profile_for_student(&candidate).await {
+                        Ok(profile)
+                            if profile.id == candidate
+                                && (profile.school_code.is_empty()
+                                    || profile.school_code == school) =>
+                        {
+                            verified = Some(profile.id);
+                            break;
+                        }
+                        Ok(_) => {}
+                        Err(ApiError::Http {
+                            status: 400..=499, ..
+                        }) => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+                verified.ok_or(RealError::NoStudent)?
+            }
+        };
+
+        {
+            let mut settings = settings::lock(&self.settings);
+            settings.school_code = Some(school);
+            settings.student_entity_id = Some(entity.clone());
+            self.save_settings(&settings)?;
+        }
+        state.source = Some(StudicaSource::new(client, entity));
+        tracing::debug!("studica school and student schedule identity verified");
+        Ok(Prepare::Ready)
+    }
+
+    fn save_settings(&self, values: &crate::settings::Settings) -> Result<(), RealError> {
+        if let Some(path) = &self.settings_path {
+            settings::save(path, values)?;
+        }
+        Ok(())
+    }
+
+    async fn fetch_ready(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
+        let state = self.inner.lock().await;
+        let source = state.source.as_ref().ok_or(SourceError::Unauthorized)?;
+        source.fetch(from, to).await
+    }
+
+    async fn force_refresh(&self) -> Result<(), RealError> {
+        let mut state = self.inner.lock().await;
+        self.refresh_locked(&mut state, true).await?;
+        match self.ensure_source_locked(&mut state).await? {
+            Prepare::Ready => Ok(()),
+            Prepare::Schools(_) => Err(RealError::SchoolSelectionRequired),
+            Prepare::SignedOut => Err(AuthError::RefreshTokenExpired.into()),
+        }
+    }
+
+    #[cfg(test)]
+    async fn has_access_token(&self) -> bool {
+        self.inner.lock().await.tokens.is_some()
+    }
+}
+
+fn session_token(
+    tokens: &TokenSet,
+    fallback_expiry: Option<SystemTime>,
+) -> Result<SessionToken, RealError> {
+    let refresh = tokens
+        .refresh_token()
+        .filter(|token| !token.is_empty())
+        .ok_or(RealError::MissingRefreshToken)?;
+    let expiry = instant_to_system_time(tokens.refresh_token_expires_at()).or(fallback_expiry);
+    Ok(SessionToken::with_refresh_expiry(refresh, expiry))
+}
+
+fn instant_to_system_time(instant: Option<Instant>) -> Option<SystemTime> {
+    instant.map(|deadline| {
+        let now = Instant::now();
+        let system_now = SystemTime::now();
+        if deadline >= now {
+            system_now
+                .checked_add(deadline.duration_since(now))
+                .unwrap_or(system_now)
+        } else {
+            system_now
+                .checked_sub(now.duration_since(deadline))
+                .unwrap_or(system_now)
+        }
+    })
+}
+
+#[derive(Clone)]
+pub struct RealSource {
+    control: RealControl,
+}
+
+impl RealSource {
+    pub fn new(control: RealControl) -> Self {
+        Self { control }
+    }
+
+    async fn fetch_snapshot(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
+        if let Some(error) = self.control.take_next_error().await {
+            return Err(error);
+        }
+        match self.control.prepare().await {
+            Ok(Prepare::Ready) => {}
+            Ok(Prepare::SignedOut) => return Err(SourceError::Unauthorized),
+            Ok(Prepare::Schools(_)) => return Err(SourceError::Other),
+            Err(error) => return Err(error.source_error()),
+        }
+        let first = self.control.fetch_ready(from, to).await;
+        if first != Err(SourceError::Unauthorized) {
+            return first;
+        }
+        tracing::debug!("studica request was unauthorized; forcing one oauth refresh");
+        self.control
+            .force_refresh()
+            .await
+            .map_err(|error| error.source_error())?;
+        self.control.fetch_ready(from, to).await
+    }
+}
+
+impl ScheduleSource for RealSource {
+    fn fetch(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
+        self.fetch_snapshot(from, to)
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum LoginDriveError {
+    #[error("login cancelled")]
+    Cancelled,
+    #[error(transparent)]
+    MitId(#[from] MitIdError),
+    #[error(transparent)]
+    Auth(#[from] AuthError),
+    #[error(transparent)]
+    Real(#[from] RealError),
+    #[error("OAuth callback state did not match the request")]
+    StateMismatch,
+    #[error("MitID rejected the approval")]
+    Rejected,
+    #[error("MitID approval expired")]
+    Expired,
+}
+
+pub struct LoginSink {
+    pub events: mpsc::Sender<BackendEvent>,
+    pub wake: Wake,
+}
+
+/// Run one complete username-to-Studica-source login. Dropping this future aborts the chain.
+pub async fn drive_login<T, F>(
+    control: RealControl,
+    transport: T,
+    random_source: F,
+    attempt: u64,
+    username: &str,
+    cancel: &mut mpsc::Receiver<u64>,
+    sink: LoginSink,
+) -> Result<Prepare, LoginDriveError>
+where
+    T: HttpTransport + Send + Sync + 'static,
+    F: FnMut(&mut [u8]) + Send + 'static,
+{
+    tokio::select! {
+        biased;
+        () = wait_for_cancel(cancel, attempt) => Err(LoginDriveError::Cancelled),
+        result = drive_login_inner(control, transport, random_source, attempt, username, sink) => result,
+    }
+}
+
+async fn wait_for_cancel(cancel: &mut mpsc::Receiver<u64>, attempt: u64) {
+    loop {
+        match cancel.recv().await {
+            Some(cancelled) if cancelled == attempt => return,
+            Some(_) => {}
+            None => std::future::pending::<()>().await,
+        }
+    }
+}
+
+async fn drive_login_inner<T, F>(
+    control: RealControl,
+    transport: T,
+    random_source: F,
+    attempt: u64,
+    username: &str,
+    sink: LoginSink,
+) -> Result<Prepare, LoginDriveError>
+where
+    T: HttpTransport + Send + Sync + 'static,
+    F: FnMut(&mut [u8]) + Send + 'static,
+{
+    let LoginSink { events, wake } = sink;
+    let oauth = OAuthClient::new(control.endpoints.oauth.clone())?;
+    let verifier = PkceVerifier::generate();
+    let authorize = oauth.authorize_request(&verifier);
+    let transport = DiagnosticTransport { inner: transport };
+    let mut login = StudicaLogin::start_with_random_source(
+        transport,
+        authorize.url().clone(),
+        control.endpoints.redirect_uri.clone(),
+        random_source,
+    )
+    .await?;
+    let challenge = login.submit_username(username).await?;
+    emit_login(
+        &events,
+        &wake,
+        BackendEvent::LoginPending {
+            attempt,
+            pending: Pending {
+                challenge,
+                update_count: 0,
+                repoll_after: Duration::ZERO,
+            },
+        },
+    )
+    .await;
+
+    loop {
+        match login.poll().await? {
+            PollOutcome::Pending(pending) => {
+                let delay = pending.repoll_after;
+                emit_login(
+                    &events,
+                    &wake,
+                    BackendEvent::LoginPending { attempt, pending },
+                )
+                .await;
+                tokio::time::sleep(delay).await;
+            }
+            PollOutcome::Approved => break,
+            PollOutcome::Rejected => return Err(LoginDriveError::Rejected),
+            PollOutcome::Expired => return Err(LoginDriveError::Expired),
+        }
+    }
+    emit_login(&events, &wake, BackendEvent::LoginApproved { attempt }).await;
+    let response = login.finish().await?;
+    if response.state() != authorize.state() {
+        tracing::warn!("oauth callback state mismatch; authorization code rejected locally");
+        return Err(LoginDriveError::StateMismatch);
+    }
+    tracing::debug!("oauth callback state verified");
+    tracing::debug!(hop = "KMD OAuth token exchange", "login hop started");
+    let exchange = oauth.exchange_code(response.code(), &verifier).await;
+    match &exchange {
+        Ok(_) => tracing::debug!(
+            hop = "KMD OAuth token exchange",
+            status = "success",
+            "login hop completed"
+        ),
+        Err(_) => {
+            tracing::debug!(
+                hop = "KMD OAuth token exchange",
+                status = "error",
+                "login hop failed"
+            )
+        }
+    }
+    let tokens = exchange?;
+    control.install_tokens(tokens).await?;
+    tracing::debug!("oauth authorization code exchanged; refresh token persisted");
+    let prepared = control.prepare().await?;
+    Ok(prepared)
+}
+
+async fn emit_login(events: &mpsc::Sender<BackendEvent>, wake: &Wake, event: BackendEvent) {
+    if events.send(event).await.is_ok() {
+        wake();
+    }
+}
+
+struct DiagnosticTransport<T> {
+    inner: T,
+}
+
+impl<T: HttpTransport + Sync> HttpTransport for DiagnosticTransport<T> {
+    async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let step = request.step;
+        let method = request.method;
+        let host = request
+            .url
+            .host_str()
+            .unwrap_or("(invalid host)")
+            .to_owned();
+        tracing::debug!(hop = step, ?method, host, "login hop started");
+        let result = self.inner.execute(request).await;
+        match &result {
+            Ok(response) => {
+                tracing::debug!(
+                    hop = step,
+                    host,
+                    status = response.status,
+                    "login hop completed"
+                )
+            }
+            Err(error) => {
+                tracing::debug!(hop = step, host, kind = ?error.kind(), "login hop transport failure")
+            }
+        }
+        result
+    }
+}
+
+pub fn production_transport() -> Result<ReqwestTransport, MitIdError> {
+    Ok(ReqwestTransport::new()?)
+}
+
+#[cfg(test)]
+mod tests;

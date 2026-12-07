@@ -114,6 +114,21 @@ Both captures agree on these joins (compared as booleans, without copying identi
 
 ## Session mapping decisions and evidence
 
+### Lectica session bootstrap
+
+The desktop app uses the mapped calls in this order: refresh the OAuth access token, call
+`AvailableSchools` when no school is cached (one result is selected automatically; several require a
+user choice), then call `AuthorizationClaims` and verify a student entity through
+`StudentProfileForStudent`. Unique, nonblank `userRoles[].entityId` values are the only candidates;
+`subjectId` is never used. A candidate is accepted only when the returned profile `id` equals it and
+any returned profile `schoolCode` agrees with the selected school. Other 4xx responses allow the next
+candidate to be tried; `401`/`403` remain session errors. The verified profile ID and school code are
+cached as non-secret settings and cleared on sign-out.
+
+The sanitized capture contains one unique role entity ID, so behavior for multiple distinct candidates
+is not capture-verified. The defensive candidate loop above is the documented best path until a live
+account establishes it; no alternate endpoint or role-name heuristic is invented.
+
 ### Time
 
 Two disjoint encodings occur:

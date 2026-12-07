@@ -3,14 +3,22 @@
 //! The worker owns the source, poller and cache. The UI owns only command/event channel endpoints;
 //! every event wakes Rune and is applied later by `app::poll` on the UI thread.
 
+use crate::app::Session;
 use crate::demo;
 use crate::platform::autostart;
-use crate::platform::keyring::TokenStore;
-use crate::settings::{self, Settings};
+use crate::platform::keyring::{TokenStore, TokenStoreError};
+use crate::real::{
+    self, LoginDriveError, LoginSink, Prepare, RealControl, RealEndpoints, RealError, RealSource,
+    SchoolChoice,
+};
+use crate::settings::{self, Settings, SharedSettings};
+use crate::ui::login_flow::LoginError;
 use directories::ProjectDirs;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Span, ZonedDateTime};
+use mitid_auth::flow::Pending;
+use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -21,14 +29,41 @@ use studica_core::model::{LessonId, LessonStatus, Priority, ScheduleEvent, Sched
 use studica_core::poller::{
     PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, fetch_window,
 };
+use thiserror::Error;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+pub const DEMO_ENV: &str = "LECTICA_DEMO";
 pub const DEMO_CHANGES_ENV: &str = "LECTICA_DEMO_CHANGES";
 const RECENT_EVENTS: usize = 200;
 const DEMO_INTERVAL: Duration = Duration::from_secs(5);
 
-type Wake = Arc<dyn Fn() + Send + Sync + 'static>;
+pub(crate) type Wake = Arc<dyn Fn() + Send + Sync + 'static>;
+
+#[derive(Debug, Error)]
+pub enum BackendError {
+    #[error(transparent)]
+    Core(#[from] CoreError),
+    #[error(transparent)]
+    Real(#[from] RealError),
+    #[error(transparent)]
+    TokenStore(#[from] TokenStoreError),
+}
+
+/// One worker type for production and demo mode. Tests can still use `PendingBackend<S>` directly.
+pub enum AppSource {
+    Demo(DemoSource),
+    Real(Box<RealSource>),
+}
+
+impl ScheduleSource for AppSource {
+    async fn fetch(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
+        match self {
+            Self::Demo(source) => source.fetch(from, to).await,
+            Self::Real(source) => source.fetch(from, to).await,
+        }
+    }
+}
 
 /// OS-local storage paths. Windows configuration is explicitly `%APPDATA%\lectica`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,10 +117,12 @@ impl SnapshotData {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum BackendCommand {
     SyncNow,
     Resume,
+    StartLogin { attempt: u64, username: String },
+    SelectSchool { attempt: u64, code: String },
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
     MarkSeen(Vec<i64>),
@@ -93,7 +130,37 @@ pub enum BackendCommand {
     Shutdown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl fmt::Debug for BackendCommand {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StartLogin { attempt, .. } => formatter
+                .debug_struct("StartLogin")
+                .field("attempt", attempt)
+                .field("username", &"<redacted>")
+                .finish(),
+            Self::SelectSchool { attempt, .. } => formatter
+                .debug_struct("SelectSchool")
+                .field("attempt", attempt)
+                .field("code", &"<redacted>")
+                .finish(),
+            Self::SyncNow => formatter.write_str("SyncNow"),
+            Self::Resume => formatter.write_str("Resume"),
+            Self::SetNotificationsPaused(paused) => formatter
+                .debug_tuple("SetNotificationsPaused")
+                .field(paused)
+                .finish(),
+            Self::SettingsChanged(settings) => formatter
+                .debug_tuple("SettingsChanged")
+                .field(settings)
+                .finish(),
+            Self::MarkSeen(ids) => formatter.debug_tuple("MarkSeen").field(ids).finish(),
+            Self::SignOut => formatter.write_str("SignOut"),
+            Self::Shutdown => formatter.write_str("Shutdown"),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub enum BackendEvent {
     SyncStarted,
     Snapshot(SnapshotData),
@@ -104,6 +171,24 @@ pub enum BackendEvent {
     },
     SessionExpired,
     SignedOut,
+    LoginPending {
+        attempt: u64,
+        pending: Pending,
+    },
+    LoginApproved {
+        attempt: u64,
+    },
+    LoginReady {
+        attempt: u64,
+    },
+    LoginFailed {
+        attempt: u64,
+        error: LoginError,
+    },
+    SchoolSelection {
+        attempt: u64,
+        schools: Vec<SchoolChoice>,
+    },
     SettingsApplied(Settings),
     Error(String),
 }
@@ -112,6 +197,7 @@ pub enum BackendEvent {
 pub struct BackendConnection {
     commands: mpsc::Sender<BackendCommand>,
     events: mpsc::Receiver<BackendEvent>,
+    login_cancel: mpsc::Sender<u64>,
 }
 
 impl BackendConnection {
@@ -125,21 +211,46 @@ impl BackendConnection {
         }
     }
 
+    pub fn cancel_login(&self, attempt: u64) -> bool {
+        self.login_cancel.try_send(attempt).is_ok()
+    }
+
     pub fn try_event(&mut self) -> Result<BackendEvent, mpsc::error::TryRecvError> {
         self.events.try_recv()
+    }
+
+    #[cfg(test)]
+    pub fn test_connection() -> (
+        Self,
+        mpsc::Receiver<BackendCommand>,
+        mpsc::Sender<BackendEvent>,
+    ) {
+        let (commands, command_receiver) = mpsc::channel(8);
+        let (events, event_receiver) = mpsc::channel(8);
+        let (login_cancel, _cancel_receiver) = mpsc::channel(8);
+        (
+            Self {
+                commands,
+                events: event_receiver,
+                login_cancel,
+            },
+            command_receiver,
+            events,
+        )
     }
 }
 
 /// A configured worker that has already read the cache but has not started polling yet.
 pub struct PendingBackend<S> {
     worker: BackendWorker<S>,
+    startup_session: Session,
 }
 
 impl<S> PendingBackend<S>
 where
     S: ScheduleSource + Send + 'static,
 {
-    /// Generic source seam: the real Studica adapter can replace DemoSource without UI changes.
+    /// Generic offline seam used by the demo and by small worker tests.
     pub fn new(
         source: S,
         cache: Cache,
@@ -148,31 +259,72 @@ where
         token_store: TokenStore,
         interval_override: Option<Duration>,
     ) -> Result<(Self, BackendConnection, SnapshotData), CoreError> {
+        Self::assemble(
+            source,
+            cache,
+            settings::shared(settings),
+            settings_path,
+            token_store,
+            interval_override,
+            None,
+        )
+    }
+
+    fn assemble(
+        source: S,
+        cache: Cache,
+        settings: SharedSettings,
+        settings_path: Option<PathBuf>,
+        token_store: TokenStore,
+        interval_override: Option<Duration>,
+        real: Option<(RealControl, Session)>,
+    ) -> Result<(Self, BackendConnection, SnapshotData), CoreError> {
+        let (real, startup_session) = match real {
+            Some((control, session)) => (Some(control), session),
+            None => (None, Session::Active),
+        };
         let initial = read_snapshot(&cache, local_now()?)?;
         let (poller_messages, message_receiver) = mpsc::channel(64);
-        let poller = Poller::new(source, cache, poller_messages);
+        let mut poller = Poller::new(source, cache, poller_messages);
+        match startup_session {
+            Session::Active => {}
+            Session::Expired => poller.pause(PauseReason::SessionExpired),
+            Session::SignedOut => poller.pause(PauseReason::SignedOut),
+        }
         let (commands, command_receiver) = mpsc::channel(64);
         let (events, event_receiver) = mpsc::channel(64);
+        let (login_cancel, login_cancel_receiver) = mpsc::channel(8);
         let worker = BackendWorker {
             poller,
             message_receiver,
             command_receiver,
+            login_cancel_receiver,
             event_sender: events,
             wake: None,
             settings,
             settings_path,
             token_store,
+            real,
+            login_attempt: 0,
             interval_override,
             periodic: true,
         };
         Ok((
-            Self { worker },
+            Self {
+                worker,
+                startup_session,
+            },
             BackendConnection {
                 commands,
                 events: event_receiver,
+                login_cancel,
             },
             initial,
         ))
+    }
+
+    pub fn startup_session(&self) -> Session {
+        self.startup_session
     }
 
     /// Start the single background thread. Dropping the returned JoinHandle detaches it; Quit is
@@ -209,11 +361,14 @@ struct BackendWorker<S> {
     poller: Poller<S>,
     message_receiver: mpsc::Receiver<PollMessage>,
     command_receiver: mpsc::Receiver<BackendCommand>,
+    login_cancel_receiver: mpsc::Receiver<u64>,
     event_sender: mpsc::Sender<BackendEvent>,
     wake: Option<Wake>,
-    settings: Settings,
+    settings: SharedSettings,
     settings_path: Option<PathBuf>,
     token_store: TokenStore,
+    real: Option<RealControl>,
+    login_attempt: u64,
     interval_override: Option<Duration>,
     periodic: bool,
 }
@@ -229,7 +384,11 @@ where
 {
     async fn run(mut self, wake: Wake) {
         self.wake = Some(wake);
-        let mut next_deadline = Some(Instant::now());
+        let mut next_deadline = if self.poller.is_paused() {
+            None
+        } else {
+            Some(Instant::now())
+        };
         loop {
             let reason = match next_deadline {
                 Some(deadline) => {
@@ -250,8 +409,8 @@ where
                     return;
                 }
                 WakeReason::Command(Some(BackendCommand::SyncNow)) => {
-                    if self.poller.pause_reason() == Some(PauseReason::SignedOut) {
-                        tracing::debug!("manual sync ignored while signed out");
+                    if self.poller.is_paused() {
+                        tracing::debug!("manual sync ignored while polling is paused");
                         continue;
                     }
                     let delay = self.sync(true).await;
@@ -262,18 +421,33 @@ where
                     let delay = self.sync(true).await;
                     next_deadline = self.deadline(delay);
                 }
-                WakeReason::Command(Some(BackendCommand::SetNotificationsPaused(paused))) => {
-                    self.settings.notifications_paused = paused;
-                    self.save_settings().await;
-                    self.emit(BackendEvent::SettingsApplied(self.settings.clone()))
-                        .await;
+                WakeReason::Command(Some(BackendCommand::StartLogin { attempt, username })) => {
+                    let delay = self.start_login(attempt, &username).await;
+                    next_deadline = self.deadline(delay);
                 }
-                WakeReason::Command(Some(BackendCommand::SettingsChanged(next))) => {
-                    let autostart_changed = self.settings.start_with_os != next.start_with_os;
-                    self.settings = next;
+                WakeReason::Command(Some(BackendCommand::SelectSchool { attempt, code })) => {
+                    let delay = self.select_school(attempt, &code).await;
+                    next_deadline = self.deadline(delay);
+                }
+                WakeReason::Command(Some(BackendCommand::SetNotificationsPaused(paused))) => {
+                    settings::lock(&self.settings).notifications_paused = paused;
+                    self.save_settings().await;
+                    let settings = self.settings_snapshot();
+                    self.emit(BackendEvent::SettingsApplied(settings)).await;
+                }
+                WakeReason::Command(Some(BackendCommand::SettingsChanged(mut next))) => {
+                    let autostart_changed = {
+                        let current = settings::lock(&self.settings);
+                        // Session identity is backend-owned; a stale UI preferences copy cannot
+                        // overwrite a school/entity discovered by the real source.
+                        next.school_code = current.school_code.clone();
+                        next.student_entity_id = current.student_entity_id.clone();
+                        current.start_with_os != next.start_with_os
+                    };
+                    *settings::lock(&self.settings) = next;
                     self.save_settings().await;
                     if autostart_changed {
-                        match autostart::apply(self.settings.start_with_os) {
+                        match autostart::apply(self.settings_snapshot().start_with_os) {
                             Ok(status) => tracing::info!(?status, "autostart preference applied"),
                             Err(error) => {
                                 self.emit(BackendEvent::Error(format!(
@@ -283,8 +457,8 @@ where
                             }
                         }
                     }
-                    self.emit(BackendEvent::SettingsApplied(self.settings.clone()))
-                        .await;
+                    let settings = self.settings_snapshot();
+                    self.emit(BackendEvent::SettingsApplied(settings)).await;
                 }
                 WakeReason::Command(Some(BackendCommand::MarkSeen(ids))) => {
                     if let Err(error) = self.poller.cache().mark_seen(&ids) {
@@ -295,17 +469,123 @@ where
                     }
                 }
                 WakeReason::Command(Some(BackendCommand::SignOut)) => {
-                    if let Err(error) = self.token_store.delete() {
+                    let result = if let Some(control) = self.real.clone() {
+                        control.sign_out().await
+                    } else {
+                        self.token_store.delete().map_err(RealError::from)
+                    };
+                    if let Err(error) = result {
                         self.emit(BackendEvent::Error(format!(
-                            "stored session token could not be deleted: {error}"
+                            "stored session could not be cleared: {error}"
                         )))
                         .await;
                     }
+                    settings::lock(&self.settings).clear_session_identity();
+                    self.save_settings().await;
                     self.poller.pause(PauseReason::SignedOut);
                     next_deadline = None;
                     self.emit(BackendEvent::SignedOut).await;
                     tracing::info!("signed out; schedule polling paused");
                 }
+            }
+        }
+    }
+
+    fn settings_snapshot(&self) -> Settings {
+        settings::lock(&self.settings).clone()
+    }
+
+    async fn start_login(&mut self, attempt: u64, username: &str) -> Option<Duration> {
+        self.login_attempt = attempt;
+        let Some(control) = self.real.clone() else {
+            self.emit(BackendEvent::LoginFailed {
+                attempt,
+                error: LoginError::Network,
+            })
+            .await;
+            return None;
+        };
+        let transport = match real::production_transport() {
+            Ok(transport) => transport,
+            Err(error) => {
+                self.emit(BackendEvent::LoginFailed {
+                    attempt,
+                    error: LoginError::from(&error),
+                })
+                .await;
+                return None;
+            }
+        };
+        let wake = self.wake.clone().unwrap_or_else(|| Arc::new(|| {}));
+        let result = real::drive_login(
+            control,
+            transport,
+            rand::fill,
+            attempt,
+            username,
+            &mut self.login_cancel_receiver,
+            LoginSink {
+                events: self.event_sender.clone(),
+                wake,
+            },
+        )
+        .await;
+        match result {
+            Ok(prepared) => self.login_prepared(attempt, prepared).await,
+            Err(LoginDriveError::Cancelled) => {
+                tracing::debug!(attempt, "login driver cancelled");
+                None
+            }
+            Err(error) => {
+                let login_error = login_error(&error);
+                tracing::debug!(attempt, category = ?login_error, "login driver failed");
+                self.emit(BackendEvent::LoginFailed {
+                    attempt,
+                    error: login_error,
+                })
+                .await;
+                None
+            }
+        }
+    }
+
+    async fn select_school(&mut self, attempt: u64, code: &str) -> Option<Duration> {
+        self.login_attempt = attempt;
+        let control = self.real.clone()?;
+        let result = match control.select_school(code).await {
+            Ok(()) => control.prepare().await,
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(prepared) => self.login_prepared(attempt, prepared).await,
+            Err(error) => {
+                self.emit(BackendEvent::LoginFailed {
+                    attempt,
+                    error: LoginError::Network,
+                })
+                .await;
+                tracing::debug!(category = ?error.source_error(), "school selection failed");
+                None
+            }
+        }
+    }
+
+    async fn login_prepared(&mut self, attempt: u64, prepared: Prepare) -> Option<Duration> {
+        match prepared {
+            Prepare::Ready => {
+                self.poller.resume();
+                self.emit(BackendEvent::LoginReady { attempt }).await;
+                self.sync(true).await
+            }
+            Prepare::Schools(schools) => {
+                self.emit(BackendEvent::SchoolSelection { attempt, schools })
+                    .await;
+                None
+            }
+            Prepare::SignedOut => {
+                self.poller.pause(PauseReason::SignedOut);
+                self.emit(BackendEvent::SignedOut).await;
+                None
             }
         }
     }
@@ -321,6 +601,32 @@ where
     async fn sync(&mut self, manual: bool) -> Option<Duration> {
         if manual {
             self.emit(BackendEvent::SyncStarted).await;
+        }
+        if let Some(control) = self.real.clone() {
+            match control.prepare().await {
+                Ok(Prepare::Ready) => {}
+                Ok(Prepare::Schools(schools)) => {
+                    self.emit(BackendEvent::SchoolSelection {
+                        attempt: self.login_attempt,
+                        schools,
+                    })
+                    .await;
+                    return None;
+                }
+                Ok(Prepare::SignedOut) => {
+                    self.poller.pause(PauseReason::SignedOut);
+                    self.emit(BackendEvent::SignedOut).await;
+                    return None;
+                }
+                Err(error) if error.is_session_expired() => {
+                    self.poller.pause(PauseReason::SessionExpired);
+                    self.emit(BackendEvent::SessionExpired).await;
+                    return None;
+                }
+                Err(error) => {
+                    control.fail_next(error.source_error()).await;
+                }
+            }
         }
         let now = match local_now() {
             Ok(now) => now,
@@ -343,6 +649,14 @@ where
                 return None;
             }
         };
+        let category = match &outcome {
+            PollOutcome::Baseline { .. } => "baseline",
+            PollOutcome::Synced { .. } => "synced",
+            PollOutcome::Backoff { .. } => "backoff",
+            PollOutcome::SessionExpired => "session-expired",
+            PollOutcome::Paused { .. } => "paused",
+        };
+        tracing::debug!(manual, outcome = category, "schedule sync outcome");
         match &outcome {
             PollOutcome::Baseline { .. } => {
                 tracing::info!(manual, "initial schedule baseline stored without changes");
@@ -409,7 +723,7 @@ where
         let Some(path) = self.settings_path.as_deref() else {
             return;
         };
-        match settings::save(path, &self.settings) {
+        match settings::save(path, &self.settings_snapshot()) {
             Ok(()) => tracing::info!("settings saved"),
             Err(error) => {
                 self.emit(BackendEvent::Error(format!(
@@ -426,6 +740,18 @@ where
         {
             wake();
         }
+    }
+}
+
+fn login_error(error: &LoginDriveError) -> LoginError {
+    match error {
+        LoginDriveError::MitId(error) => LoginError::from(error),
+        LoginDriveError::Rejected => LoginError::Rejected,
+        LoginDriveError::Expired => LoginError::Expired,
+        LoginDriveError::Cancelled
+        | LoginDriveError::Auth(_)
+        | LoginDriveError::Real(_)
+        | LoginDriveError::StateMismatch => LoginError::Network,
     }
 }
 
@@ -574,21 +900,53 @@ fn target_index(snapshot: &ScheduleSnapshot, now: DateTime, skip: usize) -> Opti
     candidates.get(skip % candidates.len()).copied()
 }
 
-/// Construct the production demo worker. The environment check happens once in main.
+/// Construct the demo worker. The environment check happens once in main.
 pub fn demo(
     cache: Cache,
     settings: Settings,
     settings_path: PathBuf,
     demo_changes: bool,
-) -> Result<(PendingBackend<DemoSource>, BackendConnection, SnapshotData), CoreError> {
+) -> Result<(PendingBackend<AppSource>, BackendConnection, SnapshotData), BackendError> {
     PendingBackend::new(
-        DemoSource::new(demo_changes),
+        AppSource::Demo(DemoSource::new(demo_changes)),
         cache,
         settings,
         Some(settings_path),
         TokenStore::system(),
         demo_changes.then_some(DEMO_INTERVAL),
     )
+    .map_err(BackendError::from)
+}
+
+/// Construct the real worker without performing network I/O. The first poll refreshes a stored
+/// session silently; a missing or expired refresh token starts in the matching login state.
+pub fn real(
+    cache: Cache,
+    settings: Settings,
+    settings_path: PathBuf,
+) -> Result<(PendingBackend<AppSource>, BackendConnection, SnapshotData), BackendError> {
+    let settings = settings::shared(settings);
+    let token_store = TokenStore::system();
+    let (control, startup_session) = RealControl::new(
+        RealEndpoints::production()?,
+        settings.clone(),
+        Some(settings_path.clone()),
+        token_store.clone(),
+    )?;
+    PendingBackend::assemble(
+        AppSource::Real(Box::new(RealSource::new(control.clone()))),
+        cache,
+        settings,
+        Some(settings_path),
+        token_store,
+        None,
+        Some((control, startup_session)),
+    )
+    .map_err(BackendError::from)
+}
+
+pub fn demo_requested() -> bool {
+    demo_changes_requested() || std::env::var(DEMO_ENV).is_ok_and(|value| value == "1")
 }
 
 pub fn demo_changes_requested() -> bool {
@@ -612,6 +970,22 @@ mod tests {
     async fn fetch(source: &DemoSource) -> ScheduleSnapshot {
         let (from, to) = window();
         source.fetch(from, to).await.unwrap()
+    }
+
+    #[test]
+    fn login_command_debug_redacts_username_and_school_code() {
+        let login = BackendCommand::StartLogin {
+            attempt: 3,
+            username: "sensitive-test-username".to_owned(),
+        };
+        let school = BackendCommand::SelectSchool {
+            attempt: 3,
+            code: "sensitive-test-school".to_owned(),
+        };
+        let rendered = format!("{login:?} {school:?}");
+        assert!(!rendered.contains("sensitive-test-username"));
+        assert!(!rendered.contains("sensitive-test-school"));
+        assert!(rendered.contains("redacted"));
     }
 
     #[tokio::test]

@@ -7,6 +7,7 @@ mod app;
 mod backend;
 mod demo;
 mod platform;
+mod real;
 mod scenes;
 mod settings;
 mod timeline;
@@ -75,14 +76,20 @@ fn run_native() {
     };
     tracing::info!(created = !cache_existed, "schedule cache ready");
     let demo_changes = backend::demo_changes_requested();
-    let (pending, connection, initial) =
-        match backend::demo(cache, settings.clone(), paths.settings_toml, demo_changes) {
-            Ok(backend) => backend,
-            Err(error) => {
-                tracing::error!(%error, "cached schedule state could not be read");
-                return;
-            }
-        };
+    let demo_mode = backend::demo_requested();
+    let pending = if demo_mode {
+        backend::demo(cache, settings.clone(), paths.settings_toml, demo_changes)
+    } else {
+        backend::real(cache, settings.clone(), paths.settings_toml)
+    };
+    let (pending, connection, initial) = match pending {
+        Ok(backend) => backend,
+        Err(error) => {
+            tracing::error!(%error, "backend could not be initialized");
+            return;
+        }
+    };
+    let startup_session = pending.startup_session();
 
     let mut app = rune::App::new(spec()).keep_running().on_quit(on_quit);
     if std::env::args_os().any(|argument| argument == "--hidden") {
@@ -103,13 +110,15 @@ fn run_native() {
             connection,
             tray,
             NotificationDispatcher::default(),
+            demo_mode,
+            startup_session,
         )
     });
     let wake = handle.clone();
     if let Err(error) = pending.spawn(move || wake.wake()) {
         tracing::error!(%error, "background thread could not be started");
     }
-    tracing::info!(demo_changes, "Lectica started");
+    tracing::info!(demo_mode, demo_changes, "Lectica started");
     app.run();
 }
 

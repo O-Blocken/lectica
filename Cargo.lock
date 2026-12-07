@@ -2142,16 +2142,22 @@ dependencies = [
  "directories",
  "jiff",
  "mitid-auth",
+ "num-bigint",
  "rand",
  "rune",
  "rune-notify",
  "serde",
+ "serde_json",
+ "studica-api",
  "studica-core",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "toml",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "wiremock",
 ]
 
 [[package]]
