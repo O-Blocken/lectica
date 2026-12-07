@@ -1,7 +1,7 @@
 //! Boundary between a relying-party broker and the generic MitID core client.
 //!
-//! The Studica → Unilogin chain is intentionally not implemented yet: its
-//! redirect requests, bootstrap extraction, and code exchange need live capture.
+//! `BrokerParameters` carries the bootstrap values extracted by the Studica
+//! chain without exposing session secrets in `Debug` output.
 
 use std::fmt;
 
@@ -31,6 +31,8 @@ pub struct BrokerParameters {
     authentication_session_id: String,
     client_hash: String,
     api_base_url: Option<Url>,
+    correlation_id: Option<String>,
+    request_origin: Option<Url>,
 }
 
 impl BrokerParameters {
@@ -51,11 +53,13 @@ impl BrokerParameters {
             authentication_session_id,
             client_hash,
             api_base_url: None,
+            correlation_id: None,
+            request_origin: None,
         })
     }
 
-    /// Parses the broker `aux` shape used by the reference clients. This does
-    /// not assert where Studica/Unilogin stores that value.
+    /// Parses the broker `aux` shape used by the reference clients and returned
+    /// by NemLog-in's `/login/mitid/initialize` endpoint.
     pub fn from_aux(aux: serde_json::Value) -> Result<Self, BrokerError> {
         let aux: AuxResponse = serde_json::from_value(aux)?;
         let checksum = general_purpose::STANDARD
@@ -72,6 +76,7 @@ impl BrokerParameters {
             hex::encode(checksum),
         )?;
         parameters.api_base_url = api_base_url;
+        parameters.correlation_id = aux.parameters.correlation_id;
         Ok(parameters)
     }
 
@@ -90,6 +95,19 @@ impl BrokerParameters {
     pub fn with_api_base_url(mut self, api_base_url: Url) -> Self {
         self.api_base_url = Some(api_base_url);
         self
+    }
+
+    pub fn with_request_origin(mut self, request_origin: Url) -> Self {
+        self.request_origin = Some(request_origin);
+        self
+    }
+
+    pub fn request_origin(&self) -> Option<&Url> {
+        self.request_origin.as_ref()
+    }
+
+    pub fn correlation_id(&self) -> Option<&str> {
+        self.correlation_id.as_deref()
     }
 }
 
@@ -145,16 +163,15 @@ impl fmt::Debug for BrokerRedirect {
     }
 }
 
-/// Required broker operations. No Studica or Unilogin URLs are assumed here.
+/// Generic broker operations for other relying parties. The concrete Studica
+/// chain is implemented by `crate::studica::StudicaLogin`.
 pub trait UniloginBroker {
     type Error;
 
-    /// TODO(api-mapping): capture how Studica reaches Unilogin and where the
-    /// `aux` session ID/checksum (and optional API origin) must be extracted.
+    /// Extracts the MitID session ID/checksum and optional API origin.
     fn bootstrap(&mut self) -> impl Future<Output = Result<BrokerParameters, Self::Error>> + Send;
 
-    /// TODO(api-mapping): capture the callback/form/redirect which exchanges
-    /// the MitID authorization code and establishes the Studica session.
+    /// Exchanges the MitID authorization code at the relying-party broker.
     fn exchange(
         &mut self,
         authorization_code: AuthorizationCode,

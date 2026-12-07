@@ -10,7 +10,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    api::{self, NextAuthenticator, NextResponse},
+    api::{self, NextAuthenticator, NextResponse, RiskData},
     broker::{AuthorizationCode, BrokerParameters},
     crypto::{FlowValues, app_password, create_flow_value_proof, encrypt_response_signature},
     error::MitIdError,
@@ -177,6 +177,12 @@ struct ApprovedState {
     response_signature: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RejectionKind {
+    Rejected,
+    Cancelled,
+}
+
 enum State {
     New,
     Awaiting(AwaitingState),
@@ -194,6 +200,8 @@ pub struct MitIdClient<T: HttpTransport> {
     parameters: BrokerParameters,
     endpoints: MitIdEndpoints,
     random_source: RandomSource,
+    risk_data: RiskData,
+    rejection_kind: Option<RejectionKind>,
     state: State,
     service_provider: Option<ServiceProvider>,
 }
@@ -235,9 +243,43 @@ impl<T: HttpTransport> MitIdClient<T> {
             parameters,
             endpoints,
             random_source: Box::new(random_source),
+            risk_data: RiskData::default(),
+            rejection_kind: None,
             state: State::New,
             service_provider: None,
         }
+    }
+
+    /// Uses the API origin supplied by the broker and injects deterministic
+    /// random bytes for offline protocol tests.
+    pub fn with_random_source<F>(
+        transport: T,
+        parameters: BrokerParameters,
+        random_source: F,
+    ) -> Self
+    where
+        F: FnMut(&mut [u8]) + Send + 'static,
+    {
+        let endpoints = parameters
+            .api_base_url()
+            .cloned()
+            .map(MitIdEndpoints::new)
+            .unwrap_or_else(MitIdEndpoints::production);
+        Self::with_endpoints_and_random(transport, parameters, endpoints, random_source)
+    }
+
+    /// Replaces the risk-data arrays before `begin`. Values are never logged.
+    pub fn with_risk_data(mut self, risk_data: RiskData) -> Self {
+        self.risk_data = risk_data;
+        self
+    }
+
+    pub(crate) fn into_transport(self) -> T {
+        self.transport
+    }
+
+    pub(crate) fn rejection_kind(&self) -> Option<RejectionKind> {
+        self.rejection_kind
     }
 
     pub fn service_provider(&self) -> Option<&ServiceProvider> {
@@ -301,12 +343,16 @@ impl<T: HttpTransport> MitIdClient<T> {
         let init_url = self
             .endpoints
             .app_authenticator(&authenticator.session_id, "init-auth")?;
+        let body = request_body(
+            "starting app authentication",
+            api::init_auth_request(&self.risk_data),
+        )?;
         let response = self
             .send(
                 "starting app authentication",
                 HttpMethod::Post,
                 init_url,
-                Some(api::empty_object()),
+                Some(body),
             )
             .await?;
         let init: api::AppInitResponse = parse_response("starting app authentication", &response)?;
@@ -418,7 +464,13 @@ impl<T: HttpTransport> MitIdClient<T> {
                 });
                 Ok(PollOutcome::Approved)
             }
-            "OK" | "rejected" | "cancelled" | "canceled" | "denied" => {
+            "OK" | "rejected" | "denied" => {
+                self.rejection_kind = Some(RejectionKind::Rejected);
+                self.state = State::Failed;
+                Ok(PollOutcome::Rejected)
+            }
+            "cancelled" | "canceled" => {
+                self.rejection_kind = Some(RejectionKind::Cancelled);
                 self.state = State::Failed;
                 Ok(PollOutcome::Rejected)
             }
@@ -474,7 +526,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             .app_authenticator(&approved.authenticator.session_id, "init")?;
         let body = request_body(
             "starting the app SRP proof",
-            api::random_a_request(&public_a),
+            api::random_a_request(&public_a, &self.risk_data),
         )?;
         let response = self
             .send(
@@ -489,7 +541,7 @@ impl<T: HttpTransport> MitIdClient<T> {
         let compute_started = Instant::now();
         let password = app_password(&approved.response, &approved.authenticator.flow_key)?;
         let srp = srp_client.derive_session(
-            &init.srp_salt.value,
+            &init.srp_salt,
             &init.random_b.value,
             &password,
             &approved.authenticator.session_id,
@@ -513,7 +565,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             .app_authenticator(&approved.authenticator.session_id, "prove")?;
         let body = request_body(
             "proving the app response",
-            api::prove_request(&m1, &flow_proof),
+            api::prove_request(&m1, &flow_proof, &self.risk_data),
         )?;
         let response = self
             .send(
@@ -541,7 +593,7 @@ impl<T: HttpTransport> MitIdClient<T> {
         let elapsed_ms = u64::try_from(processing_time.as_millis()).unwrap_or(u64::MAX);
         let body = request_body(
             "verifying the app response signature",
-            api::verify_request(&encrypted, elapsed_ms),
+            api::verify_request(&encrypted, elapsed_ms, &self.risk_data),
         )?;
         self.send(
             "verifying the app response signature",
@@ -573,7 +625,7 @@ impl<T: HttpTransport> MitIdClient<T> {
                 "finalizing the MitID login",
                 HttpMethod::Put,
                 finalization_url,
-                None,
+                Some(api::empty_object()),
             )
             .await?;
         let finalization: api::FinalizationResponse =
@@ -634,15 +686,20 @@ impl<T: HttpTransport> MitIdClient<T> {
         url: Url,
         body: Option<Value>,
     ) -> Result<HttpResponse, MitIdError> {
-        let response = self
-            .transport
-            .execute(HttpRequest {
-                step,
-                method,
-                url,
-                body,
-            })
-            .await?;
+        let mut request = HttpRequest::new(step, method, url);
+        request.body = body;
+        if let Some(origin) = self.parameters.request_origin() {
+            request = request.with_header("Origin", origin.origin().ascii_serialization());
+        }
+        if let Some(correlation_id) = self.parameters.correlation_id() {
+            request = request.with_header("X-Correlation-ID", correlation_id);
+        }
+        if request.url.path().starts_with("/mitid-code-app-")
+            && let Some(platform_version) = self.risk_data.platform_version()
+        {
+            request = request.with_header("MITID-CH-UA-Platform-Version", platform_version);
+        }
+        let response = self.transport.execute(request).await?;
         if response
             .final_url
             .as_ref()

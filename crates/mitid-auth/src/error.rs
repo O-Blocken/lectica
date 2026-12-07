@@ -1,6 +1,8 @@
 use thiserror::Error;
 
-use crate::{crypto::CryptoError, qr::QrError, srp::SrpError, transport::TransportError};
+use crate::{
+    broker::BrokerError, crypto::CryptoError, qr::QrError, srp::SrpError, transport::TransportError,
+};
 
 /// Errors from the MitID protocol core. Response bodies, credentials, cookies,
 /// session identifiers, and authorization codes are never included in messages.
@@ -33,6 +35,24 @@ pub enum MitIdError {
     },
     #[error("the configured MitID endpoint is invalid")]
     InvalidEndpoint,
+    #[error("the KMD authorize URL is invalid for the Studica MitID route")]
+    InvalidAuthorizeUrl,
+    #[error("the expected Studica redirect prefix is invalid")]
+    InvalidRedirectPrefix,
+    #[error("NemLog-in returned an invalid bootstrap response during {step}")]
+    InvalidBootstrap { step: &'static str },
+    #[error("the login reached an unexpected page during {step}")]
+    UnexpectedPage { step: &'static str },
+    #[error("too many redirects or form hops during {step}")]
+    HopLimit { step: &'static str },
+    #[error("the user cancelled during {step}")]
+    UserCancelled { step: &'static str },
+    #[error("MitID rejected the app approval during {step}")]
+    AuthenticationRejected { step: &'static str },
+    #[error("the MitID app challenge expired during {step}")]
+    AuthenticationExpired { step: &'static str },
+    #[error("NemLog-in reported an error during {step}")]
+    NemLoginFailed { step: &'static str },
     #[error("MitID returned an invalid or insecure poll URL")]
     InvalidPollUrl,
     #[error("the operation is invalid in the current login state: {0}")]
@@ -56,6 +76,8 @@ pub enum MitIdError {
     BotChallenge,
     #[error("the MitID server proof did not match the SRP session")]
     ServerProofMismatch,
+    #[error(transparent)]
+    Broker(#[from] BrokerError),
     #[error(transparent)]
     Srp(#[from] SrpError),
     #[error(transparent)]

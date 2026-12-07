@@ -1,7 +1,9 @@
 //! Wire URLs and JSON DTOs for the reverse-engineered MitID core API.
 //! Endpoint paths and field names must not leak into the state machine.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use url::Url;
 
@@ -110,6 +112,100 @@ pub(crate) fn is_bot_challenge(url: &Url) -> bool {
     url.host_str() == Some("security-check.stil.dk")
 }
 
+/// One browser risk-data entry. The capture establishes these three string
+/// fields, but not the meaning of their values. Debug is therefore redacted.
+#[derive(Clone, Serialize)]
+pub struct RiskDataEntry {
+    obs: String,
+    pc: String,
+    pt: String,
+}
+
+impl RiskDataEntry {
+    pub fn new(obs: impl Into<String>, pc: impl Into<String>, pt: impl Into<String>) -> Self {
+        Self {
+            obs: obs.into(),
+            pc: pc.into(),
+            pt: pt.into(),
+        }
+    }
+}
+
+impl Default for RiskDataEntry {
+    fn default() -> Self {
+        Self::new("", "", "")
+    }
+}
+
+impl fmt::Debug for RiskDataEntry {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("RiskDataEntry([redacted])")
+    }
+}
+
+/// Risk-data arrays used by app bootstrap and by the three SRP requests. The
+/// production capture has one bootstrap entry and two SRP entries. Empty values
+/// avoid inventing a device fingerprint; callers can supply real client data.
+#[derive(Clone)]
+pub struct RiskData {
+    bootstrap: Vec<RiskDataEntry>,
+    proof: Vec<RiskDataEntry>,
+    platform_version: Option<String>,
+}
+
+impl RiskData {
+    pub fn new(bootstrap: Vec<RiskDataEntry>, proof: Vec<RiskDataEntry>) -> Self {
+        Self {
+            bootstrap,
+            proof,
+            platform_version: None,
+        }
+    }
+
+    /// Sets the optional `MITID-CH-UA-Platform-Version` app-request header.
+    pub fn with_platform_version(mut self, platform_version: impl Into<String>) -> Self {
+        self.platform_version = Some(platform_version.into());
+        self
+    }
+
+    pub(crate) fn platform_version(&self) -> Option<&str> {
+        self.platform_version.as_deref()
+    }
+
+    fn bootstrap(&self) -> &[RiskDataEntry] {
+        &self.bootstrap
+    }
+
+    fn proof(&self) -> &[RiskDataEntry] {
+        &self.proof
+    }
+}
+
+impl Default for RiskData {
+    fn default() -> Self {
+        let entry = RiskDataEntry::default();
+        Self {
+            bootstrap: vec![entry.clone()],
+            proof: vec![entry.clone(), entry],
+            platform_version: None,
+        }
+    }
+}
+
+impl fmt::Debug for RiskData {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("RiskData([redacted])")
+    }
+}
+
+fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AuthSessionResponse {
@@ -155,7 +251,7 @@ pub(crate) struct CoreError {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NextResponse {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub errors: Vec<CoreError>,
     #[serde(default)]
     pub next_authenticator: Option<NextAuthenticator>,
@@ -206,7 +302,7 @@ pub(crate) struct ValueWrapper {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SrpInitResponse {
-    pub srp_salt: ValueWrapper,
+    pub srp_salt: String,
     pub random_b: ValueWrapper,
 }
 
@@ -231,9 +327,15 @@ pub(crate) struct QrPayload<'a> {
 }
 
 #[derive(Serialize)]
+struct InitAuthRequest<'a> {
+    riskdata: &'a [RiskDataEntry],
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RandomARequest<'a> {
     random_a: ValueWrapperRef<'a>,
+    riskdata: &'a [RiskDataEntry],
 }
 
 #[derive(Serialize)]
@@ -245,7 +347,8 @@ struct ValueWrapperRef<'a> {
 #[serde(rename_all = "camelCase")]
 struct ProveRequest<'a> {
     m1: ValueWrapperRef<'a>,
-    flow_value_proof: ValueWrapperRef<'a>,
+    flow_value_proof: &'a str,
+    riskdata: &'a [RiskDataEntry],
 }
 
 #[derive(Serialize)]
@@ -253,6 +356,7 @@ struct ProveRequest<'a> {
 struct VerifyRequest<'a> {
     enc_auth: &'a str,
     front_end_processing_time: u64,
+    riskdata: &'a [RiskDataEntry],
 }
 
 #[derive(Serialize)]
@@ -287,6 +391,8 @@ pub(crate) struct AuxParameters {
     pub authentication_session_id: String,
     #[serde(default)]
     pub api_url: Option<String>,
+    #[serde(default)]
+    pub correlation_id: Option<String>,
 }
 
 pub(crate) fn identity_request(user_id: &str) -> Result<Value, serde_json::Error> {
@@ -299,23 +405,43 @@ pub(crate) fn next_request(combination_id: &str) -> Result<Value, serde_json::Er
     serde_json::to_value(NextRequest { combination_id })
 }
 
-pub(crate) fn random_a_request(public_a: &str) -> Result<Value, serde_json::Error> {
+pub(crate) fn init_auth_request(risk_data: &RiskData) -> Result<Value, serde_json::Error> {
+    serde_json::to_value(InitAuthRequest {
+        riskdata: risk_data.bootstrap(),
+    })
+}
+
+pub(crate) fn random_a_request(
+    public_a: &str,
+    risk_data: &RiskData,
+) -> Result<Value, serde_json::Error> {
     serde_json::to_value(RandomARequest {
         random_a: ValueWrapperRef { value: public_a },
+        riskdata: risk_data.proof(),
     })
 }
 
-pub(crate) fn prove_request(m1: &str, flow_proof: &str) -> Result<Value, serde_json::Error> {
+pub(crate) fn prove_request(
+    m1: &str,
+    flow_proof: &str,
+    risk_data: &RiskData,
+) -> Result<Value, serde_json::Error> {
     serde_json::to_value(ProveRequest {
         m1: ValueWrapperRef { value: m1 },
-        flow_value_proof: ValueWrapperRef { value: flow_proof },
+        flow_value_proof: flow_proof,
+        riskdata: risk_data.proof(),
     })
 }
 
-pub(crate) fn verify_request(enc_auth: &str, time_ms: u64) -> Result<Value, serde_json::Error> {
+pub(crate) fn verify_request(
+    enc_auth: &str,
+    time_ms: u64,
+    risk_data: &RiskData,
+) -> Result<Value, serde_json::Error> {
     serde_json::to_value(VerifyRequest {
         enc_auth,
         front_end_processing_time: time_ms,
+        riskdata: risk_data.proof(),
     })
 }
 

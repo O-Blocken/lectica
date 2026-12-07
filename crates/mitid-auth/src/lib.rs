@@ -7,10 +7,14 @@ pub mod broker;
 pub mod crypto;
 mod error;
 pub mod flow;
+mod html;
 pub mod qr;
 pub mod srp;
+pub mod studica;
 pub mod transport;
 
+pub use api::{RiskData, RiskDataEntry};
 pub use error::MitIdError;
 pub use flow::{AppChallenge, AuthResult, MitIdClient, PollOutcome};
+pub use studica::{AuthorizationResponse, StudicaLogin, StudicaLoginState};
 pub use transport::ReqwestTransport;

@@ -1,0 +1,68 @@
+{
+  "session": {
+    "brokerSecurityContext": "synthetic-broker-context",
+    "referenceTextBody": "Synthetic service",
+    "referenceTextHeader": "Log in to",
+    "serviceProviderName": "Synthetic service",
+    "userIdentificationStep": true
+  },
+  "nextApp": {
+    "combinations": [{"combinationItems": [{"iconURL": "synthetic-icon", "name": "MitID app"}], "id": "L2"}],
+    "defaultCombinationId": "L2",
+    "errors": null,
+    "flowCancelled": false,
+    "nextAuthenticator": {
+      "additionalParameters": {"X_Correlation_ID": "synthetic-correlation-id"},
+      "authenticatorSessionFlowKey": "synthetic-flow-key",
+      "authenticatorSessionId": "synthetic-authenticator-session",
+      "authenticatorType": "APP",
+      "eafeHash": "synthetic-eafe-hash"
+    },
+    "nextSessionId": "synthetic-next-session",
+    "selectCombination": false,
+    "terms": null
+  },
+  "initAuth": {
+    "channelBindingValueAppSwitch": "synthetic-app-switch",
+    "pollUrl": "https://mitid.example.test/mitid-code-app-state-notifier/poll",
+    "ticket": "synthetic-ticket"
+  },
+  "pollTqr": {
+    "channelBindingType": "TQR",
+    "channelBindingValue": "0123456789abcdef",
+    "status": "channel_validation_tqr",
+    "ticket": "synthetic-ticket",
+    "updateCount": 1
+  },
+  "pollVerified": {
+    "status": "channel_verified",
+    "ticket": "synthetic-ticket",
+    "updateCount": 2
+  },
+  "pollApproved": {
+    "codeAppSerialNumber": "synthetic-code-app-serial",
+    "confirmation": true,
+    "payload": {"response": "cmVzcG9uc2U=", "responseSignature": "c2lnbmF0dXJl"},
+    "status": "OK",
+    "ticket": "synthetic-ticket",
+    "updateCount": 3
+  },
+  "srpInit": {
+    "pbkdf2Salt": "synthetic-pbkdf2-salt",
+    "randomB": {"value": "2"},
+    "srpSalt": "aabbccdd"
+  },
+  "nextFinal": {
+    "combinations": [{"combinationItems": [{"name": "MitID app"}], "id": "L2"}],
+    "defaultCombinationId": "L2",
+    "errors": null,
+    "flowCancelled": false,
+    "nextAuthenticator": null,
+    "nextSessionId": "synthetic-finalization-session",
+    "selectCombination": false,
+    "terms": null
+  },
+  "finalization": {
+    "authorizationCode": "synthetic-mitid-authorization-code"
+  }
+}
