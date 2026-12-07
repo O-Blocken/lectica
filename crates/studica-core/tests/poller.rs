@@ -397,6 +397,141 @@ async fn sync_now_and_wake_from_sleep_trigger_immediate_fetches() {
     task.await.unwrap().unwrap();
 }
 
+#[tokio::test]
+async fn monday_window_rollover_only_diffs_days_it_already_fetched() {
+    // Poll 1: Sunday 2026-03-08T23:55 -> window 2026-03-02..=2026-03-15 (weeks 10 + 11).
+    // Poll 2: Monday 2026-03-09T00:05 -> window 2026-03-09..=2026-03-22 (weeks 11 + 12).
+    // Week 12 was never fetched before: its lessons are a new baseline for those days, not a
+    // flood of LessonAdded events, while unchanged week 11 produces nothing either.
+    let sunday = datetime("2026-03-08T23:55:00");
+    let monday = datetime("2026-03-09T00:05:00");
+    let week_11 = lesson("w11-1", "2026-03-09T08:15:00", "2026-03-09T09:45:00");
+    let first = snapshot("2026-03-02", "2026-03-15", vec![week_11.clone()]);
+    let second = snapshot(
+        "2026-03-09",
+        "2026-03-22",
+        vec![
+            week_11,
+            lesson("w12-1", "2026-03-16T08:15:00", "2026-03-16T09:45:00"),
+            lesson("w12-2", "2026-03-17T10:05:00", "2026-03-17T11:35:00"),
+        ],
+    );
+    let source = FakeSource::with_responses(vec![Ok(first), Ok(second)]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(13);
+
+    assert!(matches!(
+        poller.sync(sunday, &mut rng).await.unwrap(),
+        PollOutcome::Baseline { .. }
+    ));
+
+    assert!(
+        matches!(
+            poller.sync(monday, &mut rng).await.unwrap(),
+            PollOutcome::Synced {
+                events: 0,
+                notifications: 0,
+                ..
+            }
+        ),
+        "the unfetched week 12 must not report its lessons as additions"
+    );
+    assert!(poller.cache().recent_events(10).unwrap().is_empty());
+    assert!(message_rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn monday_window_rollover_detects_changes_in_the_already_fetched_week() {
+    let sunday = datetime("2026-03-08T23:55:00");
+    let monday = datetime("2026-03-09T00:05:00");
+    let first = snapshot(
+        "2026-03-02",
+        "2026-03-15",
+        vec![lesson(
+            "w11-1",
+            "2026-03-09T08:15:00",
+            "2026-03-09T09:45:00",
+        )],
+    );
+    let mut changed = lesson("w11-1", "2026-03-09T08:15:00", "2026-03-09T09:45:00");
+    changed.rooms = vec!["C04".to_owned()];
+    let second = snapshot("2026-03-09", "2026-03-22", vec![changed]);
+    let source = FakeSource::with_responses(vec![Ok(first), Ok(second)]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(14);
+
+    poller.sync(sunday, &mut rng).await.unwrap();
+    assert!(
+        matches!(
+            poller.sync(monday, &mut rng).await.unwrap(),
+            PollOutcome::Synced {
+                events: 1,
+                notifications: 1,
+                ..
+            }
+        ),
+        "the room move in the already fetched week 11 is still detected"
+    );
+    let entries = poller.cache().recent_events(10).unwrap();
+    assert!(matches!(
+        entries[0].event,
+        ScheduleEvent::RoomChanged { .. }
+    ));
+    assert!(matches!(
+        message_rx.recv().await,
+        Some(PollMessage::Notifications(_))
+    ));
+}
+
+#[tokio::test]
+async fn fetched_empty_still_detects_makeup_lessons_on_the_rollover() {
+    // A holiday week fetched empty is known-empty rather than unknown: a make-up lesson added
+    // to it after the window rolls must still raise LessonAdded instead of a silent baseline.
+    let sunday = datetime("2026-03-08T23:55:00");
+    let monday = datetime("2026-03-09T00:05:00");
+    let first = snapshot("2026-03-02", "2026-03-15", vec![]);
+    let second = snapshot(
+        "2026-03-09",
+        "2026-03-22",
+        vec![lesson(
+            "w11-makeup",
+            "2026-03-10T08:15:00",
+            "2026-03-10T09:45:00",
+        )],
+    );
+    let source = FakeSource::with_responses(vec![Ok(first), Ok(second)]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(16);
+
+    assert!(matches!(
+        poller.sync(sunday, &mut rng).await.unwrap(),
+        PollOutcome::Baseline { .. }
+    ));
+    assert!(
+        matches!(
+            poller.sync(monday, &mut rng).await.unwrap(),
+            PollOutcome::Synced {
+                events: 1,
+                notifications: 1,
+                ..
+            }
+        ),
+        "a make-up lesson in the fetched-empty week 11 is detected"
+    );
+    let entries = poller.cache().recent_events(10).unwrap();
+    assert!(matches!(
+        entries[0].event,
+        ScheduleEvent::LessonAdded { .. }
+    ));
+    assert!(matches!(
+        message_rx.recv().await,
+        Some(PollMessage::Notifications(_))
+    ));
+}
+
 async fn wait_for_calls(source: &FakeSource, expected: usize) {
     for _ in 0..50 {
         if source.calls() >= expected {

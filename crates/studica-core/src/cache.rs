@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use jiff::Span;
 use jiff::civil::{Date, DateTime, Time};
-use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
+use rusqlite::{
+    Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter,
+};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -163,7 +165,7 @@ impl Cache {
     /// Lessons outside that window are ignored, and lessons in other cached windows are retained.
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         transaction.execute(
             "DELETE FROM lessons WHERE lesson_date BETWEEN ?1 AND ?2",
             params![snapshot.from.to_string(), snapshot.to.to_string()],
@@ -236,6 +238,61 @@ impl Cache {
         Ok(ScheduleSnapshot { from, to, lessons })
     }
 
+    /// Return the maximal contiguous date ranges inside `[from, to]` that a previous fetch
+    /// already covered.
+    ///
+    /// Coverage comes from the saved `snapshot_window:*` markers (which include windows saved
+    /// empty) and, for caches written before those markers, from dates that hold lesson rows.
+    /// The poller diffs only within these ranges, so days of a new window that were never
+    /// fetched are treated as unknown instead of as an empty snapshot: a rolling window cannot
+    /// report its unfetched half as newly added lessons, and a fetched-but-empty week still
+    /// detects later additions.
+    pub fn covered_ranges(&self, from: Date, to: Date) -> Result<Vec<(Date, Date)>, CoreError> {
+        validate_window(from, to)?;
+        let mut spans: Vec<(Date, Date)> = Vec::new();
+        let like = format!("{SNAPSHOT_WINDOW_KEY_PREFIX}%");
+        {
+            let mut statement = self
+                .connection
+                .prepare_cached("SELECT key FROM sync_metadata WHERE key LIKE ?1")?;
+            let rows = statement.query_map(params![like], |row| row.get::<_, String>(0))?;
+            for row in rows {
+                if let Some(span) = parse_snapshot_window_key(&row?)
+                    && let Some(clamped) = clamp_span(span, from, to)
+                {
+                    spans.push(clamped);
+                }
+            }
+        }
+        {
+            let mut statement = self.connection.prepare_cached(
+                "SELECT DISTINCT lesson_date FROM lessons
+                 WHERE lesson_date BETWEEN ?1 AND ?2",
+            )?;
+            let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
+                row.get::<_, String>(0)
+            })?;
+            for row in rows {
+                let date: Date = row?.parse()?;
+                spans.push((date, date));
+            }
+        }
+        spans.sort_unstable();
+        let mut merged: Vec<(Date, Date)> = Vec::new();
+        for (start, end) in spans {
+            match merged.last_mut() {
+                Some(last)
+                    if start <= last.1
+                        || last.1.tomorrow().is_ok_and(|next_day| start <= next_day) =>
+                {
+                    last.1 = last.1.max(end);
+                }
+                _ => merged.push((start, end)),
+            }
+        }
+        Ok(merged)
+    }
+
     /// Append typed events to the durable change log in one transaction.
     pub fn append_events(
         &self,
@@ -246,7 +303,7 @@ impl Cache {
             return Ok(());
         }
 
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         {
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO change_events (detected_at, event_json, priority) VALUES (?1, ?2, ?3)",
@@ -323,7 +380,7 @@ impl Cache {
     /// best-effort data purge, not a guarantee about wear-leveling on the physical drive.
     pub fn purge(&self) -> Result<(), CoreError> {
         self.connection.execute_batch("PRAGMA secure_delete = ON")?;
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         for table in [
             "lessons",
             "change_events",
@@ -364,7 +421,7 @@ impl Cache {
         let changelog_cutoff = today.saturating_sub(days(CHANGELOG_RETENTION_DAYS));
         let lookup_cutoff = today.saturating_sub(days(LOOKUP_RETENTION_DAYS));
 
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         let lessons = transaction.execute(
             "DELETE FROM lessons WHERE lesson_date < ?1 OR lesson_date > ?2",
             params![first_lesson.to_string(), last_lesson.to_string()],
@@ -549,7 +606,7 @@ impl Cache {
         entries: &[(String, String)],
         fetched_at: DateTime,
     ) -> Result<(), CoreError> {
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         {
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO lookup_rooms (id, designation, fetched_at) VALUES (?1, ?2, ?3)
@@ -622,7 +679,7 @@ impl Cache {
         if entries.is_empty() {
             return Ok(());
         }
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = write_transaction(&self.connection)?;
         {
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO lookup_school_hours (id, start_time, end_time, fetched_at)
@@ -703,7 +760,7 @@ fn store_rows(
     if entries.is_empty() {
         return Ok(());
     }
-    let transaction = connection.unchecked_transaction()?;
+    let transaction = write_transaction(connection)?;
     {
         let mut statement = transaction.prepare_cached(sql)?;
         let stamp = fetched_at.to_string();
@@ -730,6 +787,29 @@ fn snapshot_window_key(from: Date, to: Date) -> String {
     format!("{SNAPSHOT_WINDOW_KEY_PREFIX}{from}:{to}")
 }
 
+fn parse_snapshot_window_key(key: &str) -> Option<(Date, Date)> {
+    let (from, to) = key
+        .strip_prefix(SNAPSHOT_WINDOW_KEY_PREFIX)?
+        .split_once(':')?;
+    Some((from.parse().ok()?, to.parse().ok()?))
+}
+
+fn clamp_span(span: (Date, Date), from: Date, to: Date) -> Option<(Date, Date)> {
+    let start = span.0.max(from);
+    let end = span.1.min(to);
+    (start <= end).then_some((start, end))
+}
+
+/// Every write takes the lock up front: a `DEFERRED` transaction that reads first and then
+/// upgrades to a write fails immediately with `SQLITE_BUSY` under WAL concurrency instead of
+/// waiting out the busy timeout.
+fn write_transaction(connection: &Connection) -> Result<rusqlite::Transaction<'_>, CoreError> {
+    Ok(Transaction::new_unchecked(
+        connection,
+        TransactionBehavior::Immediate,
+    )?)
+}
+
 fn validate_window(from: Date, to: Date) -> Result<(), CoreError> {
     if from > to {
         Err(CoreError::InvalidWindow { from, to })
@@ -753,10 +833,29 @@ fn configure(connection: &mut Connection) -> Result<(), CoreError> {
     connection.busy_timeout(BUSY_TIMEOUT)?;
     connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
     // The journal mode belongs to the file, not to a transaction, so this runs before any migration
-    // opens one. On an in-memory database it reports "memory" and stays as it is.
-    connection.query_row("PRAGMA journal_mode = WAL", [], |row| {
-        row.get::<_, String>(0)
-    })?;
+    // opens one. On an in-memory database it reports "memory" and stays as it is. When several
+    // connections open the same not-yet-WAL file at once the one-time conversion can lose the race
+    // and return SQLITE_BUSY without invoking the busy handler; the loser picks the mode up from
+    // the file header once the winner has converted, so a busy answer is retried briefly and then
+    // ignored instead of failing startup.
+    let mut attempts = 3;
+    loop {
+        let result = connection.query_row("PRAGMA journal_mode = WAL", [], |row| {
+            row.get::<_, String>(0)
+        });
+        match result {
+            Ok(_) => break,
+            Err(error) if attempts > 1 => {
+                attempts -= 1;
+                tracing::debug!(%error, "journal mode conversion lost a startup race; retrying");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => {
+                tracing::debug!(%error, "journal mode conversion lost a startup race; continuing");
+                break;
+            }
+        }
+    }
     connection.execute_batch("PRAGMA synchronous = NORMAL")?;
     Ok(())
 }
@@ -775,7 +874,15 @@ fn migrate(connection: &mut Connection) -> Result<(), CoreError> {
         if *version <= current {
             continue;
         }
-        let transaction = connection.transaction()?;
+        // The write lock is taken before the version is re-read, so two connections racing to
+        // migrate the same file serialise here and the loser sees the winner's version instead
+        // of failing on a duplicate column.
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current: i32 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if *version <= current {
+            transaction.commit()?;
+            continue;
+        }
         // The embedded migration also sets user_version so the schema remains understandable when
         // inspected manually. Repeating the constant here covers future migrations that omit it.
         transaction.execute_batch(sql)?;

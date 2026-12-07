@@ -724,3 +724,104 @@ async fn the_poller_runs_retention_at_most_once_per_calendar_day() {
     poller.sync(tomorrow, &mut rng).await.unwrap();
     assert_eq!(poller.cache().last_prune().unwrap(), Some(tomorrow));
 }
+
+#[test]
+fn covered_ranges_merges_window_markers_and_legacy_lesson_dates() {
+    let cache = Cache::open_in_memory().unwrap();
+    // Two saved windows with unfetched days between them; empty weeks still count as covered.
+    cache
+        .save_snapshot(&snapshot("2026-03-02", "2026-03-15", vec![]))
+        .unwrap();
+    cache
+        .save_snapshot(&snapshot("2026-03-20", "2026-03-22", vec![]))
+        .unwrap();
+
+    let from = common::date("2026-03-09");
+    let to = common::date("2026-03-22");
+    assert_eq!(
+        cache.covered_ranges(from, to).unwrap(),
+        vec![
+            (common::date("2026-03-09"), common::date("2026-03-15")),
+            (common::date("2026-03-20"), common::date("2026-03-22")),
+        ],
+        "windows clamp to the query and stay separate across gaps"
+    );
+    assert!(
+        cache
+            .covered_ranges(common::date("2026-03-16"), common::date("2026-03-19"))
+            .unwrap()
+            .is_empty(),
+        "days nobody fetched are not covered"
+    );
+
+    // A cache written before window markers has only lesson rows to show for its coverage.
+    let db = TestDb::new();
+    {
+        let connection = rusqlite::Connection::open(db.path()).unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0001_init.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0002_bounded_storage.sql"))
+            .unwrap();
+        connection.execute_batch("PRAGMA user_version = 2").unwrap();
+        for (id, start, end) in [
+            ("legacy-1", "2026-03-17T08:15:00", "2026-03-17T09:45:00"),
+            ("legacy-2", "2026-03-18T08:15:00", "2026-03-18T09:45:00"),
+        ] {
+            let payload = serde_json::to_string(&lesson(id, start, end)).unwrap();
+            connection
+                .execute(
+                    "INSERT INTO lessons (lesson_id, lesson_date, payload) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![id, &start[..10], payload],
+                )
+                .unwrap();
+        }
+    }
+    let cache = Cache::open(db.path()).unwrap();
+    assert_eq!(
+        cache
+            .covered_ranges(common::date("2026-03-09"), common::date("2026-03-22"))
+            .unwrap(),
+        vec![(common::date("2026-03-17"), common::date("2026-03-18"))],
+        "adjacent legacy lesson dates merge into one covered range"
+    );
+}
+
+#[test]
+fn concurrent_open_migrates_an_old_database_exactly_once() {
+    let db = TestDb::new();
+    {
+        let connection = rusqlite::Connection::open(db.path()).unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0001_init.sql"))
+            .unwrap();
+    }
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let path = db.path().to_path_buf();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                Cache::open(&path)
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle
+            .join()
+            .expect("migration thread finishes")
+            .expect("every concurrent connection migrates without a duplicate-column failure");
+    }
+    let cache = Cache::open(db.path()).unwrap();
+    cache
+        .save_snapshot(&snapshot("2026-12-07", "2026-12-13", vec![]))
+        .unwrap();
+    assert!(
+        cache
+            .has_snapshot(common::date("2026-12-07"), common::date("2026-12-13"))
+            .unwrap()
+    );
+}

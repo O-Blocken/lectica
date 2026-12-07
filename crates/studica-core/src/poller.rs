@@ -11,7 +11,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 use crate::cache::{Cache, CoreError};
-use crate::diff::diff;
+use crate::diff::{compare_events, diff};
 use crate::model::ScheduleSnapshot;
 use crate::notify::{Notification, coalesce};
 
@@ -252,13 +252,19 @@ impl<S: ScheduleSource> Poller<S> {
             }
         };
 
-        let baseline = !self.cache.has_snapshot(from, to)?;
-        let previous = self.cache.load_snapshot(from, to)?;
-        let events = if baseline {
-            Vec::new()
-        } else {
-            diff(&previous, &next)
-        };
+        // Only days a previous fetch already covered are diffed against `next`. The sliding
+        // window rolls forward every Monday, and the freshly exposed week has never been
+        // fetched: treating it as a known-empty snapshot would report every one of its lessons
+        // as newly added. A fetched-but-empty week (a holiday) is covered, so make-up lessons
+        // added to it later are still detected.
+        let covered = self.cache.covered_ranges(from, to)?;
+        let baseline = covered.is_empty();
+        let mut events = Vec::new();
+        for (covered_from, covered_to) in &covered {
+            let previous = self.cache.load_snapshot(*covered_from, *covered_to)?;
+            events.extend(diff(&previous, &next));
+        }
+        events.sort_by(compare_events);
         let notifications = if baseline {
             Vec::new()
         } else {
