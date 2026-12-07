@@ -22,12 +22,16 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::model::{CalendarEvent, Exam, Priority, ScheduleEvent, ScheduleSnapshot};
+use crate::model::{
+    Assignment, CalendarEvent, Exam, Homework, Priority, ScheduleEvent, ScheduleSnapshot,
+    WorkUpdate,
+};
 
 const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_bounded_storage.sql")),
     (3, include_str!("../migrations/0003_calendar_exams.sql")),
+    (4, include_str!("../migrations/0004_teams_work.sql")),
 ];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
@@ -472,8 +476,8 @@ impl Cache {
         self.set_metadata_time(LAST_SUCCESSFUL_SYNC_KEY, detected_at)
     }
 
-    /// Remove every schedule, change-log, lookup and sync-metadata row for sign-out.
-    /// `secure_delete` overwrites freed SQLite content where the filesystem supports it,
+    /// Remove every schedule, change-log, lookup, assignment, homework and sync-metadata row for
+    /// sign-out. `secure_delete` overwrites freed SQLite content where the filesystem supports it,
     /// and truncating the WAL keeps a second copy from lingering there. This is a local
     /// best-effort data purge, not a guarantee about wear-leveling on the physical drive.
     pub fn purge(&self) -> Result<(), CoreError> {
@@ -487,6 +491,8 @@ impl Cache {
             "lookup_school_hours",
             "calendar_events",
             "exams",
+            "assignments",
+            "homeworks",
             "sync_metadata",
         ] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
@@ -807,6 +813,72 @@ impl Cache {
         }
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Replace all cached assignments and homework with one work sync.
+    ///
+    /// The tables are snapshots of the last successful Teams sync: every save replaces the whole
+    /// table in one transaction (assignments and homework are fetched as complete lists). Values
+    /// are personal-ish and never logged.
+    pub fn save_work(&self, work: &WorkUpdate) -> Result<(), CoreError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute("DELETE FROM assignments", [])?;
+        transaction.execute("DELETE FROM homeworks", [])?;
+        {
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO assignments (assignment_id, due_date, payload) VALUES (?1, ?2, ?3)",
+            )?;
+            for assignment in &work.assignments {
+                statement.execute(params![
+                    assignment.id.0,
+                    assignment.due.to_string(),
+                    serde_json::to_string(assignment)?,
+                ])?;
+            }
+        }
+        {
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO homeworks (homework_id, lesson_id, due_date, payload)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for homework in &work.homework {
+                statement.execute(params![
+                    homework.id.0,
+                    homework.lesson_id.as_ref().map(|id| id.0.clone()),
+                    homework.due.map(|due| due.to_string()),
+                    serde_json::to_string(homework)?,
+                ])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Load the cached assignments, ordered by deadline then id.
+    pub fn load_assignments(&self) -> Result<Vec<Assignment>, CoreError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT payload FROM assignments ORDER BY due_date, assignment_id")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut assignments = Vec::new();
+        for row in rows {
+            assignments.push(serde_json::from_str(&row?)?);
+        }
+        Ok(assignments)
+    }
+
+    /// Load the cached homework, ordered by due moment then id.
+    pub fn load_homeworks(&self) -> Result<Vec<Homework>, CoreError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT payload FROM homeworks
+             ORDER BY (due_date IS NULL), due_date, homework_id",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut homework = Vec::new();
+        for row in rows {
+            homework.push(serde_json::from_str(&row?)?);
+        }
+        Ok(homework)
     }
 
     fn metadata_value(&self, key: &str) -> Result<Option<String>, CoreError> {

@@ -11,13 +11,15 @@ pub mod model;
 pub mod notify;
 pub mod poller;
 pub mod studica_source;
+pub mod teams_source;
 
 pub use cache::{Cache, ChangeLogEntry, CoreError, PruneReport, lookup_is_fresh};
 pub use calendar::to_ical;
 pub use diff::diff;
 pub use model::{
-    CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId,
-    ExamType, Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
+    Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId, EvaluationForm,
+    Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Homework, HomeworkId, Lesson, LessonId,
+    LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange, WorkUpdate,
 };
 pub use notify::{
     ChangeKind, Content, DayRelation, Notification, RoomDetail, SingleChange, Summary, coalesce,
@@ -27,3 +29,4 @@ pub use poller::{
     base_interval, fetch_window, with_jitter,
 };
 pub use studica_source::StudicaSource;
+pub use teams_source::TeamsSource;

@@ -99,6 +99,29 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(har_tool.shift_date_string("07/12/2026"), "16/11/2026")
         self.assertEqual(har_tool.shift_date_string("not a date"), "not a date")
 
+    def test_shift_date_string_keeps_out_of_range_sentinels(self) -> None:
+        # .NET min-value sentinels would underflow the shift; they carry no personal data.
+        self.assertEqual(har_tool.shift_date_string("0001-01-01"), "0001-01-01")
+        self.assertEqual(
+            har_tool.shift_date_string("0001-01-01T00:00:00"), "0001-01-01T00:00:00"
+        )
+        self.assertEqual(har_tool.shift_date_string("01/01/0001"), "01/01/0001")
+
+    def test_anonymize_json_rounds_float_leaves(self) -> None:
+        # Long decimal expansions keep their type but lose raw digit runs that scanners
+        # can mistake for personal-number sequences.
+        sanitizer = har_tool.Sanitizer()
+        out = har_tool.anonymize_json(
+            {"size": 0.0307099609375, "count": 42, "ratio": 1.5},
+            None,
+            sanitizer,
+        )
+        self.assertIsInstance(out["size"], float)
+        self.assertEqual(out["size"], 0.0307)
+        self.assertEqual(out["count"], 42)
+        self.assertEqual(out["ratio"], 1.5)
+        self.assertEqual(sanitizer.counts["numbers rounded"], 2)
+
     def test_pseudonyms_are_stable_across_instances(self) -> None:
         first = har_tool.Pseudonymizer()
         second = har_tool.Pseudonymizer()

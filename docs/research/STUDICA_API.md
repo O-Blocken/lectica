@@ -244,10 +244,47 @@ after extraction.
 
 ## Still unmapped / open questions
 
-- Assignments and homework list/detail endpoints: no capture; do not invent paths or fields.
+- Assignments, homework, topics and absence/grades: mapped from the Teams surface capture — see
+  "Studica Teams surface" below.
 - Absence overview and per-subject totals: no capture. `absenceRegistered` alone is insufficient.
 - Refresh-token lifetime and how often MitID is forced: value redacted; needs later observation.
 - Live stale-session behaviour (401 versus login redirect): handled defensively, not observed.
 - School-specific login variations beyond the captured MitID route: deferred by the v1.0 roadmap.
 - `SubjectsDetails`, `GroupSummaries`, exams, journals and calendar events are inventoried but have
   no Lectica behaviour yet; add typed models only when a feature needs them.
+
+## Studica Teams surface (Microsoft Teams app)
+
+The assignments/homework data lives on a second surface, the Microsoft Teams Studica app, not on
+`app.studica.dk`. It is captured in a separate sanitized HAR (`5-teams-studica-only.har`) and
+mapped under `crates/studica-api/src/{models/teams,teams}/`. What is established from the capture
+and a live owner probe (2026-12):
+
+- **Auth:** Entra ID device-code flow (public client `1fec8e78-bce4-4aaf-ab1b-5451cc387264`,
+  tenant `organizations`, scope `api://studicamsteamapp.azurewebsites.net/911c4b6d-…/.default
+  openid profile offline_access`). Token polling handles `authorization_pending`, `slow_down`
+  (+5 s), `expired_token`, `access_denied`/`authorization_declined`, and maps AADSTS families
+  (53xxx Conditional Access, 50199) to a `Blocked` category without keeping the error text.
+  Refresh via `grant_type=refresh_token`; `invalid_grant` means re-authentication.
+- **Function key:** the public `x-functions-key` ships inside `main.<hash>.bundle.js`
+  (unquoted `<script defer=defer src=…>` in `index.html`); it is the first of the two long string
+  constants in the webpack module ending `…=Z("CopyTopic")`. Fetch it at runtime and re-fetch on
+  401/403; never hard-code or commit it.
+- **API:** `POST https://studicamsteamapi.azurewebsites.net/api/<Name>` with headers
+  `Authorization: Bearer <token>`, `x-functions-key`, `schoolcode` (same school code the MitID
+  side selected), `content-type: application/json`, `Origin: https://studicamsteamapp…`.
+  Mapped endpoints: `StudentOperation` (class bootstrap; `entityId` is the fixed marker
+  `Studily.Schedule`), `StudentAssignments` and `Topic` (multipart `params` + `file=null`; the
+  `classIds` entries carry the web app's literal single quotes), `CalandersFunction`
+  (homework per class; request echoes the class objects), `ClassFunction`,
+  `StudentStatisticalAnalytics` (`classIds` is a comma-separated string of single-quoted ids),
+  `GetNotifications`, `UpdateReadNotifications`, `FileViewer`, `LiteratureFunction`.
+- **Timestamps** are UTC instants (`2026-08-27T10:00:00Z`, sometimes long fractional seconds);
+  Lectica converts them to Danish wall-clock values. Assignment status is derived from the
+  student's own hand-in group (grade present -> Graded, hand-in after due -> Late, hand-in ->
+  HandedIn, else NotHandedIn); the numeric `assignmentStatus`/`groupHandinStatus` enums are not
+  interpreted yet.
+
+Not live-verified yet: tolerance of the API for reduced request bodies (empty `ClassIds`, fewer
+class-object fields than the web app echoes), and the exact meaning of the numeric hand-in
+status enums. Fixtures: `fixtures/teams-*.json` (see `fixtures/README.md`).

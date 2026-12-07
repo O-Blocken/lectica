@@ -5,6 +5,7 @@
 
 use crate::app::Session;
 use crate::demo;
+use crate::microsoft::{MicrosoftControl, MicrosoftSignInError, drive_microsoft_sign_in};
 use crate::platform::autostart;
 use crate::platform::keyring::{TokenStore, TokenStoreError};
 use crate::real::{
@@ -25,7 +26,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use studica_core::Notification;
 use studica_core::cache::{Cache, ChangeLogEntry, CoreError};
-use studica_core::model::{LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot};
+use studica_core::model::{
+    Assignment, Homework, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot,
+    WorkUpdate,
+};
 use studica_core::poller::{
     PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, fetch_window,
 };
@@ -64,6 +68,14 @@ impl ScheduleSource for AppSource {
         match self {
             Self::Demo(source) => source.fetch(from, to).await,
             Self::Real(source) => source.fetch(from, to).await,
+        }
+    }
+
+    async fn fetch_work(&self, from: Date, to: Date) -> Result<WorkUpdate, SourceError> {
+        match self {
+            // The demo has no Teams data; the default empty update is what it would return.
+            Self::Demo(_) => Ok(WorkUpdate::default()),
+            Self::Real(source) => source.fetch_work(from, to).await,
         }
     }
 }
@@ -121,6 +133,10 @@ pub struct SnapshotData {
     pub snapshot: ScheduleSnapshot,
     pub changes: Vec<ChangeRecord>,
     pub last_sync: Option<DateTime>,
+    /// Assignments from the Teams surface (empty until a Microsoft session syncs).
+    pub assignments: Vec<Assignment>,
+    /// Homework from the Teams surface (empty until a Microsoft session syncs).
+    pub homework: Vec<Homework>,
 }
 
 impl SnapshotData {
@@ -137,8 +153,21 @@ impl SnapshotData {
 pub enum BackendCommand {
     SyncNow,
     Resume,
-    StartLogin { attempt: u64, username: String },
-    SelectSchool { attempt: u64, code: String },
+    StartLogin {
+        attempt: u64,
+        username: String,
+    },
+    SelectSchool {
+        attempt: u64,
+        code: String,
+    },
+    /// Start the Microsoft (Teams) device-code sign-in; the UI gets
+    /// [`BackendEvent::MicrosoftSignInCode`] with the code to show.
+    // Constructed by `App::request_microsoft_sign_in` (the UI lane's entry point).
+    #[allow(dead_code)]
+    StartMicrosoftSignIn {
+        attempt: u64,
+    },
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
     MarkSeen(Vec<i64>),
@@ -161,6 +190,10 @@ impl fmt::Debug for BackendCommand {
                 .finish(),
             Self::SyncNow => formatter.write_str("SyncNow"),
             Self::Resume => formatter.write_str("Resume"),
+            Self::StartMicrosoftSignIn { attempt } => formatter
+                .debug_struct("StartMicrosoftSignIn")
+                .field("attempt", attempt)
+                .finish(),
             Self::SetNotificationsPaused(paused) => formatter
                 .debug_tuple("SetNotificationsPaused")
                 .field(paused)
@@ -205,6 +238,26 @@ pub enum BackendEvent {
         attempt: u64,
         schools: Vec<SchoolChoice>,
     },
+    /// The Microsoft device code to show: open `verification_uri`, enter `user_code` before
+    /// `expires_at` (Danish wall-clock).
+    MicrosoftSignInCode {
+        attempt: u64,
+        user_code: String,
+        verification_uri: String,
+        expires_at: DateTime,
+    },
+    /// The Microsoft sign-in completed and the refresh token is stored.
+    MicrosoftSignedIn {
+        attempt: u64,
+    },
+    /// The Microsoft sign-in failed with a UI-facing category.
+    MicrosoftSignInFailed {
+        attempt: u64,
+        error: MicrosoftSignInError,
+    },
+    /// The Microsoft (Teams) session expired: assignments/homework syncing pauses until the
+    /// user signs in again. Schedule syncing is unaffected.
+    MicrosoftSessionExpired,
     SettingsApplied(Settings),
     Error(String),
 }
@@ -214,6 +267,9 @@ pub struct BackendConnection {
     commands: mpsc::Sender<BackendCommand>,
     events: mpsc::Receiver<BackendEvent>,
     login_cancel: mpsc::Sender<u64>,
+    // Used by `App::cancel_microsoft_sign_in` (the UI lane's entry point).
+    #[allow(dead_code)]
+    microsoft_cancel: mpsc::Sender<u64>,
 }
 
 impl BackendConnection {
@@ -231,6 +287,13 @@ impl BackendConnection {
         self.login_cancel.try_send(attempt).is_ok()
     }
 
+    /// Cancels a pending Microsoft sign-in attempt.
+    // Used by `App::cancel_microsoft_sign_in` (the UI lane's entry point).
+    #[allow(dead_code)]
+    pub fn cancel_microsoft_sign_in(&self, attempt: u64) -> bool {
+        self.microsoft_cancel.try_send(attempt).is_ok()
+    }
+
     pub fn try_event(&mut self) -> Result<BackendEvent, mpsc::error::TryRecvError> {
         self.events.try_recv()
     }
@@ -244,11 +307,13 @@ impl BackendConnection {
         let (commands, command_receiver) = mpsc::channel(8);
         let (events, event_receiver) = mpsc::channel(8);
         let (login_cancel, _cancel_receiver) = mpsc::channel(8);
+        let (microsoft_cancel, _microsoft_cancel_receiver) = mpsc::channel(8);
         (
             Self {
                 commands,
                 events: event_receiver,
                 login_cancel,
+                microsoft_cancel,
             },
             command_receiver,
             events,
@@ -260,6 +325,7 @@ impl BackendConnection {
 pub struct PendingBackend<S> {
     worker: BackendWorker<S>,
     startup_session: Session,
+    startup_microsoft: crate::app::MicrosoftStatus,
 }
 
 impl<S> PendingBackend<S>
@@ -283,9 +349,11 @@ where
             token_store,
             interval_override,
             None,
+            None,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn assemble(
         source: S,
         cache: Cache,
@@ -294,6 +362,7 @@ where
         token_store: TokenStore,
         interval_override: Option<Duration>,
         real: Option<(RealControl, Session)>,
+        microsoft: Option<MicrosoftControl>,
     ) -> Result<(Self, BackendConnection, SnapshotData), CoreError> {
         let (real, startup_session) = match real {
             Some((control, session)) => (Some(control), session),
@@ -310,30 +379,43 @@ where
         let (commands, command_receiver) = mpsc::channel(64);
         let (events, event_receiver) = mpsc::channel(64);
         let (login_cancel, login_cancel_receiver) = mpsc::channel(8);
+        let (microsoft_cancel, microsoft_cancel_receiver) = mpsc::channel(8);
         let worker = BackendWorker {
             poller,
             message_receiver,
             command_receiver,
             login_cancel_receiver,
+            microsoft_cancel_receiver,
             event_sender: events,
             wake: None,
             settings,
             settings_path,
             token_store,
             real,
+            microsoft: microsoft.clone(),
             login_attempt: 0,
             interval_override,
             periodic: true,
+        };
+        let startup_microsoft = if microsoft
+            .as_ref()
+            .is_some_and(MicrosoftControl::startup_signed_in)
+        {
+            crate::app::MicrosoftStatus::SignedIn
+        } else {
+            crate::app::MicrosoftStatus::SignedOut
         };
         Ok((
             Self {
                 worker,
                 startup_session,
+                startup_microsoft,
             },
             BackendConnection {
                 commands,
                 events: event_receiver,
                 login_cancel,
+                microsoft_cancel,
             },
             initial,
         ))
@@ -341,6 +423,11 @@ where
 
     pub fn startup_session(&self) -> Session {
         self.startup_session
+    }
+
+    /// The Microsoft (Teams) session state the UI should start in.
+    pub fn startup_microsoft(&self) -> crate::app::MicrosoftStatus {
+        self.startup_microsoft.clone()
     }
 
     /// Start the single background thread. Dropping the returned JoinHandle detaches it; Quit is
@@ -378,12 +465,14 @@ struct BackendWorker<S> {
     message_receiver: mpsc::Receiver<PollMessage>,
     command_receiver: mpsc::Receiver<BackendCommand>,
     login_cancel_receiver: mpsc::Receiver<u64>,
+    microsoft_cancel_receiver: mpsc::Receiver<u64>,
     event_sender: mpsc::Sender<BackendEvent>,
     wake: Option<Wake>,
     settings: SharedSettings,
     settings_path: Option<PathBuf>,
     token_store: TokenStore,
     real: Option<RealControl>,
+    microsoft: Option<MicrosoftControl>,
     login_attempt: u64,
     interval_override: Option<Duration>,
     periodic: bool,
@@ -445,6 +534,10 @@ where
                     let delay = self.select_school(attempt, &code).await;
                     next_deadline = self.deadline(delay);
                 }
+                WakeReason::Command(Some(BackendCommand::StartMicrosoftSignIn { attempt })) => {
+                    let delay = self.start_microsoft_sign_in(attempt).await;
+                    next_deadline = self.deadline(delay);
+                }
                 WakeReason::Command(Some(BackendCommand::SetNotificationsPaused(paused))) => {
                     settings::lock(&self.settings).notifications_paused = paused;
                     self.save_settings().await;
@@ -493,6 +586,16 @@ where
                     if let Err(error) = result {
                         self.emit(BackendEvent::Error(format!(
                             "stored session could not be cleared: {error}"
+                        )))
+                        .await;
+                    }
+                    // Sign-out covers both accounts: the Microsoft credential is cleared too.
+                    if let Some(microsoft) = self.microsoft.clone()
+                        && let Err(error) = microsoft.sign_out().await
+                    {
+                        self.emit(BackendEvent::Error(format!(
+                            "stored Microsoft session could not be cleared: {}",
+                            error.diagnostic()
                         )))
                         .await;
                     }
@@ -626,6 +729,52 @@ where
         }
     }
 
+    /// Runs the Microsoft device-code sign-in and emits its terminal event. Returns the delay
+    /// after a successful sign-in (a fresh work sync runs immediately).
+    async fn start_microsoft_sign_in(&mut self, attempt: u64) -> Option<Duration> {
+        let Some(control) = self.microsoft.clone() else {
+            self.emit(BackendEvent::MicrosoftSignInFailed {
+                attempt,
+                error: MicrosoftSignInError::Unexpected,
+            })
+            .await;
+            return None;
+        };
+        let wake = self.wake.clone().unwrap_or_else(|| Arc::new(|| {}));
+        let result = drive_microsoft_sign_in(
+            control,
+            attempt,
+            &mut self.microsoft_cancel_receiver,
+            LoginSink {
+                events: self.event_sender.clone(),
+                wake,
+            },
+        )
+        .await;
+        match result {
+            Ok(()) => {
+                tracing::info!(attempt, "microsoft sign-in completed");
+                self.poller.resume_work();
+                self.emit(BackendEvent::MicrosoftSignedIn { attempt }).await;
+                self.sync(true).await
+            }
+            Err(MicrosoftSignInError::Cancelled) => {
+                tracing::debug!(attempt, "microsoft sign-in cancelled");
+                None
+            }
+            Err(error) => {
+                tracing::debug!(
+                    attempt,
+                    category = error.diagnostic(),
+                    "microsoft sign-in failed"
+                );
+                self.emit(BackendEvent::MicrosoftSignInFailed { attempt, error })
+                    .await;
+                None
+            }
+        }
+    }
+
     fn deadline(&self, delay: Option<Duration>) -> Option<Instant> {
         if !self.periodic {
             return None;
@@ -743,6 +892,10 @@ where
                     tracing::warn!("schedule source reported an expired session; polling paused");
                     self.emit(BackendEvent::SessionExpired).await;
                 }
+                PollMessage::MicrosoftSessionExpired => {
+                    tracing::warn!("microsoft session expired; work syncing paused");
+                    self.emit(BackendEvent::MicrosoftSessionExpired).await;
+                }
                 PollMessage::SyncFailed { error, retry_in } => {
                     tracing::warn!(
                         ?error,
@@ -835,6 +988,8 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
         snapshot,
         changes,
         last_sync: cache.last_successful_sync()?,
+        assignments: cache.load_assignments()?,
+        homework: cache.load_homeworks()?,
     })
 }
 
@@ -850,6 +1005,8 @@ fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
         },
         changes: Vec::new(),
         last_sync: None,
+        assignments: Vec::new(),
+        homework: Vec::new(),
     })
 }
 
@@ -1014,14 +1171,46 @@ pub fn real(
         Some(cache_path),
         Some(signed_out_marker),
     )?;
+    let microsoft = match (
+        crate::microsoft::MicrosoftEndpoints::production(),
+        TokenStore::microsoft(),
+    ) {
+        (Ok(endpoints), microsoft_store) => {
+            match crate::microsoft::MicrosoftControl::new(
+                endpoints,
+                settings.clone(),
+                microsoft_store,
+            ) {
+                Ok(microsoft) => Some(microsoft),
+                Err(error) => {
+                    tracing::warn!(
+                        category = error.diagnostic(),
+                        "microsoft controller unavailable; assignments/homework stay empty"
+                    );
+                    None
+                }
+            }
+        }
+        (Err(error), _) => {
+            tracing::warn!(
+                category = error.diagnostic(),
+                "microsoft endpoints unavailable; assignments/homework stay empty"
+            );
+            None
+        }
+    };
     PendingBackend::assemble(
-        AppSource::Real(Box::new(RealSource::new(control.clone()))),
+        AppSource::Real(Box::new(RealSource::with_microsoft(
+            control.clone(),
+            microsoft.clone(),
+        ))),
         cache,
         settings,
         Some(settings_path),
         token_store,
         None,
         Some((control, startup_session)),
+        microsoft,
     )
     .map_err(BackendError::from)
 }

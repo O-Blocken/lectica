@@ -546,14 +546,19 @@ def looks_like_date(value: str) -> bool:
 
 
 def shift_date_string(value: str) -> str:
-    """Shifts a date/datetime string by the fixed offset, keeping its format."""
+    """Shifts a date/datetime string by the fixed offset, keeping its format.
+
+    A date whose shift would leave the representable range (e.g. the .NET
+    `0001-01-01` sentinel in min/max fields) is returned unchanged: such
+    boundary sentinel dates carry no personal information.
+    """
     offset = timedelta(days=FIXED_DATE_OFFSET_DAYS)
     match = ISO_DATE_RE.match(value)
     if match:
         year, month, day = (int(part) for part in match.groups())
         try:
             return (date(year, month, day) + offset).isoformat()
-        except ValueError:
+        except (ValueError, OverflowError):
             return value
     match = ISO_DATETIME_RE.match(value)
     if match:
@@ -561,14 +566,14 @@ def shift_date_string(value: str) -> str:
         tail = match.group(4)
         try:
             return f"{(date(year, month, day) + offset).isoformat()}{tail}"
-        except ValueError:
+        except (ValueError, OverflowError):
             return value
     match = DK_DATE_RE.match(value)
     if match:
         day, month, year = (int(part) for part in match.groups())
         try:
             shifted = date(year, month, day) + offset
-        except ValueError:
+        except (ValueError, OverflowError):
             return value
         return f"{shifted.day:02d}/{shifted.month:02d}/{shifted.year}"
     return value
@@ -1431,6 +1436,12 @@ def anonymize_json(
         if key is not None and any(word in ID_KEY_WORDS for word in key_words(key)):
             sanitizer.counts["ids hashed"] += 1
             return int(sanitizer.pseudo.hashed_id(str(int(value))))
+        if isinstance(value, float):
+            # Fractional measures (file sizes in MB, durations) keep their JSON type but lose
+            # raw digit runs: long decimal expansions can look like personal-number sequences
+            # to scanners, and no fixture needs more than sub-percent precision.
+            sanitizer.counts["numbers rounded"] += 1
+            return round(value, 4)
         return value
     return anonymize_string(str(value), key, sanitizer, path)
 

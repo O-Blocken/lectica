@@ -14,6 +14,7 @@ pub mod exams;
 pub mod permission;
 pub mod schedule;
 pub mod student;
+pub mod teams;
 pub(crate) mod temporal;
 
 #[cfg(test)]

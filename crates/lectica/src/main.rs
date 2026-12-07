@@ -7,6 +7,7 @@ mod app;
 mod backend;
 mod demo;
 mod i18n;
+mod microsoft;
 mod platform;
 mod real;
 mod scenes;
@@ -102,6 +103,7 @@ fn run_native() {
         }
     };
     let startup_session = pending.startup_session();
+    let startup_microsoft = pending.startup_microsoft();
 
     let mut app = rune::App::new(spec()).keep_running().on_quit(on_quit);
     if std::env::args_os().any(|argument| argument == "--hidden") {
@@ -124,6 +126,7 @@ fn run_native() {
             NotificationDispatcher::default(),
             demo_mode,
             startup_session,
+            startup_microsoft,
         )
     });
     let wake = handle.clone();

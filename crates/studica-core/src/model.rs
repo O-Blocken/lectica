@@ -266,3 +266,63 @@ impl ScheduleEvent {
         }
     }
 }
+
+/// Stable identifier the Teams API assigns to an assignment.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct AssignmentId(pub String);
+
+/// Where an assignment stands for the current student.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum AssignmentStatus {
+    /// Nothing handed in yet (and no grade).
+    #[default]
+    NotHandedIn,
+    /// Handed in before the deadline, not graded yet.
+    HandedIn,
+    /// Handed in after the deadline, not graded yet.
+    Late,
+    /// The teacher posted a grade.
+    Graded,
+}
+
+/// One assignment as the user sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assignment {
+    pub id: AssignmentId,
+    /// Class or subject display name, e.g. "Matematik A".
+    pub class_name: String,
+    pub title: String,
+    /// Danish wall-clock deadline.
+    pub due: DateTime,
+    pub status: AssignmentStatus,
+    /// The posted grade, when the assignment is graded.
+    pub grade: Option<i64>,
+    pub has_attachments: bool,
+}
+
+/// Stable identifier for a homework entry (Teams `id`, or a derived fallback).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct HomeworkId(pub String);
+
+/// One homework entry as the user sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Homework {
+    pub id: HomeworkId,
+    /// Class or subject display name the homework belongs to.
+    pub class_name: String,
+    /// The homework text.
+    pub text: String,
+    /// Whether the student marked it completed.
+    pub completed: bool,
+    /// The lesson this homework is attached to (Teams `LessonEventId`), when derivable.
+    pub lesson_id: Option<LessonId>,
+    /// Danish wall-clock due moment (Teams `lessonDue`), when given.
+    pub due: Option<DateTime>,
+}
+
+/// Everything fetched by one work sync (assignments + homework), in domain form.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct WorkUpdate {
+    pub assignments: Vec<Assignment>,
+    pub homework: Vec<Homework>,
+}

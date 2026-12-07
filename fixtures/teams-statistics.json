@@ -1,0 +1,2340 @@
+{
+  "totalAssignments": 43,
+  "avgGrades": 10,
+  "sumImmersionTime": "Lorem ipsu",
+  "totalAbsensePercentage": null,
+  "totalAbsenseRegistrations": 110,
+  "totalPartialAbsense": 0,
+  "studentStatsticalModels": [
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-08-27T12:34:00.466Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 3,
+              "status": "Lore",
+              "studentGrade": 0,
+              "studentImersionTime": "06:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Annette Jacobsen Petersen",
+            "date": "2026-08-23T20:00:00.0000000Z",
+            "immersionTime": "06:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-07-31T10:10:08.412Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lore",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Erik Olsen",
+            "date": "2026-07-31T08:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-10-06T14:45:24.49Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor si",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 1,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "05:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ips",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Marianne Kruse Mortensen",
+            "date": "2026-10-06T21:00:00.0000000Z",
+            "immersionTime": "05:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-10-06T15:30:33.854Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "05:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Marianne Kruse Madsen",
+            "date": "2026-10-09T00:00:00.0000000Z",
+            "immersionTime": "05:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Marianne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-09-13T17:03:03.012Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:01:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Annette Jacobsen Petersen Kruse Mortensen",
+            "date": "2026-09-14T20:00:00.0000000Z",
+            "immersionTime": "00:01:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-09-13T17:04:11.705Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:01:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Annette Jacobsen Petersen Kruse Madsen",
+            "date": "2026-09-14T20:00:00.0000000Z",
+            "immersionTime": "00:01:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:02:00",
+              "handinSubmissionDatetime": "2026-10-08T16:40:28.756Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Hanne Madsen",
+            "date": "2026-10-08T21:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": ""
+          }
+        ]
+      },
+      "studentNoHandinCount": 0,
+      "expectedImmersionTime": "Lore",
+      "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+      "subject": "Lorem ip",
+      "level": null,
+      "className": "Ole Kruse Pedersen",
+      "handin": 100,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "24f386ac-0432-fb44-85da-a70435f1457e",
+          "displayName": "Karsten Dahl Nygaard Mortensen"
+        },
+        {
+          "id": "58b522c5-9267-ad7b-0413-f2b9d985e7b1",
+          "displayName": "Marianne Kristensen"
+        },
+        {
+          "id": "92c12905-4213-b492-d699-d83298cc5e93",
+          "displayName": "Christina Eriksen Jacobsen"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor",
+          "email": "",
+          "absenceRegistrations": 17,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "12:45"
+        }
+      ],
+      "studicaSubjectCourseId": "bfc3e631-7c33-370c-3cf7-ff31b2cab27a",
+      "assignmentsCount": 7,
+      "sumOfImmersion": "16:02:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-07-30T10:19:05.572Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 3,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "02:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Jan Dahl Pedersen",
+            "date": "2026-08-03T20:00:00.0000000Z",
+            "immersionTime": "02:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-08-16T17:58:59.4Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "04:30:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "David Madsen",
+            "date": "2026-08-16T20:00:00.0000000Z",
+            "immersionTime": "04:30:00",
+            "gradeScale": 2,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-08-26T13:22:15.972Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Camilla Johansen Nygaard Villadsen Madsen Nygaard",
+            "date": "2026-08-26T14:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-09-02T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "02:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Bo Jacobsen Schmidt Jacobsen Madsen Petersen",
+            "date": "2026-09-03T20:00:00.0000000Z",
+            "immersionTime": "02:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-09-14T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Maja Petersen Madsen",
+            "date": "2026-09-15T08:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-10-13T17:00:47.45Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "04:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Martin Nielsen Kirkegaard Friis",
+            "date": "2026-10-13T21:00:00.0000000Z",
+            "immersionTime": "04:00:00",
+            "gradeScale": 2,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-10-16T14:05:32.989Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "02:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Marianne Nygaard Jacobsen Schmidt Jacobsen Rasmussen",
+            "date": "2026-10-20T21:00:00.0000000Z",
+            "immersionTime": "02:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-10-12T22:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Malene Eriksen Friis",
+            "date": "2026-10-13T09:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "2026-10-28T16:06:28.148Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "01:30:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Martin Nielsen Kirkegaard Friis Hansen Friis",
+            "date": "2026-10-28T21:00:00.0000000Z",
+            "immersionTime": "01:30:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "16:00:00",
+              "handinSubmissionDatetime": "0001-01-01T00:00:00",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem ips",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 1
+            },
+            "assignmentName": "Rikke Schmidt Jacobsen Vestergaard Madsen Nygaard Dahl",
+            "date": "2026-11-05T09:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 2,
+            "type": 1,
+            "topicName": ""
+          }
+        ]
+      },
+      "studentNoHandinCount": 1,
+      "expectedImmersionTime": "Lore",
+      "classId": "736165f0-9185-1cc0-a40a-2ec536fb8a86",
+      "subject": "Lorem ipsum",
+      "level": null,
+      "className": "Ole Schmidt Dahl Kirkegaard",
+      "handin": 90,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "7a076899-5902-eb42-a261-7bc109515af2",
+          "displayName": "Mette Madsen Kristensen Schmidt Madsen"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor ",
+          "email": "",
+          "absenceRegistrations": 29,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "21:45"
+        }
+      ],
+      "studicaSubjectCourseId": "d0cb8b76-0843-bb06-98d5-79ac196cc290",
+      "assignmentsCount": 10,
+      "sumOfImmersion": "16:00:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-08-02T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "03:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Sune Schmidt Friis",
+            "date": "2026-08-03T20:00:00.0000000Z",
+            "immersionTime": "03:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Sune Thomsen Nielsen Schmidt Jacobsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-07-21T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "01:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Vibeke Jacobsen Friis",
+            "date": "2026-07-22T20:00:00.0000000Z",
+            "immersionTime": "01:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Sune Thomsen Nielsen Schmidt Jacobsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-07-21T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "Lorem ips",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Jesper",
+            "date": "2026-07-22T13:15:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Sune Thomsen Nielsen Schmidt Jacobsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "0001-01-01T00:00:00",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem ips",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Martin Kruse Mortensen",
+            "date": "2026-08-06T09:25:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Sune Thomsen Nielsen Schmidt Jacobsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-08-19T21:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Kim",
+            "date": "2026-08-20T08:30:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Jan Larsen Petersen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "0001-01-01T00:00:00",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem ips",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Ole Madsen Eriksen",
+            "date": "2026-09-08T20:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Jan Larsen Petersen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-10-05T14:57:47.874Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, ",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 1,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ips",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Annette",
+            "date": "2026-10-05T15:01:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Jan Larsen Petersen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-10-18T22:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 1,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "02:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ips",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Torben Schmidt Schmidt Villadsen",
+            "date": "2026-10-19T15:00:00.0000000Z",
+            "immersionTime": "02:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": "Jan Schmidt Larsen"
+          }
+        ]
+      },
+      "studentNoHandinCount": 2,
+      "expectedImmersionTime": "Lore",
+      "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+      "subject": "Lorem i",
+      "level": null,
+      "className": "Ole Schmidt Hansen",
+      "handin": 66.67,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "displayName": "Vibeke Dahl Mortensen"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor ",
+          "email": "",
+          "absenceRegistrations": 18,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "13:30"
+        }
+      ],
+      "studicaSubjectCourseId": "5xatdw9fcsk2rit3igkde9373qeeyyrzsx",
+      "assignmentsCount": 8,
+      "sumOfImmersion": "06:00:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-08-27T09:16:07.82Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Malene Knudsen",
+            "date": "2026-08-27T10:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Gitte Knudsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-08-12T06:47:08.834Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Marianne",
+            "date": "2026-08-12T08:45:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 2,
+            "topicName": "Marianne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "0001-01-01T00:00:00",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem ips",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Simon Dahl Kruse Knudsen",
+            "date": "2026-10-07T10:30:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Anne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-10-08T10:28:48.248Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Charlotte Schmidt Vestergaard Kirkegaard Thomsen Villadsen Jacobsen",
+            "date": "2026-10-08T10:30:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Anne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-10-13T10:10:37.615Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Tina Nielsen Petersen Jørgensen",
+            "date": "2026-10-13T10:30:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Anne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "0001-01-01T00:00:00",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem ips",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Kasper Petersen Madsen",
+            "date": "2026-11-04T10:30:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Anne"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-11-04T22:59:59.999Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 2
+            },
+            "assignmentName": "Kasper Jacobsen Madsen",
+            "date": "2026-11-05T11:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 3,
+            "topicName": "Anne"
+          }
+        ]
+      },
+      "studentNoHandinCount": 2,
+      "expectedImmersionTime": "Lore",
+      "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "subject": "Lorem i",
+      "level": null,
+      "className": "Ole Schmidt Dahl",
+      "handin": 66.67,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "displayName": "Finn Krogh Nygaard"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor ",
+          "email": "",
+          "absenceRegistrations": 14,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "10:30"
+        }
+      ],
+      "studicaSubjectCourseId": "604b656d-031e-6854-7abb-a1bb1aa08cd4",
+      "assignmentsCount": 7,
+      "sumOfImmersion": "00:00:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "19:00:00",
+              "handinSubmissionDatetime": "2026-08-07T16:33:57.206Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "03:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Pia Schmidt Jacobsen Kirkegaard Olsen",
+            "date": "2026-08-07T20:00:00.0000000Z",
+            "immersionTime": "03:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 1,
+            "topicName": "Ole Kirkegaard Olsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "19:00:00",
+              "handinSubmissionDatetime": "2026-09-05T16:00:49.269Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "06:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Malene Madsen Nielsen Jacobsen Schmidt Kirkegaard Dahl",
+            "date": "2026-09-07T19:00:00.0000000Z",
+            "immersionTime": "06:00:00",
+            "gradeScale": 2,
+            "danishAssignmentCount": 1,
+            "type": 3,
+            "topicName": "Ole Kirkegaard Olsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "19:00:00",
+              "handinSubmissionDatetime": "2026-10-22T16:38:03.53Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "04:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Pia Jacobsen Nielsen Kirkegaard",
+            "date": "2026-10-23T21:00:00.0000000Z",
+            "immersionTime": "04:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "19:00:00",
+              "handinSubmissionDatetime": "2026-11-05T17:39:58.498226Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "06:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Malene Nygaard Nielsen",
+            "date": "2026-11-08T21:00:00.0000000Z",
+            "immersionTime": "06:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 3,
+            "topicName": ""
+          }
+        ]
+      },
+      "studentNoHandinCount": 0,
+      "expectedImmersionTime": "Lore",
+      "classId": "b463fd68-dade-ba67-95f1-c920552dbda9",
+      "subject": "Lorem i",
+      "level": null,
+      "className": "Ole Schmidt Rasmussen",
+      "handin": 100,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "07ccd368-ce33-2b53-c6c3-83ea388d1e30",
+          "displayName": "Gitte Dahl Mortensen"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor",
+          "email": "",
+          "absenceRegistrations": 18,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "13:30"
+        }
+      ],
+      "studicaSubjectCourseId": "44b397de-a435-d96b-71d1-2906519dac5f",
+      "assignmentsCount": 4,
+      "sumOfImmersion": "19:00:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-07-26T22:14:22.631Z",
+              "absencePercentage": "0.00",
+              "sumDanishAssignmentCountTeacherGrades": 1,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lore",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 10,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Kasper Mortensen Olsen Kirkegaard Eriksen",
+            "date": "2026-07-20T08:45:00Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-08-17T17:39:04.597Z",
+              "absencePercentage": "0.00",
+              "sumDanishAssignmentCountTeacherGrades": 1,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "06:00:00",
+              "studentSumGrades": 10,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Marianne Eriksen Dahl Jacobsen Villadsen",
+            "date": "2026-08-17T20:00:00.0000000Z",
+            "immersionTime": "06:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 3,
+            "topicName": "Marianne Kruse Madsen Madsen Villadsen"
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-09-16T22:42:26.819Z",
+              "absencePercentage": "0.00",
+              "sumDanishAssignmentCountTeacherGrades": 1,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lore",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 10,
+              "identity": "Lorem ipsum dolor sit ",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Malene Nielsen",
+            "date": "2026-09-16T21:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 1,
+            "type": 3,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "06:00:00",
+              "handinSubmissionDatetime": "2026-10-11T22:59:59.999Z",
+              "absencePercentage": "0.00",
+              "sumDanishAssignmentCountTeacherGrades": 1,
+              "assignmentId": null,
+              "feedback": "",
+              "teacherNote": null,
+              "rejectedComment": "",
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 10,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 10,
+              "identity": "Lorem ",
+              "danishCount": 1,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Christina",
+            "date": "2026-10-12T15:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 2,
+            "danishAssignmentCount": 1,
+            "type": 1,
+            "topicName": ""
+          }
+        ]
+      },
+      "studentNoHandinCount": 0,
+      "expectedImmersionTime": "L",
+      "classId": "6e044ad1-2609-6010-756d-99d6620bb662",
+      "subject": "Lorem ip",
+      "level": null,
+      "className": "Ole Schmidt Kristensen",
+      "handin": 100,
+      "avgGrades": 10,
+      "sumOfGrades": 10,
+      "TotalDanishGradeAssignments": 1,
+      "teacher": [
+        {
+          "id": "84a3d065-8cb0-2ce8-4c97-bfaa9bda5c02",
+          "displayName": "Jan Kruse Pedersen"
+        }
+      ],
+      "absences": [
+        {
+          "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "absenceInPercent": "Lorem ipsum dolor",
+          "email": "",
+          "absenceRegistrations": 14,
+          "partialAbsenceRegistrations": 0,
+          "absenceInHours": "10:30"
+        }
+      ],
+      "studicaSubjectCourseId": "81fa16ff-3727-6016-3ec9-60c84316f852",
+      "assignmentsCount": 4,
+      "sumOfImmersion": "06:00:00"
+    },
+    {
+      "allSubjectsHandin": "86.49",
+      "allSubjectGrades": "1.43",
+      "studentId": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+      "studentName": "Marianne Kruse Larsen",
+      "detailModel": {
+        "studentStatDetailsModel": [
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-08-04T12:30:26.171Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Signe Jacobsen Larsen",
+            "date": "2026-08-04T15:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-08-04T12:30:55.724Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lorem i",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Signe Jacobsen Larsen",
+            "date": "2026-08-04T15:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          },
+          {
+            "studentInfo": {
+              "studentSumImTime": "00:00:00",
+              "handinSubmissionDatetime": "2026-08-27T14:43:54.765Z",
+              "absencePercentage": null,
+              "sumDanishAssignmentCountTeacherGrades": 0,
+              "assignmentId": null,
+              "feedback": null,
+              "teacherNote": null,
+              "rejectedComment": null,
+              "groupHandinStatus": 0,
+              "status": "Lore",
+              "studentGrade": 0,
+              "studentImersionTime": "00:00:00",
+              "studentSumGrades": 0,
+              "identity": "Lorem ipsum dolor sit amet, cons",
+              "danishCount": 0,
+              "rejectedCount": 0,
+              "studentNoHandinCount": 0
+            },
+            "assignmentName": "Signe",
+            "date": "2026-08-27T14:00:00.0000000Z",
+            "immersionTime": "00:00:00",
+            "gradeScale": 0,
+            "danishAssignmentCount": 0,
+            "type": 1,
+            "topicName": ""
+          }
+        ]
+      },
+      "studentNoHandinCount": 0,
+      "expectedImmersionTime": "L",
+      "classId": "5a8be403-cb43-2c84-9935-a2f04887e02d",
+      "subject": "Lorem ip",
+      "level": null,
+      "className": "Ole Schmidt Schmidt",
+      "handin": 100,
+      "avgGrades": 0,
+      "sumOfGrades": 0,
+      "TotalDanishGradeAssignments": 0,
+      "teacher": [
+        {
+          "id": "5f91b408-69fa-4c69-3d92-b0e3b991193e",
+          "displayName": "Finn Vestergaard Madsen Schmidt"
+        }
+      ],
+      "absences": [],
+      "studicaSubjectCourseId": null,
+      "assignmentsCount": 3,
+      "sumOfImmersion": "00:00:00"
+    }
+  ],
+  "studentGradeDetails": [
+    {
+      "subjectCourseId": "0db28e74-ccea-fb9b-e6b5-f3fe404e1390",
+      "subjectName": "Karsten",
+      "subjectLevel": "Lorem ipsum",
+      "gradeDetails": [
+        {
+          "date": "2024-10-14",
+          "evaluationType": 0,
+          "examType": "IPR",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum "
+        }
+      ],
+      "gradesHistory": [],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "e93d7223-e785-8407-3c82-0e143c22a4c1",
+      "subjectName": "Jan",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2025-05-27",
+          "evaluationType": 0,
+          "examType": "EKS",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem i"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2025-04-23",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "282bca62-58cb-4edf-363b-198d70172c27",
+      "subjectName": "Anne",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-04-22",
+          "evaluationType": 2,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "11a2b0c2-f54a-d035-0221-12f687cb3671",
+      "subjectName": "Anne",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2025-04-22",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "afab5cd4-4931-ef1b-e4c6-efc6641106aa",
+      "subjectName": "Simon",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-04-14",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        },
+        {
+          "date": "2026-04-14",
+          "evaluationType": 1,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "7803d859-54b5-e53e-ed2c-bd6e83ec8404",
+      "subjectName": "Finn Olsen",
+      "subjectLevel": "Lorem ipsum",
+      "gradeDetails": [
+        {
+          "date": "2024-10-10",
+          "evaluationType": 0,
+          "examType": "IPR",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum "
+        }
+      ],
+      "gradesHistory": [],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "c0ee4b63-26c1-e45a-857f-9b0f90f817df",
+      "subjectName": "Charlotte",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2025-04-18",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "39a81341-a732-4287-cd20-3f341086183f",
+      "subjectName": "David",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2025-04-22",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "944967c5-077a-f585-b768-ea8448d0b7de",
+      "subjectName": "Mette",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-05-18",
+          "evaluationType": 0,
+          "examType": "EKS",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem i"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-23",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        },
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "d588a1bb-0b04-0330-2c95-51fccc157767",
+      "subjectName": "Simon",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-05-11",
+          "evaluationType": 0,
+          "examType": "EKS",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem i"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-25",
+          "evaluationType": 0,
+          "examType": "STA",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor s"
+        },
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "176466cc-a4f6-7573-ff46-9e129afb3249",
+      "subjectName": "David",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-22",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "d181d83c-513a-121f-e057-b5a6cb516fff",
+      "subjectName": "Maja",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-26",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-10-24",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "L",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "e5f9dfa7-ea71-5a00-b54b-b23482474610",
+      "subjectName": "Ulla",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-29",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "64fd4164-3e62-a4c4-0fb5-cd6f315ddbfb",
+      "subjectName": "Mathias",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-29",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-10-19",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [
+        {
+          "date": "2026-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-01-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2025-04-10",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2024-10-11",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "6af115f6-877e-30e0-13cb-fc2ec5657556",
+      "subjectName": "Finn Eriksen Krogh Jacobsen Kruse",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-21",
+          "evaluationType": 2,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [],
+      "credits": []
+    },
+    {
+      "subjectCourseId": "6a16f059-0d79-d3b5-ec81-eb71fe539dae",
+      "subjectName": "Simon",
+      "subjectLevel": "L",
+      "gradeDetails": [
+        {
+          "date": "2026-10-23",
+          "evaluationType": 1,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        },
+        {
+          "date": "2026-10-23",
+          "evaluationType": 0,
+          "examType": "GST",
+          "grade": "Lo",
+          "comment": "Lorem ip",
+          "markTypeDescription": "Lorem ipsum dolor sit amet, consectetur adipiscin"
+        }
+      ],
+      "gradesHistory": [],
+      "credits": []
+    }
+  ]
+}

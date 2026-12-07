@@ -1,0 +1,90 @@
+[
+  {
+    "topicSession": "REDACTED",
+    "tempStartDate": null,
+    "tempEndDate": null,
+    "topic": {
+      "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+      "title": "Matematik A",
+      "channelid": null,
+      "description": "",
+      "colorScheme": "Lorem i",
+      "startDate": "2026-07-21T00:00:00Z",
+      "endDate": "2026-08-18T00:00:00Z",
+      "topicStatus": 2
+    },
+    "assignments": [],
+    "homeworks": [],
+    "lessons": [],
+    "connectedHomeworks": 7,
+    "connectedLessons": 10,
+    "connectedAssignmentsImTime": "Lore"
+  },
+  {
+    "topicSession": "REDACTED",
+    "tempStartDate": null,
+    "tempEndDate": null,
+    "topic": {
+      "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "id": "70258f80-72d9-2346-fc02-685f46727539",
+      "title": "Kemi B",
+      "channelid": "",
+      "description": "",
+      "colorScheme": "Lorem i",
+      "startDate": "2026-08-18T00:00:00Z",
+      "endDate": "2026-08-27T00:00:00Z",
+      "topicStatus": 2
+    },
+    "assignments": [],
+    "homeworks": [],
+    "lessons": [],
+    "connectedHomeworks": 0,
+    "connectedLessons": 4,
+    "connectedAssignmentsImTime": "Lore"
+  },
+  {
+    "topicSession": "REDACTED",
+    "tempStartDate": null,
+    "tempEndDate": null,
+    "topic": {
+      "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "id": "cab29cc8-309b-b5fe-895a-a011916e9ac7",
+      "title": "Engelsk A",
+      "channelid": "",
+      "description": "",
+      "colorScheme": "Lorem i",
+      "startDate": "2026-09-10T00:00:00Z",
+      "endDate": "2026-09-15T00:00:00Z",
+      "topicStatus": 2
+    },
+    "assignments": [],
+    "homeworks": [],
+    "lessons": [],
+    "connectedHomeworks": 0,
+    "connectedLessons": 4,
+    "connectedAssignmentsImTime": "0.00"
+  },
+  {
+    "topicSession": "REDACTED",
+    "tempStartDate": null,
+    "tempEndDate": null,
+    "topic": {
+      "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "id": "6325c5cb-2a28-9d32-9601-c3b8408dd2da",
+      "title": "Fysik B",
+      "channelid": "",
+      "description": "",
+      "colorScheme": "Lorem i",
+      "startDate": "2026-10-07T00:00:00Z",
+      "endDate": "2026-11-25T00:00:00Z",
+      "topicStatus": 2
+    },
+    "assignments": [],
+    "homeworks": [],
+    "lessons": [],
+    "connectedHomeworks": 0,
+    "connectedLessons": 12,
+    "connectedAssignmentsImTime": "Lore"
+  }
+]

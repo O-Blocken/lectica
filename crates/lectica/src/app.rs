@@ -5,6 +5,7 @@
 use crate::backend::{BackendCommand, BackendConnection, BackendEvent, SnapshotData};
 use crate::demo;
 use crate::i18n::{self, I18n};
+use crate::microsoft::MicrosoftSignInError;
 use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
 use crate::settings::{LanguagePref, Settings};
@@ -13,7 +14,9 @@ pub use crate::ui::login_flow::{Login, LoginStep};
 use jiff::civil::{Date, DateTime};
 use rune::{Key, KeyEvent, Mods, Tx};
 use std::time::Duration;
-use studica_core::model::{Lesson, LessonId, Priority, ScheduleEvent, ScheduleSnapshot};
+use studica_core::model::{
+    Assignment, Homework, Lesson, LessonId, Priority, ScheduleEvent, ScheduleSnapshot,
+};
 
 /// Top-level screen: the app shell, or the sign-in flow that replaces it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +86,22 @@ pub enum Session {
     SignedOut,
 }
 
+/// The Microsoft (Teams) side of the session, for the assignments/homework data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MicrosoftStatus {
+    /// No Microsoft session; assignments and homework stay empty.
+    SignedOut,
+    /// A device code is waiting for the user: show `user_code` at `verification_uri` before
+    /// `expires_at` (Danish wall-clock).
+    AwaitingCode {
+        user_code: String,
+        verification_uri: String,
+        expires_at: DateTime,
+    },
+    /// Signed in; assignments/homework sync on the regular poll schedule.
+    SignedIn,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncStatus {
     Idle,
@@ -121,6 +140,14 @@ pub struct App {
     pub selected: Option<LessonId>,
     pub last_sync: Option<DateTime>,
     pub session: Session,
+    /// Assignments from the Teams surface (empty until a Microsoft session syncs).
+    pub assignments: Vec<Assignment>,
+    /// Homework from the Teams surface (empty until a Microsoft session syncs).
+    pub homework: Vec<Homework>,
+    /// The Microsoft (Teams) session state behind `assignments`/`homework`.
+    pub microsoft: MicrosoftStatus,
+    /// The category of the last failed Microsoft sign-in; cleared on a new attempt or success.
+    pub microsoft_error: Option<MicrosoftSignInError>,
     pub login: Login,
     pub settings: Settings,
     /// The message catalogs and the current locale. Owned per `App` so tests can render any
@@ -139,6 +166,7 @@ pub struct App {
     pub(crate) resume_needed: bool,
     pub(crate) demo_mode: bool,
     pub(crate) login_attempt: u64,
+    pub(crate) microsoft_attempt: u64,
 }
 
 impl Default for App {
@@ -178,6 +206,10 @@ impl App {
             selected: None,
             last_sync: timeline::add_minutes(now, -8),
             session: Session::Active,
+            assignments: Vec::new(),
+            homework: Vec::new(),
+            microsoft: MicrosoftStatus::SignedOut,
+            microsoft_error: None,
             login: Login::new(),
             settings: Settings::default(),
             i18n: i18n::translator(),
@@ -193,10 +225,12 @@ impl App {
             resume_needed: false,
             demo_mode: true,
             login_attempt: 0,
+            microsoft_attempt: 0,
         }
     }
 
     /// Build live UI state from the cache before the worker's first fetch.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_backend(
         initial: SnapshotData,
         settings: Settings,
@@ -205,6 +239,7 @@ impl App {
         notifications: NotificationDispatcher,
         demo_mode: bool,
         startup_session: Session,
+        startup_microsoft: MicrosoftStatus,
     ) -> App {
         let mut app = App::live_demo();
         app.demo_mode = demo_mode;
@@ -218,6 +253,7 @@ impl App {
         app.backend = Some(connection);
         app.tray = tray;
         app.notifications = notifications;
+        app.microsoft = startup_microsoft;
         app.apply_snapshot(initial);
         app.session = startup_session;
         app.screen = if startup_session == Session::Active {
@@ -396,6 +432,34 @@ impl App {
         }
     }
 
+    /// Starts the Microsoft (Teams) device-code sign-in. The backend answers with
+    /// `BackendEvent::MicrosoftSignInCode`, then `MicrosoftSignedIn` or
+    /// `MicrosoftSignInFailed { error }` (categories in `microsoft::MicrosoftSignInError`).
+    // Kept for the assignments/settings views (the UI lane calls these).
+    #[allow(dead_code)]
+    pub fn request_microsoft_sign_in(&mut self) {
+        self.microsoft_error = None;
+        self.microsoft_attempt = self.microsoft_attempt.wrapping_add(1);
+        self.microsoft = MicrosoftStatus::SignedOut;
+        if let Some(backend) = &self.backend {
+            backend.send(BackendCommand::StartMicrosoftSignIn {
+                attempt: self.microsoft_attempt,
+            });
+        }
+    }
+
+    /// Cancels a pending Microsoft sign-in (drops the device-code flow without a failure event).
+    // Kept for the assignments/settings views (the UI lane calls these).
+    #[allow(dead_code)]
+    pub fn cancel_microsoft_sign_in(&mut self) {
+        if let Some(backend) = &self.backend {
+            backend.cancel_microsoft_sign_in(self.microsoft_attempt);
+        }
+        if matches!(self.microsoft, MicrosoftStatus::AwaitingCode { .. }) {
+            self.microsoft = MicrosoftStatus::SignedOut;
+        }
+    }
+
     pub fn shutdown_backend(&mut self) {
         if let Some(backend) = &self.backend {
             if !self.demo_mode {
@@ -425,6 +489,8 @@ impl App {
             })
             .collect();
         self.last_sync = data.last_sync;
+        self.assignments = data.assignments;
+        self.homework = data.homework;
         // A queued pre-sign-out snapshot must not undo the user's explicit transition.
         if self.session != Session::SignedOut {
             self.session = Session::Active;
@@ -528,6 +594,40 @@ impl App {
                         self.sync_status = SyncStatus::Paused;
                         changed = true;
                     }
+                }
+                BackendEvent::MicrosoftSignInCode {
+                    attempt,
+                    user_code,
+                    verification_uri,
+                    expires_at,
+                } => {
+                    if !self.demo_mode && self.microsoft_attempt == attempt {
+                        self.microsoft = MicrosoftStatus::AwaitingCode {
+                            user_code,
+                            verification_uri,
+                            expires_at,
+                        };
+                        self.microsoft_error = None;
+                        changed = true;
+                    }
+                }
+                BackendEvent::MicrosoftSignedIn { attempt } => {
+                    if !self.demo_mode && self.microsoft_attempt == attempt {
+                        self.microsoft = MicrosoftStatus::SignedIn;
+                        self.microsoft_error = None;
+                        changed = true;
+                    }
+                }
+                BackendEvent::MicrosoftSignInFailed { attempt, error } => {
+                    if !self.demo_mode && self.microsoft_attempt == attempt {
+                        self.microsoft = MicrosoftStatus::SignedOut;
+                        self.microsoft_error = Some(error);
+                        changed = true;
+                    }
+                }
+                BackendEvent::MicrosoftSessionExpired => {
+                    self.microsoft = MicrosoftStatus::SignedOut;
+                    changed = true;
                 }
                 BackendEvent::SettingsApplied(settings) => {
                     self.settings.school_code = settings.school_code.clone();
@@ -756,6 +856,8 @@ mod tests {
             snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
             changes: Vec::new(),
             last_sync: None,
+            assignments: Vec::new(),
+            homework: Vec::new(),
         };
         let app = App::with_backend(
             initial,
@@ -765,6 +867,7 @@ mod tests {
             NotificationDispatcher::dry_run(),
             false,
             Session::Active,
+            MicrosoftStatus::SignedOut,
         );
         (app, commands, events)
     }
@@ -942,5 +1045,118 @@ mod tests {
         app.mark_visible_changes_seen();
         assert_eq!(app.unseen_high_priority_count(), 0);
         assert_eq!(app.high_priority_count(), 4);
+    }
+
+    #[test]
+    fn microsoft_sign_in_events_update_the_app_state_attempt_scoped() {
+        let (mut app, mut commands, events) = real_app_with_backend();
+        app.request_microsoft_sign_in();
+        match commands.try_recv().unwrap() {
+            BackendCommand::StartMicrosoftSignIn { attempt } => assert_eq!(attempt, 1),
+            other => panic!("unexpected command {other:?}"),
+        }
+        events
+            .try_send(BackendEvent::MicrosoftSignInCode {
+                attempt: 1,
+                user_code: "ABC123".to_owned(),
+                verification_uri: "https://login.microsoft.com/device".to_owned(),
+                expires_at: demo::fixed_now(),
+            })
+            .unwrap();
+        app.drain_backend();
+        assert!(
+            matches!(&app.microsoft, MicrosoftStatus::AwaitingCode { user_code, .. } if user_code == "ABC123")
+        );
+
+        // A stale attempt never touches the state.
+        events
+            .try_send(BackendEvent::MicrosoftSignedIn { attempt: 99 })
+            .unwrap();
+        app.drain_backend();
+        assert!(matches!(
+            app.microsoft,
+            MicrosoftStatus::AwaitingCode { .. }
+        ));
+
+        // Failure is attempt-scoped and keeps the category for the UI.
+        events
+            .try_send(BackendEvent::MicrosoftSignInFailed {
+                attempt: 1,
+                error: MicrosoftSignInError::Blocked,
+            })
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+        assert_eq!(app.microsoft_error, Some(MicrosoftSignInError::Blocked));
+
+        // Success clears the error and marks the session signed in.
+        app.request_microsoft_sign_in();
+        events
+            .try_send(BackendEvent::MicrosoftSignedIn { attempt: 2 })
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedIn);
+        assert_eq!(app.microsoft_error, None);
+
+        // Cancel drops a pending device code without a failure event.
+        app.request_microsoft_sign_in();
+        events
+            .try_send(BackendEvent::MicrosoftSignInCode {
+                attempt: 3,
+                user_code: "XYZ987".to_owned(),
+                verification_uri: "https://login.microsoft.com/device".to_owned(),
+                expires_at: demo::fixed_now(),
+            })
+            .unwrap();
+        app.drain_backend();
+        app.cancel_microsoft_sign_in();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+
+        // An expired Microsoft session falls back to signed out (schedule syncing continues).
+        app.request_microsoft_sign_in();
+        events
+            .try_send(BackendEvent::MicrosoftSignedIn { attempt: 4 })
+            .unwrap();
+        app.drain_backend();
+        events
+            .try_send(BackendEvent::MicrosoftSessionExpired)
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+    }
+
+    #[test]
+    fn snapshot_delivers_assignments_and_homework_to_the_app_state() {
+        let (mut app, _commands, events) = real_app_with_backend();
+        let now = demo::fixed_now();
+        events
+            .try_send(BackendEvent::Snapshot(SnapshotData {
+                snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+                changes: Vec::new(),
+                last_sync: Some(now),
+                assignments: vec![studica_core::model::Assignment {
+                    id: studica_core::model::AssignmentId("a-1".to_owned()),
+                    class_name: "Matematik A".to_owned(),
+                    title: "Opgave 1".to_owned(),
+                    due: now,
+                    status: studica_core::model::AssignmentStatus::NotHandedIn,
+                    grade: None,
+                    has_attachments: false,
+                }],
+                homework: vec![studica_core::model::Homework {
+                    id: studica_core::model::HomeworkId("h-1".to_owned()),
+                    class_name: "Matematik A".to_owned(),
+                    text: "Læs kapitel 3".to_owned(),
+                    completed: false,
+                    lesson_id: None,
+                    due: None,
+                }],
+            }))
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.assignments.len(), 1);
+        assert_eq!(app.assignments[0].id.0, "a-1");
+        assert_eq!(app.homework.len(), 1);
+        assert_eq!(app.homework[0].id.0, "h-1");
     }
 }

@@ -11,6 +11,11 @@ use studica_api::models::schedule::{
     EducationalProgramme, EntityType, Session, SessionPlan, SubjectCourse,
 };
 use studica_api::models::student::StudentProfile;
+use studica_api::models::teams::analytics::AnalyticsResponse;
+use studica_api::models::teams::assignments::StudentAssignmentsResponse;
+use studica_api::models::teams::classes::{ClassFunctionResponse, StudentOperationResponse};
+use studica_api::models::teams::homework::CalendarsResponse;
+use studica_api::models::teams::topics::TopicResponse;
 
 const SESSION_PLAN: &str = include_str!("../../../fixtures/session-plan.json");
 const CUSTOM_TITLE_PLAN: &str = include_str!("../../../fixtures/session-plan-custom-title.json");
@@ -505,4 +510,100 @@ fn published_exam_tolerates_missing_null_and_unknown_fields() {
     let mut activity_extra = base[0]["activities"][0].clone();
     inject_unknown_keys(&mut activity_extra);
     let _: ExamActivity = serde_json::from_value(activity_extra).expect("activity with extra keys");
+}
+
+// --- Teams surface (studicamsteamapi) ---------------------------------------------
+
+const TEAMS_ASSIGNMENTS: &str = include_str!("../../../fixtures/teams-student-assignments.json");
+const TEAMS_CALENDARS: &str = include_str!("../../../fixtures/teams-calendars.json");
+const TEAMS_TOPICS: &str = include_str!("../../../fixtures/teams-topics.json");
+const TEAMS_TOPICS_LIST: &str = include_str!("../../../fixtures/teams-topics-list.json");
+const TEAMS_STUDENT_OPERATION: &str =
+    include_str!("../../../fixtures/teams-student-operation.json");
+const TEAMS_CLASS_FUNCTION: &str = include_str!("../../../fixtures/teams-class-function.json");
+const TEAMS_STATISTICS: &str = include_str!("../../../fixtures/teams-statistics.json");
+
+/// Removes every key at every level: every field must then fall back to its default.
+fn strip_all_keys(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for child in map.values_mut() {
+                strip_all_keys(child);
+            }
+            map.clear();
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_all_keys(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Nulls every scalar member of every object at every level: `null_default` fields must fall
+/// back to their default. Scalar items inside arrays keep their type (JSON arrays of scalars
+/// are not observed as `null` items on the wire).
+fn null_all_leaves(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for child in map.values_mut() {
+                match child {
+                    Value::Object(_) | Value::Array(_) => null_all_leaves(child),
+                    leaf => *leaf = Value::Null,
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                if matches!(item, Value::Object(_) | Value::Array(_)) {
+                    null_all_leaves(item);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn assert_teams_fixture_tolerates_drift<T: DeserializeOwned>(fixture: &str) {
+    let base = parse_fixture(fixture);
+
+    let mut missing = base.clone();
+    strip_all_keys(&mut missing);
+    serde_json::from_value::<T>(missing).expect("deserialize with every field missing");
+
+    let mut nulled = base.clone();
+    null_all_leaves(&mut nulled);
+    serde_json::from_value::<T>(nulled).expect("deserialize with every field nulled");
+
+    let mut extra = base;
+    inject_unknown_keys(&mut extra);
+    serde_json::from_value::<T>(extra).expect("deserialize with extra unknown keys");
+}
+
+#[test]
+fn teams_student_assignments_tolerate_missing_null_and_unknown_fields() {
+    assert_teams_fixture_tolerates_drift::<StudentAssignmentsResponse>(TEAMS_ASSIGNMENTS);
+}
+
+#[test]
+fn teams_calendars_tolerate_missing_null_and_unknown_fields() {
+    assert_teams_fixture_tolerates_drift::<CalendarsResponse>(TEAMS_CALENDARS);
+}
+
+#[test]
+fn teams_topics_tolerate_missing_null_and_unknown_fields_in_both_shapes() {
+    assert_teams_fixture_tolerates_drift::<TopicResponse>(TEAMS_TOPICS);
+    assert_teams_fixture_tolerates_drift::<TopicResponse>(TEAMS_TOPICS_LIST);
+}
+
+#[test]
+fn teams_class_bootstrap_tolerate_missing_null_and_unknown_fields() {
+    assert_teams_fixture_tolerates_drift::<StudentOperationResponse>(TEAMS_STUDENT_OPERATION);
+    assert_teams_fixture_tolerates_drift::<ClassFunctionResponse>(TEAMS_CLASS_FUNCTION);
+}
+
+#[test]
+fn teams_statistics_tolerate_missing_null_and_unknown_fields() {
+    assert_teams_fixture_tolerates_drift::<AnalyticsResponse>(TEAMS_STATISTICS);
 }

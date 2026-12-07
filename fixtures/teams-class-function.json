@@ -1,0 +1,2164 @@
+{
+  "ClassTopicsAssignments": [
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [
+        {
+          "channelid": null,
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-21T00:00:00Z",
+          "endDate": "2026-08-18T00:00:00Z",
+          "active": true,
+          "createdBy": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "createdDate": "2026-08-18T08:54:53.515Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit ",
+          "addedWorkMethods": "Lorem ipsum dolor sit amet, co",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "9kr8qswijqbik7ps5fwfm4t8swpjg5ikrs",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne Olsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": "bea7c88f-0acc-f2b5-e240-f53cd66435dc",
+          "refClassId": "e3bf4b11-d334-0f91-6c92-5d388adc3d2f",
+          "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-18T00:00:00Z",
+          "endDate": "2026-08-27T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-18T08:51:41.718Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "7w20w5z7i5huls6u4vkrvy98mn17sqistw",
+            "driveId": "j6efwlfznm",
+            "driveName": "Gitte Knudsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "70258f80-72d9-2346-fc02-685f46727539",
+          "title": "Kemi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-09-10T00:00:00Z",
+          "endDate": "2026-09-15T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-10-05T11:23:57.628Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "wg16q8vchuqufmicmdfqfog9nr2ggrfssn",
+            "driveId": "j6efwlfznm",
+            "driveName": "Kasper",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "cab29cc8-309b-b5fe-895a-a011916e9ac7",
+          "title": "Engelsk A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-07T00:00:00Z",
+          "endDate": "2026-11-25T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-10-05T11:24:37.603Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ynzo8bz3ib1wxf87atv5n93hg6924c9xy0",
+            "driveId": "j6efwlfznm",
+            "driveName": "Anne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "6325c5cb-2a28-9d32-9601-c3b8408dd2da",
+          "title": "Fysik B"
+        }
+      ],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "604b656d-031e-6854-7abb-a1bb1aa08cd4",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "displayName": "Ole Schmidt Dahl",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [
+        {
+          "channelid": null,
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing eli",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-10T00:00:00Z",
+          "active": true,
+          "createdBy": "84a3d065-8cb0-2ce8-4c97-bfaa9bda5c02",
+          "createdDate": "2026-07-28T08:00:00Z",
+          "classId": "6e044ad1-2609-6010-756d-99d6620bb662",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": false,
+          "topicDirectory": null,
+          "attachments": [],
+          "refId": "2cf7bb6b-0584-8d7b-e264-95f06f6c0ee8",
+          "refClassId": "942ab869-cd06-31b7-bd26-b89282900af7",
+          "id": "df5b21b2-8cd3-d63b-c878-ee59a9d7a35c",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-10T00:00:00Z",
+          "endDate": "2026-09-01T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-26T11:58:14.876Z",
+          "classId": "6e044ad1-2609-6010-756d-99d6620bb662",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "235w6692jkkfzf4krjvusg82xpftcyseoz",
+            "driveId": "j6efwlfznm",
+            "driveName": "Anne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "7de2412b-7267-61b7-7aac-04fca2fd5ba5",
+          "title": "Biologi B"
+        }
+      ],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "81fa16ff-3727-6016-3ec9-60c84316f852",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "6e044ad1-2609-6010-756d-99d6620bb662",
+      "displayName": "Ole Schmidt Kristensen",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [
+        {
+          "channelid": null,
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscin",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-09T00:00:00Z",
+          "active": true,
+          "createdBy": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "createdDate": "2026-08-10T13:24:12.642Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, con",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "dr7ine100pb4mlck7hwzl1uft4bjhdbsdb",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sune Thomsen Nielsen Schmidt Jacobsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": "fa778295-5a34-a707-66de-d498e157ccd4",
+          "refClassId": "694cf4ae-35d4-7b74-4dc1-238e5ef34319",
+          "id": "421686b4-d68e-7b79-08de-045fb842a98e",
+          "title": "Engelsk A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-12T00:00:00Z",
+          "endDate": "2027-01-24T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-10T14:07:21.566Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ujvu3kje4iyu5qpfmzx0x1ou9ayse67mbr",
+            "driveId": "j6efwlfznm",
+            "driveName": "Jan Jacobsen Larsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "790cf969-e6f0-2e45-582c-34ea685dd7f8",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-10T00:00:00Z",
+          "endDate": "2026-10-10T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-10T14:07:59.598Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "0vedaw1n2mfyfrmhm2243mcfg1flm8viqb",
+            "driveId": "j6efwlfznm",
+            "driveName": "Jan Schmidt Petersen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+          "title": "Fysik B"
+        }
+      ],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "5xatdw9fcsk2rit3igkde9373qeeyyrzsx",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+      "displayName": "Ole Schmidt Hansen",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipis",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-23T00:00:00Z",
+          "endDate": "2026-07-26T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:46.559Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "Lorem ipsum",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "6rqmsnsqg7kwew4tj8a8wmu4uq4iia3l4i",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "68be4b54-be8a-097a-48da-3c97233d21a7",
+          "title": "Dansk A"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipis",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-27T00:00:00Z",
+          "endDate": "2026-08-02T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:35.932Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "taegye04j55ip8qky1bztt39fugu0qbfbj",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette Kirkegaard Jacobsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "49c68280-8cd5-b121-3622-eda1579f6941",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipisc",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-03T00:00:00Z",
+          "endDate": "2026-08-23T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:25.550Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "trfgv0wr39l23vvxjou919kcgjrcomrmmt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette Jacobsen Petersen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "f7b681b7-8adb-8e91-d469-736dc3e5bf0f",
+          "title": "Fysik B"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ip",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-24T00:00:00Z",
+          "endDate": "2026-10-08T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:44:07.760Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "5qk8528hpmnmgh71z3bzbmpcvodjy1nprm",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "95f4faac-e887-9026-e3e6-c24a4044e095",
+          "title": "Kemi B"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsu",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-09T00:00:00Z",
+          "endDate": "2026-11-22T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:44:18.968Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "L",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ra06c9gxrmpkwthuoxwn3w1isebyv3bvrt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Mathias Madsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "3d15c0b0-a725-ea48-04e2-36db82c0e94c",
+          "title": "Biologi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-12-14T00:00:00Z",
+          "endDate": "2027-01-24T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:40:52.174Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "9rayf5f3mhw7g2uyhb75r57zwepgurplya",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben Jacobsen Larsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "4cb50c7f-6743-2881-e72c-3d2c707b0396",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2027-02-01T00:00:00Z",
+          "endDate": "2027-02-21T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:42:25.456Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "emewaz8bf1is2n3r067zi1vfixm4hysdd3",
+            "driveId": "j6efwlfznm",
+            "driveName": "Vibeke",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "33c6c3ad-07e6-db1d-aa9f-296e67273fd7",
+          "title": "Biologi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2027-02-22T00:00:00Z",
+          "endDate": "2027-04-16T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T09:55:05.199Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "8f6ciya78w7o0o33azpdnf9yuss805p1pp",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "6ad0d85c-dab9-4db2-81dc-a79816a47276",
+          "title": "Dansk A"
+        }
+      ],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "e1904681-3fc5-0af3-c22f-8d4574469583",
+          "displayName": "David Pedersen",
+          "userPrincipalName": "Signe",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c47ce7c6-d586-7218-ed5b-6fc422324b73",
+          "displayName": "Brian Madsen Dahl",
+          "userPrincipalName": "Bo",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a58c7502-4baa-a86b-8aef-f0d04549c4a5",
+          "displayName": "Karsten Jacobsen",
+          "userPrincipalName": "Gitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "23cee880-0fe3-3c09-f311-b6a5228da6ea",
+          "displayName": "Marianne Jacobsen Knudsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "bce2a32c-deb3-e137-5e4b-19b26fc91f86",
+          "displayName": "Jakob Jørgensen Thomsen Eriksen",
+          "userPrincipalName": "Annette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "407c6a70-347c-7e61-e43e-af4176e3d8b8",
+          "displayName": "Jesper Petersen Olsen Jacobsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a7fd8694-de47-fff9-328f-c34cbe032cea",
+          "displayName": "Malene Knudsen Petersen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8216647c-1166-2657-9c8c-ad6159b44c21",
+          "displayName": "Bo Schmidt",
+          "userPrincipalName": "Malene",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d43438ce-3226-6928-5167-670fd5385823",
+          "displayName": "David Vestergaard Villadsen",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d7c31904-152d-8c74-bbe9-e306aab3cfbc",
+          "displayName": "Hanne Petersen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f6dc4b8a-911d-fb13-5a20-ed42d7b3046e",
+          "displayName": "Sune Vestergaard",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "7f32fccf-9619-8941-d244-41b812f2d6c0",
+          "displayName": "Birgitte Mortensen Kruse Petersen Madsen",
+          "userPrincipalName": "Jesper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "99e053ff-c6f4-c1c1-61de-76f2e831310a",
+          "displayName": "Christina Knudsen Kirkegaard",
+          "userPrincipalName": "Jakob",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ef89c72b-a887-f7c7-179e-e395f66535ce",
+          "displayName": "Kasper Schmidt Pedersen",
+          "userPrincipalName": "Ole",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9c27261a-518d-9d1e-a2c9-d9dd736355ad",
+          "displayName": "Kasper Larsen Dahl",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "354ad911-f314-1084-b68d-a3afd266a91e",
+          "displayName": "Gitte Schmidt Schmidt",
+          "userPrincipalName": "Martin",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a7fd5132-89c3-6cc7-2308-b7b446dbee1c",
+          "displayName": "Kasper Johansen Larsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "72df6cf6-472f-f673-0eba-0c348b10eba8",
+          "displayName": "Mathias Kirkegaard Nielsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9c478341-ce32-93aa-f649-2cfc4ff93a60",
+          "displayName": "Torben Olsen",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8ada33d0-bfe9-5568-6fd5-b4471897bbf4",
+          "displayName": "Jesper Eriksen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "39fe5076-35db-d6b0-9745-2e861113e3ac",
+          "displayName": "Charlotte Rasmussen Jacobsen Schmidt",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d711e133-c2e8-da92-eda4-83ff11da7035",
+          "displayName": "Brian Friis Petersen Jørgensen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0715caa2-2d87-5f0d-d99a-14d09ace73ea",
+          "displayName": "Henrik Kruse Pedersen",
+          "userPrincipalName": "Finn",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "232cf4cc-d43b-e9f0-7714-b568f44bc761",
+          "displayName": "Erik Kirkegaard Petersen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c258dfab-c218-7a32-d0ae-0ab16e827cd3",
+          "displayName": "Jakob Jacobsen Mortensen Jacobsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8894d30b-a8c1-f0eb-36d9-9cac2ae6aec0",
+          "displayName": "Torben Vestergaard Dahl",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "b05bd3d9-913d-4da5-c6c4-076445083e52",
+          "displayName": "Annette Larsen Thomsen",
+          "userPrincipalName": "Mette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "bfceaa94-5b0d-001d-baad-e2eb716f693d",
+          "displayName": "Martin Vestergaard Villadsen",
+          "userPrincipalName": "Jan",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "554ee0cc-15a3-0e24-db5c-d88588c9964a",
+          "displayName": "Charlotte Nygaard Hansen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "145f0a95-aee4-6d41-6636-776c33328107",
+          "displayName": "Anne Johansen Johansen Knudsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d28f5aac-1f73-21a3-6f5b-4820c3dd14b0",
+          "displayName": "Anne Nygaard Kruse",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f6ec8ca6-b66b-37fb-59e8-13b5fc59d79c",
+          "displayName": "Kasper Nielsen",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "19124db6-6fbd-c218-1f95-e8af8da63e2f",
+          "displayName": "Kasper Knudsen Hansen",
+          "userPrincipalName": "Signe",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a735e534-0322-abef-1143-2d7d64f150aa",
+          "displayName": "Hanne Petersen Kirkegaard",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2bb0d592-1a45-f6e6-0679-3a786821513b",
+          "displayName": "Erik Johansen",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "09a70462-74fe-dfec-1a47-86782526efa6",
+          "displayName": "Erik Hansen Schmidt",
+          "userPrincipalName": "Sofie",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "84e43650-3b86-319c-7e57-e725a60ab5bf",
+          "displayName": "Hanne Mortensen Jacobsen",
+          "userPrincipalName": "Emil",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "29029787-543c-219e-40af-294893299d79",
+          "displayName": "Torben Olsen Madsen Dahl",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a5ce4baa-4300-c2b7-c407-6e213ff313d9",
+          "displayName": "Peter Jacobsen",
+          "userPrincipalName": "Ole",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cc100353-6ca6-b21a-eb3a-fd7d88da3223",
+          "displayName": "David Schmidt",
+          "userPrincipalName": "Finn",
+          "startDate": "2026-10-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e3458ca0-7c58-c4c4-b19c-4c0708917a8f",
+          "displayName": "Malene Kristensen Petersen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b0a786-bfee-ad1f-7aa6-ee9fd73fdaac",
+          "displayName": "Maja Larsen Rasmussen",
+          "userPrincipalName": "Ulla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e0ef511a-16f2-105d-dade-602964f01638",
+          "displayName": "Maja Jacobsen Olsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "781f5b8a-caf3-b678-7825-5a9b58967577",
+          "displayName": "David Schmidt Krogh",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "1db312b2-819b-d242-d4dc-e2fe79ec4a6f",
+          "displayName": "Mathias Madsen",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "6434cc0c-4961-1b34-02de-f974d469c511",
+          "displayName": "Finn Kristensen Madsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9abd642c-0de6-96fe-2aec-17f77a4fef55",
+          "displayName": "Ulla Nielsen Friis",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "626e949d-39d2-e40a-d1b0-9edfacaad7d5",
+          "displayName": "Simon Pedersen Friis",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "63a64214-7c52-9da1-3d1b-77224e97dbef",
+          "displayName": "Simon Hansen Villadsen",
+          "userPrincipalName": "Mette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "32fcff40-085d-26c4-7a82-3c8fba16ade0",
+          "displayName": "Finn Hansen Dahl",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d9ea1d8-7764-5360-1749-8362fd9fe35d",
+          "displayName": "Inge Jacobsen",
+          "userPrincipalName": "Malene",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "63372613-68b0-6b6d-a27a-e81ff53820f4",
+          "displayName": "Charlotte Schmidt",
+          "userPrincipalName": "Maja",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9bf33b5f-a22b-c063-6786-21c3950ecfe1",
+          "displayName": "Søren Thomsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "382b3293-fea2-5966-1502-935e9c2f02b6",
+          "displayName": "Charlotte Madsen Madsen Pedersen",
+          "userPrincipalName": "Bo",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ceabbda2-730c-e11c-44c6-f80654fab4c0",
+          "displayName": "Charlotte Jacobsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ed9382c0-be89-b833-461f-740a45bc490a",
+          "displayName": "Sune Jacobsen Vestergaard Jørgensen Eriksen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "bfc3e631-7c33-370c-3cf7-ff31b2cab27a",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+      "displayName": "Ole Kruse Pedersen",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "a14032d5-83b5-b067-2a6b-22969f232c29",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "5a8be403-cb43-2c84-9935-a2f04887e02d",
+      "displayName": "Ole Schmidt Schmidt",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-14T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-04T07:59:28.994Z",
+          "classId": "b463fd68-dade-ba67-95f1-c920552dbda9",
+          "primaryDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ips",
+          "secondaryDescription": "",
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem i",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "spln6cf5epiolnnb7jum2wy77elstfz86w",
+            "driveId": "j6efwlfznm",
+            "driveName": "Ole Kirkegaard Olsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+          "title": "Fysik B"
+        }
+      ],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "44b397de-a435-d96b-71d1-2906519dac5f",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "b463fd68-dade-ba67-95f1-c920552dbda9",
+      "displayName": "Ole Schmidt Rasmussen",
+      "externalId": null
+    },
+    {
+      "tenantId": null,
+      "schoolId": null,
+      "schools": null,
+      "description": null,
+      "mailNickname": null,
+      "classCode": null,
+      "term": null,
+      "predefinedGroups": null,
+      "topics": [],
+      "GraphDeletedMembers": null,
+      "Students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb4fe2d8-e08d-4e8a-975f-8f53ce70d10d",
+          "displayName": "Marianne Jacobsen Rasmussen",
+          "userPrincipalName": "Inge",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f242aff5-66b0-6e29-0672-5fba8fd8dafa",
+          "displayName": "Malene Mortensen Eriksen",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "429c319c-99c6-65bf-e5fb-4452fb23a00d",
+          "displayName": "Peter Knudsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "86dbaa13-1086-01f0-c5a2-5c2285429a89",
+          "displayName": "Peter Madsen Jacobsen",
+          "userPrincipalName": "Maja",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2e657773-d23d-72b3-a029-fac74d7f21b2",
+          "displayName": "Kasper Petersen Villadsen",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "66a29b9b-522d-7faa-beb3-1bddb8647a1a",
+          "displayName": "Christina Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d07f0b8d-b4ac-9197-a441-a8c8a5e3c902",
+          "displayName": "Henrik Dahl Jacobsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d1916461-5ede-a41f-1a5b-3e79baa9ed1e",
+          "displayName": "Kim Kristensen Nygaard Kristensen Villadsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2d6e4a85-b263-abc5-76d7-dcc0c91ca169",
+          "displayName": "Henrik Olsen Nielsen Knudsen",
+          "userPrincipalName": "David",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0764e232-a691-3ba3-c775-9cc7b3b5427e",
+          "displayName": "Martin Petersen Madsen",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "724fab7b-8ba4-58b1-5d6f-7b80e70af6f2",
+          "displayName": "Malene Schmidt Schmidt",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5526167a-0e8f-69ee-79d2-bdc665c5268e",
+          "displayName": "Erik Schmidt Villadsen Madsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "b38b2728-84b7-d738-3e9f-5bbd7cb8149f",
+          "displayName": "Karsten Kirkegaard Dahl",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "dba8382a-f99a-8db8-7187-1fd3ef8a6e6a",
+          "displayName": "Erik Nygaard Petersen Knudsen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "dc786d1a-7b25-0426-e053-595efd0601b2",
+          "displayName": "Mette Eriksen Villadsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e625e405-8f96-9863-f3ea-47415534b5a7",
+          "displayName": "Jesper Kruse Schmidt",
+          "userPrincipalName": "Rikke",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "teachers": null,
+      "curriculumteachers": null,
+      "endMonths": null,
+      "endYear": null,
+      "subject": null,
+      "level": null,
+      "studicaSubjectCourseId": "d0cb8b76-0843-bb06-98d5-79ac196cc290",
+      "parentId": null,
+      "channelId": null,
+      "docType": null,
+      "team": null,
+      "Assignment": [],
+      "EducationImmersionTimes": null,
+      "StudicaExpectedImmersionTime": null,
+      "StudicaSubjects": null,
+      "HomeWorks": null,
+      "createdby": null,
+      "noofLesson": null,
+      "assignmentNormTime": null,
+      "classStartDate": null,
+      "classEndDate": null,
+      "isclassFolderExist": false,
+      "isDeleted": false,
+      "completedHomeworks": null,
+      "ects": null,
+      "exams": null,
+      "id": "736165f0-9185-1cc0-a40a-2ec536fb8a86",
+      "displayName": "Ole Schmidt Dahl Kirkegaard",
+      "externalId": null
+    }
+  ]
+}

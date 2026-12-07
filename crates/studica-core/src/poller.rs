@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use crate::cache::{Cache, CoreError};
 use crate::diff::{compare_events, diff};
-use crate::model::ScheduleSnapshot;
+use crate::model::{ScheduleSnapshot, WorkUpdate};
 use crate::notify::{Notification, coalesce};
 
 const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
@@ -22,6 +22,8 @@ const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
 pub enum SourceError {
     #[error("the Studica session is unauthorized")]
     Unauthorized,
+    #[error("the Microsoft session is unauthorized")]
+    MicrosoftUnauthorized,
     #[error("the Studica source is rate limited")]
     RateLimited,
     #[error("the Studica source is temporarily unavailable")]
@@ -37,6 +39,17 @@ pub trait ScheduleSource {
         from: Date,
         to: Date,
     ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send;
+
+    /// Fetches assignments and homework for the same window. The default is "no work data"
+    /// (demo and schedule-only fakes); the Teams adapter overrides it.
+    fn fetch_work(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> impl Future<Output = Result<WorkUpdate, SourceError>> + Send {
+        let _ = (from, to);
+        async { Ok(WorkUpdate::default()) }
+    }
 }
 
 /// Commands accepted by [`Poller::run`].
@@ -54,6 +67,9 @@ pub enum PollCommand {
 pub enum PollMessage {
     Notifications(Vec<Notification>),
     SessionExpired,
+    /// The Microsoft (Teams) session expired: work syncing pauses until re-authentication,
+    /// while schedule syncing continues. Emitted at most once per expiry.
+    MicrosoftSessionExpired,
     SyncFailed {
         error: SourceError,
         retry_in: Duration,
@@ -170,6 +186,10 @@ pub struct Poller<S> {
     paused: Option<PauseReason>,
     session_expired_emitted: bool,
     consecutive_failures: u32,
+    /// Set when the Microsoft (Teams) session expired: work syncing pauses (schedule syncing
+    /// continues) until `resume`.
+    work_paused: bool,
+    microsoft_expired_emitted: bool,
 }
 
 impl<S: ScheduleSource> Poller<S> {
@@ -181,6 +201,8 @@ impl<S: ScheduleSource> Poller<S> {
             paused: None,
             session_expired_emitted: false,
             consecutive_failures: 0,
+            work_paused: false,
+            microsoft_expired_emitted: false,
         }
     }
 
@@ -206,6 +228,20 @@ impl<S: ScheduleSource> Poller<S> {
     pub fn resume(&mut self) {
         self.paused = None;
         self.session_expired_emitted = false;
+        self.work_paused = false;
+        self.microsoft_expired_emitted = false;
+    }
+
+    /// Re-enable work syncing after a fresh Microsoft sign-in, without touching the schedule
+    /// pause state.
+    pub fn resume_work(&mut self) {
+        self.work_paused = false;
+        self.microsoft_expired_emitted = false;
+    }
+
+    /// Whether work syncing (assignments/homework) is paused on an expired Microsoft session.
+    pub fn is_work_paused(&self) -> bool {
+        self.work_paused
     }
 
     /// Perform one fetch/diff/persist/notify step at the supplied Danish wall-clock time.
@@ -252,6 +288,7 @@ impl<S: ScheduleSource> Poller<S> {
             }
         };
 
+        let work = self.sync_work(from, to).await;
         // Only days a previous fetch already covered are diffed against `next`. The sliding
         // window rolls forward every Monday, and the freshly exposed week has never been
         // fetched: treating it as a known-empty snapshot would report every one of its lessons
@@ -259,6 +296,8 @@ impl<S: ScheduleSource> Poller<S> {
         // added to it later are still detected.
         let covered = self.cache.covered_ranges(from, to)?;
         let baseline = covered.is_empty();
+        let previous = self.cache.load_snapshot(from, to)?;
+        let next = merge_homework_flags(next, work.as_ref(), &previous);
         let mut events = Vec::new();
         for (covered_from, covered_to) in &covered {
             let previous = self.cache.load_snapshot(*covered_from, *covered_to)?;
@@ -271,6 +310,9 @@ impl<S: ScheduleSource> Poller<S> {
             coalesce(&events, now)
         };
         self.cache.save_snapshot(&next)?;
+        if let Some(work) = &work {
+            self.cache.save_work(work)?;
+        }
         self.cache.append_events(&events, now)?;
         self.cache.set_last_successful_sync(now)?;
         // Retention rides on the successful sync so the app gets bounded storage without any extra
@@ -378,6 +420,39 @@ impl<S: ScheduleSource> Poller<S> {
         self.sync(local_now()?, rng).await
     }
 
+    /// Fetches assignments and homework for the window.
+    ///
+    /// A Microsoft-session 401 pauses only this half of the sync (schedule syncing continues),
+    /// emits [`PollMessage::MicrosoftSessionExpired`] exactly once per expiry, and leaves the
+    /// cached work data untouched. Other work failures are logged and likewise leave the cache
+    /// untouched; they never fail or delay the schedule sync.
+    async fn sync_work(&mut self, from: Date, to: Date) -> Option<WorkUpdate> {
+        if self.work_paused {
+            return None;
+        }
+        match self.source.fetch_work(from, to).await {
+            Ok(work) => {
+                self.microsoft_expired_emitted = false;
+                Some(work)
+            }
+            Err(SourceError::MicrosoftUnauthorized) => {
+                self.work_paused = true;
+                if !self.microsoft_expired_emitted {
+                    self.microsoft_expired_emitted = true;
+                    Self::emit(self.messages.clone(), PollMessage::MicrosoftSessionExpired).await;
+                }
+                None
+            }
+            Err(error) => {
+                tracing::debug!(
+                    ?error,
+                    "work sync failed; assignments and homework stay unchanged"
+                );
+                None
+            }
+        }
+    }
+
     async fn emit(messages: mpsc::Sender<PollMessage>, message: PollMessage) {
         if messages.send(message).await.is_err() {
             tracing::debug!("poller message receiver is closed");
@@ -388,6 +463,41 @@ impl<S: ScheduleSource> Poller<S> {
 fn local_now() -> Result<DateTime, CoreError> {
     let zone = TimeZone::get("Europe/Copenhagen")?;
     Ok(ZonedDateTime::now().with_time_zone(zone).datetime())
+}
+
+/// Applies homework markers to the fetched snapshot before it is diffed and stored.
+///
+/// With fresh work data the flags come from the homework's lesson links; without it (work sync
+/// paused or failed) the flags the cache already knows are preserved, so an unavailable Teams
+/// session never silently clears the markers. The merge is pure and order-independent.
+fn merge_homework_flags(
+    mut next: ScheduleSnapshot,
+    work: Option<&WorkUpdate>,
+    previous: &ScheduleSnapshot,
+) -> ScheduleSnapshot {
+    match work {
+        Some(work) => {
+            let linked: std::collections::BTreeSet<&str> = work
+                .homework
+                .iter()
+                .filter_map(|homework| homework.lesson_id.as_ref().map(|id| id.0.as_str()))
+                .collect();
+            for lesson in &mut next.lessons {
+                lesson.has_homework = linked.contains(lesson.id.0.as_str());
+            }
+        }
+        None => {
+            let mut known: std::collections::BTreeMap<&str, bool> = previous
+                .lessons
+                .iter()
+                .map(|lesson| (lesson.id.0.as_str(), lesson.has_homework))
+                .collect();
+            for lesson in &mut next.lessons {
+                lesson.has_homework = known.remove(lesson.id.0.as_str()).unwrap_or(false);
+            }
+        }
+    }
+    next
 }
 
 fn backoff(base: Duration, consecutive_failures: u32) -> Duration {

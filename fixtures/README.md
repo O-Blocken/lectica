@@ -53,3 +53,22 @@ response body** (bare JSON, no HAR wrapper) extracted from a live capture.
 6. **Before committing**, re-check the file for personal data and machine-specific paths
    (user home directories, workspace layouts), and for any of the values you saw in the raw
    capture.
+
+## Teams fixtures (`teams-*.json`)
+
+Response bodies of the Studica Teams surface (`studicamsteamapi.azurewebsites.net`), extracted
+from the sanitized Teams capture with `scripts/har_tool.py fixture` (anonymised as above;
+request classes carry the web app's literal single-quoted class ids on the wire only):
+
+| File | Endpoint |
+| --- | --- |
+| `teams-student-assignments.json` | `POST /api/StudentAssignments` |
+| `teams-calendars.json` | `POST /api/CalandersFunction` (homework window) |
+| `teams-topics.json` | `POST /api/Topic` (`topicAssignmentsAndHomeworks` shape) |
+| `teams-topics-list.json` | `POST /api/Topic` (bare array shape) |
+| `teams-student-operation.json` | `POST /api/StudentOperation` (class bootstrap) |
+| `teams-class-function.json` | `POST /api/ClassFunction` |
+| `teams-statistics.json` | `POST /api/StudentStatisticalAnalytics` (grades + absence) |
+
+The DTOs for these live under `crates/studica-api/src/models/teams/`; the schema notes are in
+`docs/research/STUDICA_API.md`.

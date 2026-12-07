@@ -1,0 +1,5110 @@
+{
+  "Events": [
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [
+        {
+          "ID": "40f39afd-32ac-7bd9-dc71-a0e7bb9ceae9",
+          "name": "Gitte Dahl Mortensen",
+          "UserName": "Sofie"
+        },
+        {
+          "ID": "e4723a48-fba2-de0a-bda5-461e8294c1c0",
+          "name": "Finn Pedersen",
+          "UserName": "Christina"
+        },
+        {
+          "ID": "d64bb5de-68eb-e2a0-2050-0c17b6fc7534",
+          "name": "Marianne Dahl",
+          "UserName": "Jesper"
+        },
+        {
+          "ID": "d6e5ca8c-98b9-ad6b-f45e-d7507c9035e7",
+          "name": "Jan Schmidt",
+          "UserName": "Katrine"
+        },
+        {
+          "ID": "cbd1eb84-3a12-ae34-ffe6-163fda051d77",
+          "name": "Gitte Friis",
+          "UserName": "Sofie"
+        },
+        {
+          "ID": "05c6a4a2-d0ff-8061-e156-842f2bd2b8fc",
+          "name": "Sune Dahl Schmidt",
+          "UserName": "Bo"
+        },
+        {
+          "ID": "929be001-b814-6cd3-9952-308075407c16",
+          "name": "Signe Petersen Rasmussen",
+          "UserName": "Malene"
+        },
+        {
+          "ID": "e995e14b-9be5-caea-b6d3-a3cb3bed66c7",
+          "name": "Erik Olsen Jørgensen",
+          "UserName": "Ole"
+        },
+        {
+          "ID": "65466a84-40ad-27a7-eda4-42c055c50eed",
+          "name": "Anne Eriksen Kristensen",
+          "UserName": "Malene"
+        },
+        {
+          "ID": "06c7f7f2-c38c-1b8a-e6f6-11f75f239a96",
+          "name": "Sune Larsen Knudsen",
+          "UserName": "Gitte"
+        },
+        {
+          "ID": "1c69bc7a-b063-1b79-3539-906f6d51bd3c",
+          "name": "Marianne Dahl Schmidt",
+          "UserName": "Mette"
+        },
+        {
+          "ID": "bda1cae7-b3a3-270a-55a8-23c2c751462c",
+          "name": "Finn Dahl Madsen",
+          "UserName": "Mette"
+        },
+        {
+          "ID": "ffce4605-26d1-fa8f-4d2e-acbb4a1c2936",
+          "name": "Erik Thomsen",
+          "UserName": "Søren"
+        },
+        {
+          "ID": "46f0450c-5290-0b19-14d4-45e06ec29a2a",
+          "name": "Birgitte Dahl Petersen",
+          "UserName": "Jesper"
+        },
+        {
+          "ID": "445163b7-cf28-2a4d-83e8-2db598d1bcf4",
+          "name": "Silas Kruse",
+          "UserName": "Kasper"
+        },
+        {
+          "ID": "1e55ea8e-0687-4684-c983-769d2b5e419d",
+          "name": "Birgitte Jacobsen Schmidt",
+          "UserName": "Jakob"
+        }
+      ],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "David",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum do",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum "
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-16T10:30:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-16T09:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "d1dc9a32-ae08-5ba6-1d4e-8ee0bcba6f64"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [
+        {
+          "ID": "86777f76-92c0-88de-394e-9417dfa6e54d",
+          "name": "Birgitte Kristensen",
+          "UserName": "David"
+        },
+        {
+          "ID": "2b0fef37-8cac-de1c-04b5-4b7e3f84fc41",
+          "name": "David Jacobsen Krogh Pedersen",
+          "UserName": "Mathias"
+        }
+      ],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Charlotte",
+      "groupId": "344cff0f-f583-c4fa-62a8-dc6958027652",
+      "subject": "Lorem ipsu",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem i"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-18T14:30:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-18T13:30:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "11082642-b16e-a7ec-309e-879cbc0d322f"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Signe Nygaard",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-20T15:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-20T07:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "dfc02c99-4dc9-5eeb-c389-6d9de3e075d5"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Signe Nygaard",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-18T15:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-18T07:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "7b7f8308-27cd-8354-aa0f-c8bd8621ff5c"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Signe Nygaard",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-17T15:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-17T07:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "ebd94dd0-f4c3-2b6e-9e9a-65a1496c6a96"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Signe Nygaard",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-19T15:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-19T07:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "4713dc21-1ed7-41e1-59df-f00f67a342fd"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [],
+      "roomLocation": [],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Signe Nygaard",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-16T15:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-16T07:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "7a15cf1f-4c52-9a28-0d28-8dc7823d1efc"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lorem",
+      "teachers": [
+        {
+          "ID": "051cefc3-0542-d980-e8d0-821df5a373a3",
+          "name": "Stig Hansen",
+          "UserName": "Brian"
+        },
+        {
+          "ID": "dcc5965d-61a2-51d2-9e06-d433b8ba52d2",
+          "name": "Jan Kruse Pedersen",
+          "UserName": "Birgitte"
+        },
+        {
+          "ID": "d64bb5de-68eb-e2a0-2050-0c17b6fc7534",
+          "name": "Marianne Dahl",
+          "UserName": "Jesper"
+        },
+        {
+          "ID": "acf83504-d850-da58-62d2-c7723e340b56",
+          "name": "Simon Madsen",
+          "UserName": "Sune"
+        },
+        {
+          "ID": "ec6069ff-d646-da1b-9d6f-2325cca2d591",
+          "name": "Frederik Madsen",
+          "UserName": "Birgitte"
+        },
+        {
+          "ID": "2175a499-1382-a90a-6844-7088787c30c8",
+          "name": "Hanne Dahl",
+          "UserName": "Camilla"
+        }
+      ],
+      "roomLocation": [
+        {
+          "ID": null,
+          "RoomName": null,
+          "RoomNumber": "Lorem ipsum dolor "
+        }
+      ],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": [],
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": false,
+      "subjectCourseId": "hoo8mxsu",
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "David Schmidt",
+      "groupId": "3ab2a06f-e3e7-5c4a-16d5-6aa804388e44",
+      "subject": "Lorem ipsum dolor ",
+      "bodyPreview": "",
+      "body": {
+        "contentType": null,
+        "content": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur ad"
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-16T13:15:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-16T11:45:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "802a9d9f-84b3-a007-9cec-f3a141afe76e"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": null,
+      "eventType": "Lorem ipsum d",
+      "teachers": null,
+      "roomLocation": null,
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": null,
+      "groupId": null,
+      "subject": "Lorem ipsum do",
+      "bodyPreview": null,
+      "body": null,
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-19T23:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-10T23:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "21647f64-a4e6-bba7-788a-6d01a1613a8d"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": null,
+      "eventType": "Lorem ipsum d",
+      "teachers": null,
+      "roomLocation": null,
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": null,
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": null,
+      "examType": null,
+      "examForm": null,
+      "examTeacher": null,
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": null,
+      "groupId": null,
+      "subject": "Lorem ipsum dolor sit amet, co",
+      "bodyPreview": null,
+      "body": null,
+      "location": null,
+      "end": {
+        "dateTime": "2026-11-18T23:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-11-18T23:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "8c28d540-4601-63ee-c0e6-03455fad08b2"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lore",
+      "teachers": null,
+      "roomLocation": [
+        {
+          "ID": null,
+          "RoomName": "",
+          "RoomNumber": null
+        }
+      ],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": "Lorem ips",
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": "L",
+      "examType": "InternalTest",
+      "examForm": "Lorem i",
+      "examTeacher": "",
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Ole Schmidt Rasmussen Kristensen Kirkegaard Madsen Villadsen Jacobsen",
+      "groupId": "13d628ec-3902-3e08-cbfa-f5603f0a6d87",
+      "subject": null,
+      "bodyPreview": null,
+      "body": {
+        "contentType": null,
+        "content": ""
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-12-29T13:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-12-29T08:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "394befac-e874-6faa-a71a-953a1f9ba069"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lore",
+      "teachers": null,
+      "roomLocation": [
+        {
+          "ID": null,
+          "RoomName": "",
+          "RoomNumber": null
+        }
+      ],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": "Lorem i",
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": "L",
+      "examType": "InternalTest",
+      "examForm": "Lorem i",
+      "examTeacher": "",
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Ole Schmidt Dahl Kirkegaard Kristensen Kirkegaard Madsen Villadsen Jacobsen Kirkegaard Dahl Villadsen Vestergaard",
+      "groupId": "cb5ab794-3bc1-3983-607c-d8095a83c250",
+      "subject": null,
+      "bodyPreview": null,
+      "body": {
+        "contentType": null,
+        "content": ""
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-12-25T13:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-12-25T08:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "a0be424d-276d-3dec-1e0e-43fd6d507ac4"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lore",
+      "teachers": null,
+      "roomLocation": [
+        {
+          "ID": null,
+          "RoomName": "",
+          "RoomNumber": null
+        }
+      ],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": "Lorem ipsum dolor sit amet, consectetu",
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": "L",
+      "examType": "Exam",
+      "examForm": "Lore",
+      "examTeacher": "Lorem ipsum dolor s",
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "",
+      "groupId": "hoo8mxsu",
+      "subject": null,
+      "bodyPreview": null,
+      "body": {
+        "contentType": null,
+        "content": ""
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-12-21T10:30:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-12-21T10:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "3e113ef1-2521-4400-9c23-eabfa50ce064"
+    },
+    {
+      "$type": "Lorem ipsu",
+      "PartitionKey": "REDACTED",
+      "RowKey": "REDACTED",
+      "TenantId": "206be54f-538b-6e6e-35a7-30b624557135",
+      "eventType": "Lore",
+      "teachers": null,
+      "roomLocation": [
+        {
+          "ID": null,
+          "RoomName": "",
+          "RoomNumber": null
+        }
+      ],
+      "SeriesMasterId": null,
+      "recurrencePattern": null,
+      "Timestamp": "0001-01-01T00:00:00+00:00",
+      "attachments": null,
+      "topicId": null,
+      "isManuallyConnected": false,
+      "isFromDB": true,
+      "subjectCourseId": null,
+      "externalId": null,
+      "isCombinedLesson": false,
+      "combinedLessonId": null,
+      "isCancelled": false,
+      "examSubject": "Lorem",
+      "externalExamSubject": null,
+      "examinationSchoolName": null,
+      "examinationSchoolCode": "REDACTED",
+      "examinerSubject": null,
+      "examStudentCount": null,
+      "moduleNumber": null,
+      "examLevel": "L",
+      "examType": "InternalTest",
+      "examForm": "Lorem i",
+      "examTeacher": "",
+      "sequence": null,
+      "absenceRegisterd": false,
+      "groupName": "Ole Schmidt Hansen Kristensen Kirkegaard Madsen Villadsen Jacobsen",
+      "groupId": "b92c164c-cee5-0ab9-5fb8-77151eea2d58",
+      "subject": null,
+      "bodyPreview": null,
+      "body": {
+        "contentType": null,
+        "content": ""
+      },
+      "location": null,
+      "end": {
+        "dateTime": "2026-12-28T13:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "isAllDay": false,
+      "start": {
+        "dateTime": "2026-12-28T08:00:00Z",
+        "timeZone": "Lor",
+        "dateTimeLocal": null
+      },
+      "organizer": null,
+      "extensions": null,
+      "locations": null,
+      "Id": "5eb1973d-fdbd-5613-1cc8-95c929244377"
+    }
+  ],
+  "ClassesWithHomeWorks": [
+    {
+      "id": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "displayName": "Ole Schmidt Dahl",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "9249b118-1be5-082b-7a94-a29b58785641",
+      "parentId": "42a1c314-69c8-39b9-71a3-0126b07f9c6c",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "48beec83-5000-1f6f-b6e1-66a53f264dbc",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "757c04f4-9c9c-ddb1-c82c-e4b2a582d604",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur a",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": "2026-08-13T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-13T08:43:11.3452679Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "3erbouqfgsy30tasu8kajk90zri457vjx8",
+            "driveId": "j6efwlfznm",
+            "driveName": "Katrine",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "4a3c3bf2-acea-40a1-83e0-072a4116eb0e",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "4f353828-c1ec-05eb-1593-a328f87d50ff",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ips",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": "2026-07-29T08:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-07-15T10:46:10.963395Z",
+          "updatedDate": null,
+          "createdById": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "kzobop9rf6cg9wdlq2qfwey0ti5yyrbb6r",
+            "driveId": "j6efwlfznm",
+            "driveName": "Signe",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "50193695-12a9-c35c-3ae4-514042ef3ca6",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": true,
+          "id": null,
+          "description": "",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": null,
+          "attachments": [],
+          "createdDate": "2026-07-15T10:46:15.5277703Z",
+          "updatedDate": null,
+          "createdById": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "7u09w9yt8f1u7ja417na2b22m9l0du4qxh",
+            "driveId": "j6efwlfznm",
+            "driveName": "Hanne",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "18505763-1392-206a-ee30-ad67f2a0a9b0",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": true,
+          "id": null,
+          "description": "",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": null,
+          "attachments": [],
+          "createdDate": "2026-07-15T10:46:16.5729465Z",
+          "updatedDate": null,
+          "createdById": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "cd679m93qnt50en27ighfkeuj1h5clrpap",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "299a9b63-2ff3-72e6-6919-a3044208a71d",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "c14a47ff-3486-669d-c2ec-81832230e9af",
+          "description": "Lorem ipsum",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": "2026-07-21T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-21T09:17:15.6406391Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "33orv3yk9ppv2ssk6xnzuho3dr2oy4z441",
+            "driveId": "j6efwlfznm",
+            "driveName": "Tove",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "8dbc65a0-f156-6bb8-0bc0-6d92a9c97a19",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "00ba7d8f-b4dd-0445-1cd7-88c48f058bf9",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. L",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": "2026-07-30T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-30T05:37:43.2822087Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "9wwp3sb0mgxw6e6nlp1h69rzvv2hw30j3g",
+            "driveId": "j6efwlfznm",
+            "driveName": "Jesper",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "7c880afe-7230-3ccd-4018-c3ce92bc6b1d",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "b395f4c4-91c2-cd5d-e4d0-0e6646a37eb4",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing",
+          "topicIDName": {
+            "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+            "title": "Matematik A"
+          },
+          "lessonDue": "2026-08-04T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-04T08:04:18.2234046Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "hhf8dhmda0m8msinjnbv4028u59znwa6lx",
+            "driveId": "j6efwlfznm",
+            "driveName": "Karsten",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [
+        {
+          "channelid": null,
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-21T00:00:00Z",
+          "endDate": "2026-08-18T00:00:00Z",
+          "active": true,
+          "createdBy": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "createdDate": "2026-08-18T08:54:53.515Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit ",
+          "addedWorkMethods": "Lorem ipsum dolor sit amet, co",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "9kr8qswijqbik7ps5fwfm4t8swpjg5ikrs",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne Olsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": "bea7c88f-0acc-f2b5-e240-f53cd66435dc",
+          "refClassId": "e3bf4b11-d334-0f91-6c92-5d388adc3d2f",
+          "id": "949e15f1-bc4d-fe0e-f888-38081d129e55",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-18T00:00:00Z",
+          "endDate": "2026-08-27T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-18T08:51:41.718Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "7w20w5z7i5huls6u4vkrvy98mn17sqistw",
+            "driveId": "j6efwlfznm",
+            "driveName": "Gitte Knudsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "70258f80-72d9-2346-fc02-685f46727539",
+          "title": "Kemi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-09-10T00:00:00Z",
+          "endDate": "2026-09-15T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-10-05T11:23:57.628Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "wg16q8vchuqufmicmdfqfog9nr2ggrfssn",
+            "driveId": "j6efwlfznm",
+            "driveName": "Kasper",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "cab29cc8-309b-b5fe-895a-a011916e9ac7",
+          "title": "Engelsk A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-07T00:00:00Z",
+          "endDate": "2026-11-25T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-10-05T11:24:37.603Z",
+          "classId": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ynzo8bz3ib1wxf87atv5n93hg6924c9xy0",
+            "driveId": "j6efwlfznm",
+            "driveName": "Anne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "6325c5cb-2a28-9d32-9601-c3b8408dd2da",
+          "title": "Fysik B"
+        }
+      ],
+      "teachers": [
+        {
+          "id": "0325e83b-6901-5b10-00fb-23d7457d1df0",
+          "displayName": "Finn Krogh Nygaard",
+          "userPrincipalName": "Sofie",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": null,
+      "exams": null
+    },
+    {
+      "id": "6e044ad1-2609-6010-756d-99d6620bb662",
+      "displayName": "Ole Schmidt Kristensen",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "07f20662-e9a0-3774-f760-c02402385277",
+      "parentId": "c7ba5f80-be63-8c1c-490c-974bae3b1ba7",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "25b4915b-60ac-7cd3-d9e6-44dbf6d86a1f",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "c25824fa-ff42-130b-a66a-888568948961",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-20T08:45:00Z",
+          "attachments": [
+            {
+              "id": "lbzqw8cutm9xyonz33evqh4y3am3halhs9",
+              "fileName": "Malene",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-07-20T09:06:15.6371012Z",
+              "size": 0.0002,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-07-20T09:06:16.0753302Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "e85njo3hz0rf0iknhrvx8wnccndly00iv7",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "ecb4c519-5ae8-34b1-0e67-1d4b4d960cef",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "cf77f435-bf12-a32e-966e-890fb9d7c747",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-20T13:15:00Z",
+          "attachments": [
+            {
+              "id": "1q25eal1mflweronsws8ewlab9yknod84v",
+              "fileName": "Emil",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-07-20T13:03:37.1790076Z",
+              "size": 0.0019,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            },
+            {
+              "id": "01jgvkmsv5x6fa23mel9b0l6do4asov2b5",
+              "fileName": "Jakob",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-07-20T13:44:20.8616857Z",
+              "size": 2.1491,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-07-20T13:44:21.7405134Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "1q7emp6ql0a3chkuvvtjswaw3pfz5ginei",
+            "driveId": "j6efwlfznm",
+            "driveName": "Brian",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "bf336df1-a730-de92-08ba-8760b594e1d4",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "fea9613e-446a-3e60-3c41-fc680db65bf6",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-22T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-22T10:56:57.0787109Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "7v3lzf43fa8vpu8lkkcqobdm36s5cs8i86",
+            "driveId": "j6efwlfznm",
+            "driveName": "Maja",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "4ef512b8-a481-fe20-3582-66e3fa06ece3",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8f677e49-7601-4747-9699-b4f7e9d116c0",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit",
+          "topicIDName": {
+            "id": "7de2412b-7267-61b7-7aac-04fca2fd5ba5",
+            "title": "Biologi B"
+          },
+          "lessonDue": "2026-08-11T11:30:00Z",
+          "attachments": [
+            {
+              "id": "26o3a0ktrf2555324gdjno7ssilu45uf3r",
+              "fileName": "Stig",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-08-11T11:20:45.3227575Z",
+              "size": 0.0006,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-08-11T12:11:03.2504596Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "sww8j9erj8hokl8b3767dxh7z28ruaibau",
+            "driveId": "j6efwlfznm",
+            "driveName": "Brian",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "08670c84-795f-06b5-e128-89c1c1fbd729",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "388ecbef-190d-1a52-09bb-1cdbc200f381",
+          "description": "Lorem ipsum dolor sit amet, cons",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-08T11:30:00Z",
+          "attachments": [],
+          "createdDate": "2026-09-07T12:36:06.219507Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "ur2tg9bvy8eu35a0kn9qda5sb9i697f9qt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Malene",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "64a04371-b6a9-6f22-e56c-bc3b8ad4b0ac",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "e5936247-8617-76dc-3e92-9525b8b57688",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-07T13:15:00Z",
+          "attachments": [
+            {
+              "id": "9xd2xh3vuopq1vi5j2dvlwu1kkosaayrhu",
+              "fileName": "Karsten",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-09-07T13:31:27.1391909Z",
+              "size": 0.0174,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-09-07T13:34:49.2154564Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "wmky21pg63ftlzillylib9mexnei9d3239",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sofie",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "ad66b31e-1230-d907-32e1-ec4d21097cd4",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "188977ab-00b9-5779-1dcc-9b0db0214542",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, con",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-14T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-09-14T09:02:19.3088266Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "ojrc53xttzpvbs1qvph9ika83s4tp3nmbi",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "9acbaedb-4139-02d3-091e-0f6d4145746e",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "d66a8a53-6c85-bdff-961b-d0d558804e3a",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing el",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-16T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-09-15T15:29:47.3365499Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "tz3xdcm5609oymm8vwgu33as6wec437d2g",
+            "driveId": "j6efwlfznm",
+            "driveName": "Mette",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "b6d7eb91-4048-6519-03a4-99a6af901338",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "f8186a70-491e-3782-d2f5-8bdd06309206",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-05T09:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-05T10:10:57.1652448Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "iwr81x2j3w7nduaeov4e9wk7x7jwt54ygt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "16631ef4-1d49-08af-e918-da2761951c91",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8c35cd03-442f-73e3-20bf-0a0fee9c1651",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur ad",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-06T12:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-06T12:32:27.5214414Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "669v3nfschrjzal1mwt2rm8pyr2hjtjlsz",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "bbe30fc1-1dfe-2fe8-1928-4bc7b9a0c999",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "00812873-9440-389a-1602-f9bd60f3ff21",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolo",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-12T09:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-06T12:34:20.5037262Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "knc2j2ldtve8klx5fj6cpku1kkemgxu84k",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d3853e61-2d5e-55b1-3d83-70ef1128d98f",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "dcadc5fd-1e2c-4dde-d837-112cef409dae",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-14T12:30:00Z",
+          "attachments": [
+            {
+              "id": "o9qsv1cfhlshb40ly9dy90gptpn84g2s14",
+              "fileName": "Henrik Olsen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-10-14T11:50:09.1868687Z",
+              "size": 0.053,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": "2026-10-14T11:50:10.2116789Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "l3fgu5pzk52m7y189jgsf1niquo14cd8qi",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sune",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "bcfc2bb6-3560-6634-a237-eb025401dfa4",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8a48d66a-e834-dd6d-c309-58bb1b0f735f",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. L",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-28T12:30:00Z",
+          "attachments": [],
+          "createdDate": "2026-10-20T13:22:23.9949714Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "jozqbamy80f7k1ae7k1f77qq7ylhn5mgcf",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "5556782a-eb62-0098-594a-565eadb9b7ed",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "3f42440f-6200-36c0-a73c-52b5ba9b2299",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-08-05T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-28T12:40:19.4620743Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "klxp6jl5g36lpgy912d57k1fcbiq1nyizx",
+            "driveId": "j6efwlfznm",
+            "driveName": "Rikke",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "bd7d52ef-7802-0db2-d1e9-a5939ceb835d",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "51f5f1b9-a9e5-4a16-6235-9b524bb0941e",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-11-03T12:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-11-03T12:26:58.7224261Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [
+            {
+              "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adi",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            }
+          ],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "a7zkg76tw2zlvksh6zc3s4mibxcgyfx39f",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sofie",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [
+        {
+          "channelid": null,
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing eli",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-10T00:00:00Z",
+          "active": true,
+          "createdBy": "84a3d065-8cb0-2ce8-4c97-bfaa9bda5c02",
+          "createdDate": "2026-07-28T08:00:00Z",
+          "classId": "6e044ad1-2609-6010-756d-99d6620bb662",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": false,
+          "topicDirectory": null,
+          "attachments": [],
+          "refId": "2cf7bb6b-0584-8d7b-e264-95f06f6c0ee8",
+          "refClassId": "942ab869-cd06-31b7-bd26-b89282900af7",
+          "id": "df5b21b2-8cd3-d63b-c878-ee59a9d7a35c",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-10T00:00:00Z",
+          "endDate": "2026-09-01T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-26T11:58:14.876Z",
+          "classId": "6e044ad1-2609-6010-756d-99d6620bb662",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "235w6692jkkfzf4krjvusg82xpftcyseoz",
+            "driveId": "j6efwlfznm",
+            "driveName": "Anne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "7de2412b-7267-61b7-7aac-04fca2fd5ba5",
+          "title": "Biologi B"
+        }
+      ],
+      "teachers": [
+        {
+          "id": "84a3d065-8cb0-2ce8-4c97-bfaa9bda5c02",
+          "displayName": "Jan Kruse Pedersen",
+          "userPrincipalName": "Birgitte",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": [
+        {
+          "homeworkId": "c25824fa-ff42-130b-a66a-888568948961",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "cf77f435-bf12-a32e-966e-890fb9d7c747",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "fea9613e-446a-3e60-3c41-fc680db65bf6",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        }
+      ],
+      "exams": null
+    },
+    {
+      "id": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+      "displayName": "Ole Schmidt Hansen",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "1d53bae0-2709-b1cd-8ff8-d1be5b088366",
+      "parentId": "b92c164c-cee5-0ab9-5fb8-77151eea2d58",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "b4526a12-d802-8767-e17b-5d9cfc7b6318",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "ed4261ef-68c0-415e-d4a0-b883e2e80d76",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, con",
+          "topicIDName": {
+            "id": "421686b4-d68e-7b79-08de-045fb842a98e",
+            "title": "Engelsk A"
+          },
+          "lessonDue": "2026-07-23T08:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-07-20T11:02:02.4469157Z",
+          "updatedDate": null,
+          "createdById": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "8ot7huroz8p6kkghz20pyg3y5q0pvf4ppw",
+            "driveId": "j6efwlfznm",
+            "driveName": "Stig",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d152071c-f625-6df1-8c0b-34a5b65065fa",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "01210468-87e3-a8b7-ec30-a0460baadac3",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lore",
+          "topicIDName": {
+            "id": "421686b4-d68e-7b79-08de-045fb842a98e",
+            "title": "Engelsk A"
+          },
+          "lessonDue": "2026-07-27T11:30:00Z",
+          "attachments": [],
+          "createdDate": "2026-07-20T11:02:05.4826528Z",
+          "updatedDate": null,
+          "createdById": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "uj5h9tv77gz05dnw2vfun2faais6u6shbt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Finn",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "14e57e3a-e001-3d5f-683e-003271b54fb8",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "a3c4c849-f936-3616-b844-cd6c5ecc80ee",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor si",
+          "topicIDName": {
+            "id": "421686b4-d68e-7b79-08de-045fb842a98e",
+            "title": "Engelsk A"
+          },
+          "lessonDue": "2026-08-05T13:15:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-04T11:39:57.8714731Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "92iybm55anotf4at9aikqb47vi3pbsjkgw",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sune",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d04e79fe-ee26-10f4-864a-5606ec055324",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "82fcb740-da85-d144-6e0b-c2cb30935b27",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ips",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-08-11T08:45:00Z",
+          "attachments": [
+            {
+              "id": "bp1r2cyi2vm6i0ftuoql8h10t716ppy9w6",
+              "fileName": "Marianne",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 3.6,
+              "createdAt": "2026-08-10T13:16:50.3264479Z",
+              "size": 0.0665,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-08-15T07:46:09.1368274Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "8s6718hpxmejrjf3ht3t9g88w1zkxgbv8t",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "5194347b-2927-771b-e455-bcd0e0b8b20b",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "7e530a92-e4fe-daa4-b0c5-18cbedbd240d",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, cons",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-08-19T13:15:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-19T12:44:08.1388882Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "0co49r11r7disihdzrnyi594e41xp2g32n",
+            "driveId": "j6efwlfznm",
+            "driveName": "Malene",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "dc92591e-47a2-c593-33f0-91473420164e",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "e2c75740-87d6-0aa0-51e7-023475e8b968",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-08-20T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-20T07:41:58.0393Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "l1ejw2g2ejtx63chw92hy152s9m71dfs3v",
+            "driveId": "j6efwlfznm",
+            "driveName": "Mathias",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "fcc53d72-aa81-a909-9a68-da2f95756443",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "43264cff-2da0-5d53-a9bc-22913aaa6be6",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-08-24T11:30:00Z",
+          "attachments": [],
+          "createdDate": "2026-08-23T09:44:17.6137795Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "kha5yuq81w8s813r6t01wmgg4rmoeu1iwu",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "bd585ceb-9691-c4f0-51a5-c22f9b574b51",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "25696847-35c6-3e97-6b60-1eea8af8901d",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit ",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-08-25T08:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-08-24T12:28:28.5936836Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "7pv73rxhrvya1ofr47fu58fll1s0fbx8vp",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "2ce35b29-1081-2e09-1f13-2190251dc54a",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "fdc33bfa-3ea3-6ded-5371-950ac6531f7c",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-09-03T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-09-03T09:15:00.6744145Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "y514e4bwmx6y77jxqfs07rqz7sxetkmn7s",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "7ae72205-e6cb-6f7e-de01-44a12c2774d1",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "68af200a-569c-6e77-2050-55f4c1a8c4ba",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing",
+          "topicIDName": {
+            "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+            "title": ""
+          },
+          "lessonDue": "2026-09-08T08:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-09-08T07:37:37.3577096Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "zf5pos7dfz2ln807obomelwajwca5i4j15",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "b98c58fb-38a4-d529-abb1-c671b612d0ad",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "391c6c5c-4787-1e2b-7f95-deebafacd8c7",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, conse",
+          "topicIDName": {
+            "id": "790cf969-e6f0-2e45-582c-34ea685dd7f8",
+            "title": ""
+          },
+          "lessonDue": "2026-10-15T09:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-10-08T11:36:18.562615Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "idve9zndnpdkon3pw013snvcq3acntlsv7",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "979b2a1a-f2c3-eb54-2c79-3e558126b056",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "eda1a99a-a2ad-86e8-f9c7-fb0c75d3fe29",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consecte",
+          "topicIDName": {
+            "id": "790cf969-e6f0-2e45-582c-34ea685dd7f8",
+            "title": ""
+          },
+          "lessonDue": "2026-10-28T14:15:00Z",
+          "attachments": [
+            {
+              "id": "6vdzxfsoiawczpz7ocwdvs75xpssdkqiq7",
+              "fileName": "Stig Villadsen Mortensen Kruse Knudsen Vestergaard",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-10-14T18:51:24.5565077Z",
+              "size": 1.2179,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": "2026-10-14T18:51:25.2591245Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "jlyz8phuxucue096w0j9hwmm0nyto0y8xj",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [
+        {
+          "channelid": null,
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscin",
+          "colorScheme": "Lorem i",
+          "topicMaterials": [],
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-09T00:00:00Z",
+          "active": true,
+          "createdBy": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "createdDate": "2026-08-10T13:24:12.642Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": null,
+          "secondaryDescription": null,
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, con",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "dr7ine100pb4mlck7hwzl1uft4bjhdbsdb",
+            "driveId": "j6efwlfznm",
+            "driveName": "Sune Thomsen Nielsen Schmidt Jacobsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": "fa778295-5a34-a707-66de-d498e157ccd4",
+          "refClassId": "694cf4ae-35d4-7b74-4dc1-238e5ef34319",
+          "id": "421686b4-d68e-7b79-08de-045fb842a98e",
+          "title": "Engelsk A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-12T00:00:00Z",
+          "endDate": "2027-01-24T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-10T14:07:21.566Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ujvu3kje4iyu5qpfmzx0x1ou9ayse67mbr",
+            "driveId": "j6efwlfznm",
+            "driveName": "Jan Jacobsen Larsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "790cf969-e6f0-2e45-582c-34ea685dd7f8",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-10T00:00:00Z",
+          "endDate": "2026-10-10T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-10T14:07:59.598Z",
+          "classId": "2d8e42c1-c4a2-65d1-b41d-6f2774df7536",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "0vedaw1n2mfyfrmhm2243mcfg1flm8viqb",
+            "driveId": "j6efwlfznm",
+            "driveName": "Jan Schmidt Petersen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "be71c429-59be-1457-a970-e34c94bbf57a",
+          "title": "Fysik B"
+        }
+      ],
+      "teachers": [
+        {
+          "id": "0c365f4a-0fd8-d6d5-3329-a66d5673b132",
+          "displayName": "Vibeke Dahl Mortensen",
+          "userPrincipalName": "Vibeke",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": [
+        {
+          "homeworkId": "ed4261ef-68c0-415e-d4a0-b883e2e80d76",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "43264cff-2da0-5d53-a9bc-22913aaa6be6",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "25696847-35c6-3e97-6b60-1eea8af8901d",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        }
+      ],
+      "exams": null
+    },
+    {
+      "id": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+      "displayName": "Ole Kruse Pedersen",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "7a652144-5734-f82a-992a-5914da4fc1e2",
+      "parentId": "6061273e-e82e-3df2-f5e2-dfdff3d0dd6f",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "1f977d7c-e56c-d4d6-1991-3e8f23bafcc6",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "101d5a45-9fd3-82b0-fe76-6e254f7bccd4",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit am",
+          "topicIDName": {
+            "id": "68be4b54-be8a-097a-48da-3c97233d21a7",
+            "title": ""
+          },
+          "lessonDue": "2026-07-23T10:45:00Z",
+          "attachments": [],
+          "createdDate": "2026-07-22T17:59:31.6810545Z",
+          "updatedDate": null,
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "tq81k2ltbzmfxntmejcbs8kkbwachs3p0d",
+            "driveId": "j6efwlfznm",
+            "driveName": "Inge",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipis",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-23T00:00:00Z",
+          "endDate": "2026-07-26T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:46.559Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "Lorem ipsum",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "6rqmsnsqg7kwew4tj8a8wmu4uq4iia3l4i",
+            "driveId": "j6efwlfznm",
+            "driveName": "Henrik",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "68be4b54-be8a-097a-48da-3c97233d21a7",
+          "title": "Dansk A"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipis",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-27T00:00:00Z",
+          "endDate": "2026-08-02T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:35.932Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "taegye04j55ip8qky1bztt39fugu0qbfbj",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette Kirkegaard Jacobsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "49c68280-8cd5-b121-3622-eda1579f6941",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipisc",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-03T00:00:00Z",
+          "endDate": "2026-08-23T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-21T13:46:25.550Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "trfgv0wr39l23vvxjou919kcgjrcomrmmt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Annette Jacobsen Petersen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "f7b681b7-8adb-8e91-d469-736dc3e5bf0f",
+          "title": "Fysik B"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ip",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-08-24T00:00:00Z",
+          "endDate": "2026-10-08T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:44:07.760Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "5qk8528hpmnmgh71z3bzbmpcvodjy1nprm",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "95f4faac-e887-9026-e3e6-c24a4044e095",
+          "title": "Kemi B"
+        },
+        {
+          "channelid": "",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsu",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-10-09T00:00:00Z",
+          "endDate": "2026-11-22T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:44:18.968Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "L",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "ra06c9gxrmpkwthuoxwn3w1isebyv3bvrt",
+            "driveId": "j6efwlfznm",
+            "driveName": "Mathias Madsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "3d15c0b0-a725-ea48-04e2-36db82c0e94c",
+          "title": "Biologi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-12-14T00:00:00Z",
+          "endDate": "2027-01-24T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:40:52.174Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "9rayf5f3mhw7g2uyhb75r57zwepgurplya",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben Jacobsen Larsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "4cb50c7f-6743-2881-e72c-3d2c707b0396",
+          "title": "Matematik A"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2027-02-01T00:00:00Z",
+          "endDate": "2027-02-21T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T08:42:25.456Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "emewaz8bf1is2n3r067zi1vfixm4hysdd3",
+            "driveId": "j6efwlfznm",
+            "driveName": "Vibeke",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "33c6c3ad-07e6-db1d-aa9f-296e67273fd7",
+          "title": "Biologi B"
+        },
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2027-02-22T00:00:00Z",
+          "endDate": "2027-04-16T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-07-23T09:55:05.199Z",
+          "classId": "8b5c05f0-e1ac-d4c1-2acc-fe5bb513f208",
+          "primaryDescription": "",
+          "secondaryDescription": "",
+          "specialFocusDescription": "",
+          "addedWorkMethods": "",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "8f6ciya78w7o0o33azpdnf9yuss805p1pp",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "6ad0d85c-dab9-4db2-81dc-a79816a47276",
+          "title": "Dansk A"
+        }
+      ],
+      "teachers": [
+        {
+          "id": "24f386ac-0432-fb44-85da-a70435f1457e",
+          "displayName": "Karsten Dahl Nygaard Mortensen",
+          "userPrincipalName": "Charlotte",
+          "startDate": null,
+          "isDeleted": false
+        },
+        {
+          "id": "58b522c5-9267-ad7b-0413-f2b9d985e7b1",
+          "displayName": "Marianne Kristensen",
+          "userPrincipalName": "Inge",
+          "startDate": null,
+          "isDeleted": false
+        },
+        {
+          "id": "92c12905-4213-b492-d699-d83298cc5e93",
+          "displayName": "Christina Eriksen Jacobsen",
+          "userPrincipalName": "Sofie",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "e1904681-3fc5-0af3-c22f-8d4574469583",
+          "displayName": "David Pedersen",
+          "userPrincipalName": "Signe",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c47ce7c6-d586-7218-ed5b-6fc422324b73",
+          "displayName": "Brian Madsen Dahl",
+          "userPrincipalName": "Bo",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a58c7502-4baa-a86b-8aef-f0d04549c4a5",
+          "displayName": "Karsten Jacobsen",
+          "userPrincipalName": "Gitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "23cee880-0fe3-3c09-f311-b6a5228da6ea",
+          "displayName": "Marianne Jacobsen Knudsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "bce2a32c-deb3-e137-5e4b-19b26fc91f86",
+          "displayName": "Jakob Jørgensen Thomsen Eriksen",
+          "userPrincipalName": "Annette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "407c6a70-347c-7e61-e43e-af4176e3d8b8",
+          "displayName": "Jesper Petersen Olsen Jacobsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a7fd8694-de47-fff9-328f-c34cbe032cea",
+          "displayName": "Malene Knudsen Petersen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8216647c-1166-2657-9c8c-ad6159b44c21",
+          "displayName": "Bo Schmidt",
+          "userPrincipalName": "Malene",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d43438ce-3226-6928-5167-670fd5385823",
+          "displayName": "David Vestergaard Villadsen",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d7c31904-152d-8c74-bbe9-e306aab3cfbc",
+          "displayName": "Hanne Petersen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f6dc4b8a-911d-fb13-5a20-ed42d7b3046e",
+          "displayName": "Sune Vestergaard",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "7f32fccf-9619-8941-d244-41b812f2d6c0",
+          "displayName": "Birgitte Mortensen Kruse Petersen Madsen",
+          "userPrincipalName": "Jesper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "99e053ff-c6f4-c1c1-61de-76f2e831310a",
+          "displayName": "Christina Knudsen Kirkegaard",
+          "userPrincipalName": "Jakob",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ef89c72b-a887-f7c7-179e-e395f66535ce",
+          "displayName": "Kasper Schmidt Pedersen",
+          "userPrincipalName": "Ole",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9c27261a-518d-9d1e-a2c9-d9dd736355ad",
+          "displayName": "Kasper Larsen Dahl",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "354ad911-f314-1084-b68d-a3afd266a91e",
+          "displayName": "Gitte Schmidt Schmidt",
+          "userPrincipalName": "Martin",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a7fd5132-89c3-6cc7-2308-b7b446dbee1c",
+          "displayName": "Kasper Johansen Larsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "72df6cf6-472f-f673-0eba-0c348b10eba8",
+          "displayName": "Mathias Kirkegaard Nielsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9c478341-ce32-93aa-f649-2cfc4ff93a60",
+          "displayName": "Torben Olsen",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8ada33d0-bfe9-5568-6fd5-b4471897bbf4",
+          "displayName": "Jesper Eriksen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "39fe5076-35db-d6b0-9745-2e861113e3ac",
+          "displayName": "Charlotte Rasmussen Jacobsen Schmidt",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d711e133-c2e8-da92-eda4-83ff11da7035",
+          "displayName": "Brian Friis Petersen Jørgensen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0715caa2-2d87-5f0d-d99a-14d09ace73ea",
+          "displayName": "Henrik Kruse Pedersen",
+          "userPrincipalName": "Finn",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "232cf4cc-d43b-e9f0-7714-b568f44bc761",
+          "displayName": "Erik Kirkegaard Petersen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c258dfab-c218-7a32-d0ae-0ab16e827cd3",
+          "displayName": "Jakob Jacobsen Mortensen Jacobsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "8894d30b-a8c1-f0eb-36d9-9cac2ae6aec0",
+          "displayName": "Torben Vestergaard Dahl",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "b05bd3d9-913d-4da5-c6c4-076445083e52",
+          "displayName": "Annette Larsen Thomsen",
+          "userPrincipalName": "Mette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "bfceaa94-5b0d-001d-baad-e2eb716f693d",
+          "displayName": "Martin Vestergaard Villadsen",
+          "userPrincipalName": "Jan",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "554ee0cc-15a3-0e24-db5c-d88588c9964a",
+          "displayName": "Charlotte Nygaard Hansen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "145f0a95-aee4-6d41-6636-776c33328107",
+          "displayName": "Anne Johansen Johansen Knudsen",
+          "userPrincipalName": "Birgitte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d28f5aac-1f73-21a3-6f5b-4820c3dd14b0",
+          "displayName": "Anne Nygaard Kruse",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f6ec8ca6-b66b-37fb-59e8-13b5fc59d79c",
+          "displayName": "Kasper Nielsen",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "19124db6-6fbd-c218-1f95-e8af8da63e2f",
+          "displayName": "Kasper Knudsen Hansen",
+          "userPrincipalName": "Signe",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a735e534-0322-abef-1143-2d7d64f150aa",
+          "displayName": "Hanne Petersen Kirkegaard",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2bb0d592-1a45-f6e6-0679-3a786821513b",
+          "displayName": "Erik Johansen",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "09a70462-74fe-dfec-1a47-86782526efa6",
+          "displayName": "Erik Hansen Schmidt",
+          "userPrincipalName": "Sofie",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "84e43650-3b86-319c-7e57-e725a60ab5bf",
+          "displayName": "Hanne Mortensen Jacobsen",
+          "userPrincipalName": "Emil",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "29029787-543c-219e-40af-294893299d79",
+          "displayName": "Torben Olsen Madsen Dahl",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "a5ce4baa-4300-c2b7-c407-6e213ff313d9",
+          "displayName": "Peter Jacobsen",
+          "userPrincipalName": "Ole",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cc100353-6ca6-b21a-eb3a-fd7d88da3223",
+          "displayName": "David Schmidt",
+          "userPrincipalName": "Finn",
+          "startDate": "2026-10-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e3458ca0-7c58-c4c4-b19c-4c0708917a8f",
+          "displayName": "Malene Kristensen Petersen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b0a786-bfee-ad1f-7aa6-ee9fd73fdaac",
+          "displayName": "Maja Larsen Rasmussen",
+          "userPrincipalName": "Ulla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e0ef511a-16f2-105d-dade-602964f01638",
+          "displayName": "Maja Jacobsen Olsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "781f5b8a-caf3-b678-7825-5a9b58967577",
+          "displayName": "David Schmidt Krogh",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "1db312b2-819b-d242-d4dc-e2fe79ec4a6f",
+          "displayName": "Mathias Madsen",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "6434cc0c-4961-1b34-02de-f974d469c511",
+          "displayName": "Finn Kristensen Madsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9abd642c-0de6-96fe-2aec-17f77a4fef55",
+          "displayName": "Ulla Nielsen Friis",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "626e949d-39d2-e40a-d1b0-9edfacaad7d5",
+          "displayName": "Simon Pedersen Friis",
+          "userPrincipalName": "Tina",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "63a64214-7c52-9da1-3d1b-77224e97dbef",
+          "displayName": "Simon Hansen Villadsen",
+          "userPrincipalName": "Mette",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "32fcff40-085d-26c4-7a82-3c8fba16ade0",
+          "displayName": "Finn Hansen Dahl",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d9ea1d8-7764-5360-1749-8362fd9fe35d",
+          "displayName": "Inge Jacobsen",
+          "userPrincipalName": "Malene",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "63372613-68b0-6b6d-a27a-e81ff53820f4",
+          "displayName": "Charlotte Schmidt",
+          "userPrincipalName": "Maja",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "9bf33b5f-a22b-c063-6786-21c3950ecfe1",
+          "displayName": "Søren Thomsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "382b3293-fea2-5966-1502-935e9c2f02b6",
+          "displayName": "Charlotte Madsen Madsen Pedersen",
+          "userPrincipalName": "Bo",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ceabbda2-730c-e11c-44c6-f80654fab4c0",
+          "displayName": "Charlotte Jacobsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ed9382c0-be89-b833-461f-740a45bc490a",
+          "displayName": "Sune Jacobsen Vestergaard Jørgensen Eriksen",
+          "userPrincipalName": "Kasper",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": [
+        {
+          "homeworkId": "101d5a45-9fd3-82b0-fe76-6e254f7bccd4",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        }
+      ],
+      "exams": null
+    },
+    {
+      "id": "5a8be403-cb43-2c84-9935-a2f04887e02d",
+      "displayName": "Ole Schmidt Schmidt",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "a21f6a2a-be99-5158-372a-cc97aa05c34b",
+      "parentId": "00a93866-8e0f-7c84-0b2c-55d28660eeaa",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [],
+      "topics": [],
+      "teachers": [
+        {
+          "id": "5f91b408-69fa-4c69-3d92-b0e3b991193e",
+          "displayName": "Finn Vestergaard Madsen Schmidt",
+          "userPrincipalName": "Jan",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": null,
+      "exams": null
+    },
+    {
+      "id": "b463fd68-dade-ba67-95f1-c920552dbda9",
+      "displayName": "Ole Schmidt Rasmussen",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "289ceba0-132d-5921-fd15-0c220e4aa238",
+      "parentId": "13d628ec-3902-3e08-cbfa-f5603f0a6d87",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "2a1fe594-cbf3-37e0-e4d1-f151f301f6c2",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "36569e8d-d463-f9bb-8c34-106be16994f5",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit ",
+          "topicIDName": {
+            "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+            "title": "Fysik B"
+          },
+          "lessonDue": "2026-07-20T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-20T11:08:34.4306813Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [
+            {
+              "description": "Lorem ipsum dolor sit amet, consec",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            },
+            {
+              "description": "Lorem ipsum dolor sit amet, consec",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            }
+          ],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "w4hnnmwcme67oq0wr90rio20wm5xr7m1jb",
+            "driveId": "j6efwlfznm",
+            "driveName": "Kim",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "94a87f5a-5d27-f13a-a79f-adf78a4401b5",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8a0af3ca-1b61-529b-3bed-3275ff3b1c7e",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor si",
+          "topicIDName": {
+            "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+            "title": "Fysik B"
+          },
+          "lessonDue": "2026-07-21T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-21T11:18:30.6077746Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "bdw4n77lbe3jnxfhi05boqp4k6zbxacdwc",
+            "driveId": "j6efwlfznm",
+            "driveName": "Brian",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "a048cd69-4372-66f1-223f-985fccc02d0e",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "9e6d4842-6069-4e9c-3fc1-70b62b67df68",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lo",
+          "topicIDName": {
+            "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+            "title": "Fysik B"
+          },
+          "lessonDue": "2026-07-22T08:45:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-22T08:08:13.9523094Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "6tcxh45ujb0uozdcf3mijg3xlwitpm41qc",
+            "driveId": "j6efwlfznm",
+            "driveName": "Hanne",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "b66c097d-e34d-c8a6-1136-75b2fb4d5128",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "13b6de98-5946-fa41-979b-5d9c20e9771c",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum ",
+          "topicIDName": {
+            "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+            "title": ""
+          },
+          "lessonDue": "2026-08-12T11:30:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-10T09:42:25.5468056Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [
+            {
+              "description": "Lorem ipsum dolor sit amet, consec",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            },
+            {
+              "description": "Lorem ipsum dolor sit amet, consec",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            },
+            {
+              "description": "Lorem ipsum dolor sit amet, consec",
+              "pages": "",
+              "id": "hoo8mxsu",
+              "isSecondaryMaterial": false
+            }
+          ],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "crt12z6qom4dli759tib55bm4wrtx6o2uh",
+            "driveId": "j6efwlfznm",
+            "driveName": "Søren",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [
+        {
+          "channelid": "",
+          "description": "",
+          "colorScheme": "Lorem i",
+          "topicMaterials": null,
+          "startDate": "2026-07-20T00:00:00Z",
+          "endDate": "2026-08-14T00:00:00Z",
+          "active": true,
+          "createdBy": "",
+          "createdDate": "2026-08-04T07:59:28.994Z",
+          "classId": "b463fd68-dade-ba67-95f1-c920552dbda9",
+          "primaryDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ips",
+          "secondaryDescription": "",
+          "specialFocusDescription": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem i",
+          "addedWorkMethods": "Lorem",
+          "topicStatus": 2,
+          "isTopicFolderCreated": true,
+          "topicDirectory": {
+            "id": "spln6cf5epiolnnb7jum2wy77elstfz86w",
+            "driveId": "j6efwlfznm",
+            "driveName": "Ole Kirkegaard Olsen",
+            "driveType": "Lorem ipsum dol"
+          },
+          "attachments": [],
+          "refId": null,
+          "refClassId": null,
+          "id": "651776c4-064e-f712-fdf7-24b470f52c68",
+          "title": "Fysik B"
+        }
+      ],
+      "teachers": [
+        {
+          "id": "07ccd368-ce33-2b53-c6c3-83ea388d1e30",
+          "displayName": "Gitte Dahl Mortensen",
+          "userPrincipalName": "Sofie",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb51a95f-1d34-0012-f6c0-4adc2cd83e51",
+          "displayName": "Malene Kruse Schmidt",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "399c3fdc-e1da-f1ad-e025-8bd9af788098",
+          "displayName": "Pia Kruse Kruse",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d3cbde1b-d1cb-4878-683e-43c1cf6ba9e0",
+          "displayName": "Henrik Petersen Larsen",
+          "userPrincipalName": "Camilla",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "57a8a342-a102-91a6-aded-96e6d8afbe70",
+          "displayName": "Tina Johansen",
+          "userPrincipalName": "Henrik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2babb1cb-2ada-138d-8f84-2f431789581d",
+          "displayName": "Torben Jørgensen Dahl",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": [
+        {
+          "homeworkId": "8a0af3ca-1b61-529b-3bed-3275ff3b1c7e",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "36569e8d-d463-f9bb-8c34-106be16994f5",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        },
+        {
+          "homeworkId": "9e6d4842-6069-4e9c-3fc1-70b62b67df68",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        }
+      ],
+      "exams": null
+    },
+    {
+      "id": "736165f0-9185-1cc0-a40a-2ec536fb8a86",
+      "displayName": "Ole Schmidt Dahl Kirkegaard",
+      "classSuffix": null,
+      "classPrefix": null,
+      "externalId": "36a862be-b568-b47b-157f-63c2374ff542",
+      "parentId": "cb5ab794-3bc1-3983-607c-d8095a83c250",
+      "channelId": "eijx75kfxror",
+      "docType": "Lorem i",
+      "actionType": null,
+      "HomeWorks": [
+        {
+          "LessonEventId": "e7b6c91d-8864-a729-15aa-aa6b022584ae",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "ab13a944-89bc-6bd2-257e-f84c1bf9b80f",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-23T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-23T06:53:43.8007294Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "0y0j9u5gfwtewn8939xtcbelmufx4lpon6",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "4a8e9366-6026-9e2d-8e99-dac810d3fda4",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "d805417e-b407-a95c-24c8-0c42e3656f67",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum do",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-28T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-28T06:27:38.1168828Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "4872s4yerhyctl1kndkh0vrm44rxajwgga",
+            "driveId": "j6efwlfznm",
+            "driveName": "Mette",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "935f083e-ce83-1510-e4d0-7ec98647b6ee",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "fad340ca-55b1-f517-b50f-c662cd8ad2fa",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit a",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-07-29T13:15:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-07-29T12:32:28.4517621Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "kt3oidshj9opqup1ux31utnzu2jabwcf1w",
+            "driveId": "j6efwlfznm",
+            "driveName": "Torben",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d65a24e9-8a87-cf6d-a020-fdddffc91a88",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "d331c5f8-90c6-a62f-a1ba-2f1531b57453",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing e",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-08-13T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-13T06:28:29.3264672Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "dmajdf095qihh9pwd5ez7fqvntc1uhd57i",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "be0d3390-2423-3149-e1a2-4519ea26a174",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "d8c7a5b8-de57-a0f3-9147-b4ee0aa44e64",
+          "description": "Lorem ipsum dolor sit amet, consectet",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-08-20T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-20T06:36:57.9232435Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "kqp0b7rbj1wcbubq46vdlg70r5d3bp0xgn",
+            "driveId": "j6efwlfznm",
+            "driveName": "Simon",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d3418de3-12e7-060b-577e-fa5f435dd9d6",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "952ae98d-993a-0745-5c86-e2fc646081d8",
+          "description": "Lorem ipsum dolor sit ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-08-27T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-27T06:16:26.9912032Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "hz36oy9ttkyp477mum76dg3g46vwxp4njs",
+            "driveId": "j6efwlfznm",
+            "driveName": "Marianne",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "50781b58-2813-a576-5131-60fdcb8fded1",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8e62e123-744b-84d4-2610-38b1dcc75460",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ip",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-08-26T13:15:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-08-27T07:50:30.0747113Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "nqfshb84gvu0buz5qdv4gz1zg4ill64q7k",
+            "driveId": "j6efwlfznm",
+            "driveName": "David",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "9f585f68-1024-a57e-33b0-051694118ddc",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "8bbb9937-a7ac-18f2-2a5b-7f802b47bac4",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-01T07:00:00Z",
+          "attachments": [
+            {
+              "id": "pig6wdv14gpadcjz1zpflrhilftqldn2u3",
+              "fileName": "Maja Nielsen Kirkegaard Schmidt Schmidt Madsen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-08-27T05:55:36.4376325Z",
+              "size": 0.0137,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-09-01T07:05:44.1589712Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "htcas3sc56bniav9p7ih2n29wt1dbrl28n",
+            "driveId": "j6efwlfznm",
+            "driveName": "Malene",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "67b0b5a6-d52e-3c19-193e-ca2d8e55d47b",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "5fc09957-89bc-5c05-b7c8-d8c79a7fab84",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing e",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-03T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-09-03T07:25:27.2712896Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "kza8nd5tlirmf9sg3pwk63oabbxwjdh92d",
+            "driveId": "j6efwlfznm",
+            "driveName": "Karsten",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "d1f79daf-fd23-5e98-a986-d7de97eeeea1",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "f5f65f63-114a-6532-d533-ee0f66c6fecf",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-09-08T07:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-09-09T09:13:28.1490651Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "o38j8oz6gl0qrveywhia3gxogyhwpxaojz",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "0408a9ee-5f13-13d3-d3cd-62e9c3d6f4de",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "4e0e8ffc-1067-f86b-e147-8f82843c6f03",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit ame",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-06T08:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-06T07:17:04.5057948Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "lat5dz785u97lldjlae1gsp2z7oxncr6x6",
+            "driveId": "j6efwlfznm",
+            "driveName": "Kim",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "06a3f1ff-0dd1-a2c2-f800-7e5051f8ca79",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "65afdc49-31c0-db56-d59e-0483f810198d",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-07T14:15:00Z",
+          "attachments": [
+            {
+              "id": "si50m0txr3sgcomq3vylddigfnt0z1mjyh",
+              "fileName": "Kasper Knudsen Mortensen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": false,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem ipsum dolo",
+              "isSendToPlagiarism": false,
+              "uploadTime": 0,
+              "createdAt": "2026-10-01T09:03:04.4678817Z",
+              "size": 0.4142,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-10-07T13:59:50.9157602Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "ei6gmm8w4jd2ycxhnnrfiu2smxwiwyylby",
+            "driveId": "j6efwlfznm",
+            "driveName": "Karsten",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "db520772-8982-d61e-d624-da3dd711bb9d",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "e093c674-c614-5edc-30f1-b5629bd8e62e",
+          "description": "Lorem ipsum dolor sit ",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-13T08:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-14T07:46:49.0672411Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "6gdfvcqa8bxijhna2ph1xh280nv04df3jm",
+            "driveId": "j6efwlfznm",
+            "driveName": "Malene",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "29eb313d-2015-0881-9e5e-b14af7e19f01",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "d3d8ae91-6d0c-2926-4858-e1ed0febd1f7",
+          "description": "Lorem ipsum dolor sit amet, co",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-20T08:00:00Z",
+          "attachments": [
+            {
+              "id": "n1d6bzcj2w4qdgjybkiyo7c7s185e49x0c",
+              "fileName": "Stig Petersen Thomsen Larsen Schmidt Pedersen Mortensen Madsen Schmidt Mortensen Jørgensen Madsen Dahl Dahl Kristensen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": true,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 3.811,
+              "createdAt": "2026-10-01T09:08:16.0136801Z",
+              "size": 0.4086,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            },
+            {
+              "id": "2bmuzzt6625qtl2hnlm4xs5sa53idr3m95",
+              "fileName": "Stig Friis Larsen Knudsen Kirkegaard Petersen Rasmussen Jacobsen Kirkegaard Olsen Dahl Knudsen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": true,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 3.811,
+              "createdAt": "2026-10-01T09:08:16.0136744Z",
+              "size": 0.1141,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            },
+            {
+              "id": "k6mf6i5lrfdrm29a1wzl6d9null6lb04ai",
+              "fileName": "Stig Olsen Dahl Kruse Madsen Kristensen Vestergaard Jørgensen Olsen Schmidt Jacobsen Madsen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": true,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 3.658,
+              "createdAt": "2026-10-01T09:08:16.013646Z",
+              "size": 0.9182,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            },
+            {
+              "id": "63xjab5tgj3f1ul788resdiki6io04stih",
+              "fileName": "Stig Friis Madsen Thomsen Schmidt Petersen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": true,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 4.598,
+              "createdAt": "2026-10-01T09:08:16.0136628Z",
+              "size": 0.173,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            },
+            {
+              "id": "vdz2gbek92s4yab2ou7ir1q0pz4wjg5r8z",
+              "fileName": "Stig Kruse Mortensen Dahl Dahl Jacobsen Larsen Rasmussen Jacobsen",
+              "url": "Lorem ipsum dolor sit amet, consectetur",
+              "isFileCopy": true,
+              "isAttachToCurriculum": false,
+              "parentReference": null,
+              "resourceType": "Lorem",
+              "isSendToPlagiarism": false,
+              "uploadTime": 3.612,
+              "createdAt": "2026-10-01T09:08:16.0136691Z",
+              "size": 0.158,
+              "isError": false,
+              "duration": 0,
+              "isSecondaryMaterial": false,
+              "quickXorHash": "REDACTED"
+            }
+          ],
+          "createdDate": null,
+          "updatedDate": "2026-10-20T08:13:20.1868655Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "4w00mcudtrut0cklhec79fqfgdosit7usw",
+            "driveId": "j6efwlfznm",
+            "driveName": "Erik",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "41aa5654-351a-fa7a-f828-48e7d65fcd6b",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "30aa7079-9b94-a514-c47b-eb82a11018e0",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-10-29T08:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-10-29T07:36:16.9962381Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "mn1vu49td6c19s0b0tjs8bkqs0lr5242of",
+            "driveId": "j6efwlfznm",
+            "driveName": "Tove",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "45dc8683-8031-4cde-d11a-cfcf3bfdc6e4",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "45090a34-4b35-014a-3d56-7ec0d7bb04d3",
+          "description": "",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-11-04T14:15:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-11-04T14:48:04.8143915Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "irab2ydtcxl4d9wldexoushz669w7a59ll",
+            "driveId": "j6efwlfznm",
+            "driveName": "Karsten",
+            "driveType": "Lorem ipsum dol"
+          }
+        },
+        {
+          "LessonEventId": "83b3c311-5456-06f9-f934-5ce622734ee9",
+          "isCompletedHomework": false,
+          "IsPlannedLesson": false,
+          "id": "b66d24f2-1861-701f-4c69-1c0843582e3a",
+          "description": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. L",
+          "topicIDName": {
+            "id": "hoo8mxsu",
+            "title": ""
+          },
+          "lessonDue": "2026-11-26T08:00:00Z",
+          "attachments": [],
+          "createdDate": null,
+          "updatedDate": "2026-11-16T12:24:04.0595121Z",
+          "createdById": null,
+          "updatedById": null,
+          "deleted": false,
+          "citations": [],
+          "previousMovedDate": null,
+          "homeWorkStatus": 2,
+          "isHomeWorkFolderCreated": true,
+          "homeWorkDirectory": {
+            "id": "a301mmn8d3lmziygbcexygc9qiojo7eg0d",
+            "driveId": "j6efwlfznm",
+            "driveName": "Charlotte",
+            "driveType": "Lorem ipsum dol"
+          }
+        }
+      ],
+      "topics": [],
+      "teachers": [
+        {
+          "id": "7a076899-5902-eb42-a261-7bc109515af2",
+          "displayName": "Mette Madsen Kristensen Schmidt Madsen",
+          "userPrincipalName": "Torben",
+          "startDate": null,
+          "isDeleted": false
+        }
+      ],
+      "students": [
+        {
+          "id": "fbc20014-f54d-9d11-e046-aad475e04d80",
+          "displayName": "Birgitte Villadsen Dahl Schmidt",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0b5c093f-8d43-6522-d22e-57e60d50e8d4",
+          "displayName": "Marianne Kruse Larsen",
+          "userPrincipalName": "Brian",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "cb4fe2d8-e08d-4e8a-975f-8f53ce70d10d",
+          "displayName": "Marianne Jacobsen Rasmussen",
+          "userPrincipalName": "Inge",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "f242aff5-66b0-6e29-0672-5fba8fd8dafa",
+          "displayName": "Malene Mortensen Eriksen",
+          "userPrincipalName": "Katrine",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "af03967c-6617-b1d8-4853-34e7fe89c594",
+          "displayName": "Charlotte Jørgensen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "429c319c-99c6-65bf-e5fb-4452fb23a00d",
+          "displayName": "Peter Knudsen",
+          "userPrincipalName": "Torben",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "86dbaa13-1086-01f0-c5a2-5c2285429a89",
+          "displayName": "Peter Madsen Jacobsen",
+          "userPrincipalName": "Maja",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2e657773-d23d-72b3-a029-fac74d7f21b2",
+          "displayName": "Kasper Petersen Villadsen",
+          "userPrincipalName": "Anders",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "66a29b9b-522d-7faa-beb3-1bddb8647a1a",
+          "displayName": "Christina Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "428ed442-722c-8cbe-1b77-f9fed0ff101b",
+          "displayName": "Anne Dahl Kristensen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d07f0b8d-b4ac-9197-a441-a8c8a5e3c902",
+          "displayName": "Henrik Dahl Jacobsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "abe31b7c-e276-9c70-df68-2f0a98756b3a",
+          "displayName": "Kim Friis Madsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e45ef9d2-7e03-2b29-8253-f35602f058f9",
+          "displayName": "Finn Kruse Madsen",
+          "userPrincipalName": "Hanne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "d1916461-5ede-a41f-1a5b-3e79baa9ed1e",
+          "displayName": "Kim Kristensen Nygaard Kristensen Villadsen",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "2d6e4a85-b263-abc5-76d7-dcc0c91ca169",
+          "displayName": "Henrik Olsen Nielsen Knudsen",
+          "userPrincipalName": "David",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0a06820c-6b79-a213-b4bd-734bb6417852",
+          "displayName": "Anders Kirkegaard",
+          "userPrincipalName": "Charlotte",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5b328e13-bbb5-ceea-6636-3e1e8319b26b",
+          "displayName": "Birgitte Dahl Madsen",
+          "userPrincipalName": "Silas",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c8689f3c-92d7-cb2b-e3e0-706068a5b239",
+          "displayName": "Marianne Jacobsen Kristensen",
+          "userPrincipalName": "Karsten",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "0764e232-a691-3ba3-c775-9cc7b3b5427e",
+          "displayName": "Martin Petersen Madsen",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "3d650b4a-f8be-4bf9-ce0d-08d88692ae4d",
+          "displayName": "Hanne Krogh Petersen Nielsen",
+          "userPrincipalName": "Daniel",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "724fab7b-8ba4-58b1-5d6f-7b80e70af6f2",
+          "displayName": "Malene Schmidt Schmidt",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "5526167a-0e8f-69ee-79d2-bdc665c5268e",
+          "displayName": "Erik Schmidt Villadsen Madsen",
+          "userPrincipalName": "Simon",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "c305d6ec-c4e1-8d35-97fe-79c9c2314404",
+          "displayName": "Kasper Nielsen Madsen",
+          "userPrincipalName": "Sune",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "b38b2728-84b7-d738-3e9f-5bbd7cb8149f",
+          "displayName": "Karsten Kirkegaard Dahl",
+          "userPrincipalName": "Anne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "dba8382a-f99a-8db8-7187-1fd3ef8a6e6a",
+          "displayName": "Erik Nygaard Petersen Knudsen",
+          "userPrincipalName": "Marianne",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "98b335c8-e139-42b9-0e65-ebd525bc80ab",
+          "displayName": "Kasper Olsen Mortensen Olsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "ba07b231-fdcc-6b74-5c40-d1996aea5098",
+          "displayName": "Malene Kirkegaard Kruse",
+          "userPrincipalName": "Stig",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "dc786d1a-7b25-0426-e053-595efd0601b2",
+          "displayName": "Mette Eriksen Villadsen",
+          "userPrincipalName": "Frederik",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        },
+        {
+          "id": "e625e405-8f96-9863-f3ea-47415534b5a7",
+          "displayName": "Jesper Kruse Schmidt",
+          "userPrincipalName": "Rikke",
+          "startDate": "2026-07-20T00:00:00Z",
+          "isDeleted": false
+        }
+      ],
+      "completedHomeworks": [
+        {
+          "homeworkId": "d805417e-b407-a95c-24c8-0c42e3656f67",
+          "studentIds": [
+            "66a29b9b-522d-7faa-beb3-1bddb8647a1a"
+          ]
+        },
+        {
+          "homeworkId": "8e62e123-744b-84d4-2610-38b1dcc75460",
+          "studentIds": [
+            "e45ef9d2-7e03-2b29-8253-f35602f058f9"
+          ]
+        }
+      ],
+      "exams": null
+    }
+  ],
+  "EventCount": [
+    {
+      "classid": "2b4fdcdf-a3ff-8f85-959f-886889d5ec32",
+      "count": "Lo"
+    }
+  ],
+  "studyDirection": null,
+  "electiveCourses": [],
+  "isElectiveProgrammNotificationVisible": true,
+  "Exams": {
+    "hasExams": true,
+    "upcomingExams": [
+      {
+        "examId": "394befac-e874-6faa-a71a-953a1f9ba069",
+        "classId": "13d628ec-3902-3e08-cbfa-f5603f0a6d87",
+        "testType": "Lorem ipsum ",
+        "evaluationForm": "Written",
+        "subject": "Lorem ips",
+        "displayName": "Ole Schmidt Rasmussen Kristensen Kirkegaard Madsen Villadsen Jacobsen",
+        "isPreviousExam": false,
+        "dateAndActivities": [
+          {
+            "date": "2026-12-29T00:00:00Z",
+            "activities": [
+              {
+                "startTime": "2026-12-29T08:00:00Z",
+                "endTime": "2026-12-29T13:00:00Z",
+                "activityType": "Exam"
+              }
+            ]
+          }
+        ],
+        "teachers": "",
+        "groups": [],
+        "examRooms": "",
+        "preparationRooms": "",
+        "studentNote": "",
+        "externalTeacher": null,
+        "level": "A",
+        "fromDate": "2026-12-29T08:00:00Z",
+        "toDate": "2026-12-29T13:00:00Z"
+      },
+      {
+        "examId": "a0be424d-276d-3dec-1e0e-43fd6d507ac4",
+        "classId": "cb5ab794-3bc1-3983-607c-d8095a83c250",
+        "testType": "Lorem ipsum ",
+        "evaluationForm": "Written",
+        "subject": "Lorem i",
+        "displayName": "Ole Schmidt Dahl Kirkegaard Kristensen Kirkegaard Madsen Villadsen Jacobsen Kirkegaard Dahl Villadsen Vestergaard",
+        "isPreviousExam": false,
+        "dateAndActivities": [
+          {
+            "date": "2026-12-25T00:00:00Z",
+            "activities": [
+              {
+                "startTime": "2026-12-25T08:00:00Z",
+                "endTime": "2026-12-25T13:00:00Z",
+                "activityType": "Exam"
+              }
+            ]
+          }
+        ],
+        "teachers": "",
+        "groups": [],
+        "examRooms": "",
+        "preparationRooms": "",
+        "studentNote": "",
+        "externalTeacher": null,
+        "level": "A",
+        "fromDate": "2026-12-25T08:00:00Z",
+        "toDate": "2026-12-25T13:00:00Z"
+      },
+      {
+        "examId": "3e113ef1-2521-4400-9c23-eabfa50ce064",
+        "classId": null,
+        "testType": "Lore",
+        "evaluationForm": "Oral",
+        "subject": "Lorem ipsum dolor sit amet, consectetu",
+        "displayName": "",
+        "isPreviousExam": false,
+        "dateAndActivities": [
+          {
+            "date": "2026-12-21T00:00:00Z",
+            "activities": [
+              {
+                "startTime": "2026-12-21T10:00:00Z",
+                "endTime": "2026-12-21T10:30:00Z",
+                "activityType": "Exam"
+              }
+            ]
+          }
+        ],
+        "teachers": "Lorem ipsum dolor si",
+        "groups": [],
+        "examRooms": "",
+        "preparationRooms": "",
+        "studentNote": "",
+        "externalTeacher": null,
+        "level": "-",
+        "fromDate": "2026-12-21T10:00:00Z",
+        "toDate": "2026-12-21T10:30:00Z"
+      },
+      {
+        "examId": "5eb1973d-fdbd-5613-1cc8-95c929244377",
+        "classId": "b92c164c-cee5-0ab9-5fb8-77151eea2d58",
+        "testType": "Lorem ipsum ",
+        "evaluationForm": "Written",
+        "subject": "Lorem",
+        "displayName": "Ole Schmidt Hansen Kristensen Kirkegaard Madsen Villadsen Jacobsen",
+        "isPreviousExam": false,
+        "dateAndActivities": [
+          {
+            "date": "2026-12-28T00:00:00Z",
+            "activities": [
+              {
+                "startTime": "2026-12-28T08:00:00Z",
+                "endTime": "2026-12-28T13:00:00Z",
+                "activityType": "Exam"
+              }
+            ]
+          }
+        ],
+        "teachers": "",
+        "groups": [],
+        "examRooms": "",
+        "preparationRooms": "",
+        "studentNote": "",
+        "externalTeacher": null,
+        "level": "A",
+        "fromDate": "2026-12-28T08:00:00Z",
+        "toDate": "2026-12-28T13:00:00Z"
+      }
+    ],
+    "previousExams": []
+  }
+}

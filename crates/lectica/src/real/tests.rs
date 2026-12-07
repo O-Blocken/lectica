@@ -461,7 +461,7 @@ async fn synthetic_login_to_tokens_and_real_poller_snapshot() {
 
     let cache = Cache::open_in_memory().unwrap();
     let (messages, _message_receiver) = mpsc::channel(8);
-    let mut poller = Poller::new(RealSource::new(control), cache, messages);
+    let mut poller = Poller::new(RealSource::with_microsoft(control, None), cache, messages);
     let outcome = poller
         .sync(datetime(2026, 11, 9, 12, 0, 0, 0), &mut rand::rng())
         .await
@@ -596,7 +596,7 @@ async fn near_expiry_access_token_refreshes_before_the_first_api_poll() {
     exchange_tokens(&server, &control, "old-access", "old-refresh", 0).await;
     mount_token(&server, token_response("new-access", "new-refresh", 3600)).await;
     mount_schedule(&server, "new-access").await;
-    let snapshot = RealSource::new(control)
+    let snapshot = RealSource::with_microsoft(control, None)
         .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
         .await
         .unwrap();
@@ -621,7 +621,7 @@ async fn unauthorized_poll_forces_one_refresh_and_retries_with_the_new_session()
     .await;
     mount_plan(&server, "stale-access", 401).await;
     mount_schedule(&server, "fresh-access").await;
-    let snapshot = RealSource::new(control)
+    let snapshot = RealSource::with_microsoft(control, None)
         .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
         .await
         .unwrap();
@@ -979,7 +979,7 @@ async fn real_source_reuses_persisted_lookups_after_a_restart() {
     );
     exchange_tokens(&server, &control, "first-access", "first-refresh", 3600).await;
     mount_schedule(&server, "first-access").await;
-    let first = RealSource::new(control.clone())
+    let first = RealSource::with_microsoft(control.clone(), None)
         .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
         .await
         .unwrap();
@@ -997,7 +997,7 @@ async fn real_source_reuses_persisted_lookups_after_a_restart() {
     .await;
     mount_plan(&server, "second-access", 200).await;
     mount_calendar_and_exams(&server).await;
-    let second = RealSource::new(restarted)
+    let second = RealSource::with_microsoft(restarted, None)
         .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
         .await
         .unwrap();

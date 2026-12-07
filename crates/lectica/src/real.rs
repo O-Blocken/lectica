@@ -23,7 +23,7 @@ use studica_api::models::permission::AvailableSchool;
 use studica_api::{ApiError, ClientConfig, StudicaClient};
 use studica_core::StudicaSource;
 use studica_core::cache::Cache;
-use studica_core::model::ScheduleSnapshot;
+use studica_core::model::{ScheduleSnapshot, WorkUpdate};
 use studica_core::poller::{ScheduleSource, SourceError};
 use thiserror::Error;
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
@@ -650,11 +650,17 @@ fn instant_to_system_time(instant: Option<Instant>) -> Option<SystemTime> {
 #[derive(Clone)]
 pub struct RealSource {
     control: RealControl,
+    microsoft: Option<crate::microsoft::MicrosoftControl>,
 }
 
 impl RealSource {
-    pub fn new(control: RealControl) -> Self {
-        Self { control }
+    /// A source that also syncs assignments/homework through the Microsoft session, when one is
+    /// configured.
+    pub fn with_microsoft(
+        control: RealControl,
+        microsoft: Option<crate::microsoft::MicrosoftControl>,
+    ) -> Self {
+        Self { control, microsoft }
     }
 
     async fn fetch_snapshot(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
@@ -678,6 +684,13 @@ impl RealSource {
             .map_err(|error| error.source_error())?;
         self.control.fetch_ready(from, to).await
     }
+
+    async fn fetch_work_inner(&self, from: Date, to: Date) -> Result<WorkUpdate, SourceError> {
+        match &self.microsoft {
+            Some(microsoft) => microsoft.fetch_work(from, to).await,
+            None => Ok(WorkUpdate::default()),
+        }
+    }
 }
 
 impl ScheduleSource for RealSource {
@@ -687,6 +700,14 @@ impl ScheduleSource for RealSource {
         to: Date,
     ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
         self.fetch_snapshot(from, to)
+    }
+
+    fn fetch_work(
+        &self,
+        from: Date,
+        to: Date,
+    ) -> impl Future<Output = Result<WorkUpdate, SourceError>> + Send {
+        self.fetch_work_inner(from, to)
     }
 }
 

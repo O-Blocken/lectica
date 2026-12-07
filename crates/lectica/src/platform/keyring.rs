@@ -17,6 +17,8 @@ use studica_api::session::{SecretString, scrub_bytes, sha256_hex};
 const SERVICE: &str = "lectica";
 const HEADER_SERVICE: &str = "lectica/session";
 const CHUNK_PREFIX: &str = "lectica/session/chunk/";
+const MICROSOFT_HEADER_SERVICE: &str = "lectica/microsoft";
+const MICROSOFT_CHUNK_PREFIX: &str = "lectica/microsoft/chunk/";
 const ACCOUNT: &str = "session";
 const STORAGE_VERSION: u8 = 1;
 const CHUNK_STORAGE_VERSION: u8 = 2;
@@ -24,6 +26,43 @@ const CHUNK_SIZE: usize = 2048;
 const MAX_CHUNKS: u8 = 16;
 #[cfg(test)]
 const WINDOWS_CREDENTIAL_BLOB_LIMIT: usize = 2560;
+
+/// Which credential family a [`TokenStore`] writes: the Studica (KMD) refresh token or the
+/// Microsoft (Teams) refresh token. The two live under separate service names so one account's
+/// sign-out never touches the other's credential.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenNamespace {
+    Session,
+    Microsoft,
+}
+
+impl TokenNamespace {
+    fn header_service(self) -> &'static str {
+        match self {
+            Self::Session => HEADER_SERVICE,
+            Self::Microsoft => MICROSOFT_HEADER_SERVICE,
+        }
+    }
+
+    fn chunk_prefix(self) -> &'static str {
+        match self {
+            Self::Session => CHUNK_PREFIX,
+            Self::Microsoft => MICROSOFT_CHUNK_PREFIX,
+        }
+    }
+
+    /// The legacy single-record service, which only ever existed for the Studica session.
+    fn legacy_service(self) -> Option<&'static str> {
+        match self {
+            Self::Session => Some(SERVICE),
+            Self::Microsoft => None,
+        }
+    }
+
+    fn chunk_service(self, index: u8) -> String {
+        format!("{}{index}", self.chunk_prefix())
+    }
+}
 
 /// An opaque refresh secret and its optional absolute expiry. Debug never discloses either value.
 #[derive(Clone, PartialEq, Eq)]
@@ -148,17 +187,31 @@ impl From<CredentialError> for TokenStoreError {
 }
 
 /// Chunked refresh-token persistence. No token bytes are written to SQLite or settings.toml.
+/// Each [`TokenNamespace`] (Studica session, Microsoft session) has its own store instance and
+/// its own credential names, so both tokens can coexist and sign-out can clear both.
 #[derive(Clone, Debug)]
 pub struct TokenStore {
     credentials: Credentials,
+    namespace: TokenNamespace,
     #[cfg(test)]
     fail_delete: Arc<AtomicBool>,
 }
 
 impl TokenStore {
+    /// The Studica (KMD) refresh token store.
     pub fn system() -> Self {
+        Self::for_namespace(TokenNamespace::Session)
+    }
+
+    /// The Microsoft (Teams) refresh token store, under a separate credential name.
+    pub fn microsoft() -> Self {
+        Self::for_namespace(TokenNamespace::Microsoft)
+    }
+
+    fn for_namespace(namespace: TokenNamespace) -> Self {
         Self {
             credentials: Credentials::system(),
+            namespace,
             #[cfg(test)]
             fail_delete: Arc::new(AtomicBool::new(false)),
         }
@@ -166,8 +219,14 @@ impl TokenStore {
 
     #[cfg(test)]
     pub fn in_memory() -> Self {
+        Self::in_memory_for(TokenNamespace::Session)
+    }
+
+    #[cfg(test)]
+    pub fn in_memory_for(namespace: TokenNamespace) -> Self {
         Self {
             credentials: Credentials::memory(),
+            namespace,
             fail_delete: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -197,12 +256,13 @@ impl TokenStore {
         for (index, chunk) in chunks.enumerate() {
             let index = u8::try_from(index).map_err(|_| TokenStoreError::TokenTooLarge)?;
             self.credentials
-                .write(&chunk_service(index), ACCOUNT, chunk)?;
+                .write(&self.namespace.chunk_service(index), ACCOUNT, chunk)?;
         }
         // Remove every stale chunk, including entries above the new count from an older/larger
         // token. The fixed bound also covers a previously corrupt header.
         for index in chunk_count..MAX_CHUNKS {
-            self.credentials.delete(&chunk_service(index))?;
+            self.credentials
+                .delete(&self.namespace.chunk_service(index))?;
         }
         let header = ChunkHeader {
             version: CHUNK_STORAGE_VERSION,
@@ -213,14 +273,17 @@ impl TokenStore {
         let encoded = serde_json::to_vec(&header).map_err(|_| TokenStoreError::InvalidFormat)?;
         // The small header is the commit point: readers accept the chunks only after verifying
         // this count and checksum. It contains no refresh-token material.
-        self.credentials.write(HEADER_SERVICE, ACCOUNT, &encoded)?;
+        self.credentials
+            .write(self.namespace.header_service(), ACCOUNT, &encoded)?;
         // Remove the legacy oversized/single record only after the new record is complete.
-        self.credentials.delete(SERVICE)?;
+        if let Some(legacy) = self.namespace.legacy_service() {
+            self.credentials.delete(legacy)?;
+        }
         Ok(())
     }
 
     pub fn load(&self) -> Result<Option<SessionToken>, TokenStoreError> {
-        if let Some(credential) = self.credentials.read(HEADER_SERVICE)? {
+        if let Some(credential) = self.credentials.read(self.namespace.header_service())? {
             let header: ChunkHeader = serde_json::from_slice(credential.secret())
                 .map_err(|_| TokenStoreError::InvalidFormat)?;
             if header.version != CHUNK_STORAGE_VERSION
@@ -233,7 +296,7 @@ impl TokenStore {
             for index in 0..header.chunks {
                 let chunk = self
                     .credentials
-                    .read(&chunk_service(index))?
+                    .read(&self.namespace.chunk_service(index))?
                     .ok_or(TokenStoreError::InvalidFormat)?;
                 if chunk.secret().len() > CHUNK_SIZE {
                     return Err(TokenStoreError::InvalidFormat);
@@ -261,7 +324,10 @@ impl TokenStore {
             };
         }
 
-        let Some(credential) = self.credentials.read(SERVICE)? else {
+        let Some(legacy_service) = self.namespace.legacy_service() else {
+            return Ok(None);
+        };
+        let Some(credential) = self.credentials.read(legacy_service)? else {
             return Ok(None);
         };
         let secret = match String::from_utf8(credential.secret().to_vec()) {
@@ -297,13 +363,19 @@ impl TokenStore {
         }
         let mut first_error = None;
         for index in 0..MAX_CHUNKS {
-            if let Err(error) = self.credentials.delete(&chunk_service(index))
+            if let Err(error) = self
+                .credentials
+                .delete(&self.namespace.chunk_service(index))
                 && first_error.is_none()
             {
                 first_error = Some(error);
             }
         }
-        for service in [HEADER_SERVICE, SERVICE] {
+        let mut services = vec![self.namespace.header_service()];
+        if let Some(legacy) = self.namespace.legacy_service() {
+            services.push(legacy);
+        }
+        for service in services {
             if let Err(error) = self.credentials.delete(service)
                 && first_error.is_none()
             {
@@ -317,6 +389,7 @@ impl TokenStore {
     }
 }
 
+#[cfg(test)]
 fn chunk_service(index: u8) -> String {
     format!("{CHUNK_PREFIX}{index}")
 }
@@ -460,5 +533,50 @@ mod tests {
             TokenStoreError::Credential(CredentialError::Failed("SENTINEL-OS-DETAIL".to_owned()));
         assert_eq!(error.diagnostic(), "token-store/credential-store-failed");
         assert!(!error.diagnostic().contains("SENTINEL-OS-DETAIL"));
+    }
+
+    #[test]
+    fn session_and_microsoft_credentials_do_not_overlap() {
+        let session = TokenStore::in_memory();
+        let microsoft = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        session
+            .save(&SessionToken::new("session-side-secret"))
+            .unwrap();
+        microsoft
+            .save(&SessionToken::new("microsoft-side-secret"))
+            .unwrap();
+        assert_eq!(
+            session.load().unwrap().unwrap().expose_secret(),
+            "session-side-secret"
+        );
+        assert_eq!(
+            microsoft.load().unwrap().unwrap().expose_secret(),
+            "microsoft-side-secret"
+        );
+        // Deleting one account's credential never touches the other's.
+        microsoft.delete().unwrap();
+        assert!(microsoft.load().unwrap().is_none());
+        assert_eq!(
+            session.load().unwrap().unwrap().expose_secret(),
+            "session-side-secret"
+        );
+        session.delete().unwrap();
+        assert!(session.load().unwrap().is_none());
+    }
+
+    #[test]
+    fn microsoft_chunks_stay_within_the_windows_blob_limit() {
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        let long_secret = "m".repeat(6_000);
+        store.save(&SessionToken::new(long_secret)).unwrap();
+        for index in 0..3 {
+            let chunk = store
+                .credentials
+                .read(&TokenNamespace::Microsoft.chunk_service(index))
+                .unwrap()
+                .unwrap();
+            assert!(chunk.secret().len() <= WINDOWS_CREDENTIAL_BLOB_LIMIT);
+        }
+        store.delete().unwrap();
     }
 }
