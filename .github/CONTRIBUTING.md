@@ -59,7 +59,26 @@ The pinned Rune loads Wayland, X11, XKB and fontconfig libraries at runtime. The
 - X11 uses `libx11-6`, `libx11-xcb1`, `libxcursor1`, `libxi6`, `libxrandr2` and `libxkbcommon-x11-0`.
 - Install `libfontconfig1` and a font package such as `fonts-dejavu-core` for system font lookup.
 
-Rune uses XDG autostart for native Linux builds. The Linux backend leaves the desktop's login-item settings to the desktop environment. Tray icons need a StatusNotifierItem host, notifications need a desktop notification service or a supported sandbox portal, and the credential store needs a Secret Service provider such as GNOME Keyring. The tray, notification and credential services use the session D-Bus.
+The tray, notification and credential services use the same session D-Bus as the
+app.
+
+- The tray needs a StatusNotifierItem host. Check the
+  `org.kde.StatusNotifierWatcher` service and its `RegisteredStatusNotifierItems`
+  property. On GNOME, use an AppIndicator extension if the session has no SNI host.
+- Native schedule alerts need `org.freedesktop.Notifications`, provided by the
+  desktop or a daemon such as `dunst` or `xfce4-notifyd`.
+- Persistent sign-in needs an unlocked `org.freedesktop.secrets` provider, such
+  as GNOME Keyring. Install `libsecret-tools` to check a disposable keyring with
+  `secret-tool`.
+- The startup toggle in Settings uses XDG autostart. The desktop reads entries
+  from `${XDG_CONFIG_HOME:-$HOME/.config}/autostart/` at sign-in. Keep the
+  AppImage at its registered path while the setting is enabled.
+
+On Ubuntu 24.04, `libfuse2t64` enables AppImage mounting. The AppImage also
+supports `--appimage-extract-and-run` for manual launches when FUSE is unavailable. The AppImage's generated autostart entry uses FUSE. It uses the host
+display libraries, fonts, graphics drivers and desktop services listed here.
+See [Linux AppImage release steps](../docs/RELEASING.md#linux-appimage) for
+packaging and the offline desktop smoke test.
 
 ```bash
 cargo run -p lectica

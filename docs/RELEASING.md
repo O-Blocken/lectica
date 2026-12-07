@@ -1,7 +1,8 @@
 # Releasing Lectica
 
 Step-by-step checklist for cutting a release. Windows packaging details live in
-[`packaging/windows/README.md`](../packaging/windows/README.md); repository rules in
+[`packaging/windows/README.md`](../packaging/windows/README.md). See [Linux AppImage](#linux-appimage)
+for the Linux release. Repository rules in
 `AGENTS.md` (gates, commit style, `docs/ARCHITECTURE.md` freshness) apply unchanged.
 
 ## 0. Owner calls before anything else
@@ -52,7 +53,7 @@ the release may contain tokens, CPR numbers, real names or raw API captures.
 - [ ] Commit (`chore(release): x.y.z` or `docs(changelog): ...`), no machine-specific
       paths, no references to files that are not committed.
 
-## 3. Build
+## 3. Build (Windows)
 
 ```bash
 cargo build -p lectica --release --features rune/tooling
@@ -85,7 +86,7 @@ Produces in `dist/`:
 
 - [ ] Record both artifact sizes.
 
-## 5. Smoke test the artifacts
+## 5. Smoke test the artifacts (Windows)
 
 From a terminal, with the setup exe path (silent install; `/D=<dir>` without quotes as
 the last argument installs to a scratch directory instead of the default):
@@ -112,14 +113,95 @@ lectica-<version>-windows-<arch>-setup.exe /S
 
 ```bash
 sha256sum dist/lectica-<version>-windows-<arch>-setup.exe \
-          dist/lectica-<version>-windows-<arch>-portable.zip > dist/SHA256SUMS.txt
+          dist/lectica-<version>-windows-<arch>-portable.zip \
+          dist/lectica-<version>-linux-<arch>.AppImage > dist/SHA256SUMS.txt
 git tag -a v<version> -m "Lectica <version>"
 git push origin main v<version>
 ```
 
-- [ ] GitHub release for `v<version>`: attach both artifacts and `SHA256SUMS.txt`, paste
+- [ ] GitHub release for `v<version>`: attach the packaged artifacts and `SHA256SUMS.txt`, paste
       the changelog section, and state plainly that the build is unsigned (SmartScreen
       warning on first run) if that is still the case.
+
+## Linux AppImage
+
+Build on Ubuntu 24.04 LTS for each release architecture. The build host
+determines the minimum glibc version. Install the pinned Rust toolchain and the
+[Ubuntu build and runtime packages](../.github/CONTRIBUTING.md#ubuntu-2404-lts).
+Use Python 3.11 or newer, `desktop-file-utils`, `appstream`, and the matching
+[appimagetool](https://github.com/AppImage/appimagetool/releases) executable.
+Record the appimagetool version used for the build.
+
+Update the metainfo release history with the version and release date, then run
+these commands from the repository root. Set `APPIMAGETOOL` to its executable
+path if it is outside `PATH`. When appimagetool is itself an AppImage, the
+environment variable runs it without FUSE. Appimagetool downloads its Type 2
+runtime by default. To package offline after fetching the locked Cargo
+dependencies, point `APPIMAGETOOL_RUNTIME_FILE` at a matching downloaded runtime
+and set `CARGO_NET_OFFLINE=true`.
+
+```bash
+desktop-file-validate packaging/linux/dk.lectica.app.desktop
+appstreamcli validate --no-net packaging/linux/dk.lectica.app.metainfo.xml
+APPIMAGE_EXTRACT_AND_RUN=1 python3 packaging/linux/package.py
+```
+
+The script builds the locked release with `rune/tooling`, stages the executable,
+desktop entry, metainfo, license and existing icons, validates the AppDir's
+metadata offline, then writes
+`dist/lectica-<version>-linux-<arch>.AppImage`. It prints the size in bytes.
+The bundle uses the host's Linux libraries and desktop services. Record the
+size and include the AppImage in the release checksums.
+
+Run the headless smoke test from the packaged image. Substitute the actual
+version and architecture before running the commands.
+
+```bash
+image=dist/lectica-VERSION-linux-ARCH.AppImage
+env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
+  "$image" --appimage-extract-and-run --snap week.png --scene week --scale 1
+```
+
+Check that `week.png` is a non-blank PNG of the demo week. The test needs a
+Vulkan driver, such as Mesa's software Vulkan driver. Also launch the image
+from a normal desktop session to check native integration. If testing FUSE
+mounting on Ubuntu 24.04, install `libfuse2t64` and omit
+`--appimage-extract-and-run`.
+
+### Offline desktop smoke test
+
+Use a disposable home and XDG directories with a graphical session, or run
+`dbus-run-session` around an Xvfb session and its desktop processes. Start a
+StatusNotifierItem host, a notification daemon such as `dunst -print`, and
+an unlocked Secret Service provider in the same session. Disable external
+network access before launching the app and preserve local access to the
+display and session bus.
+
+1. Run `LECTICA_DEMO_CHANGES=1 cargo run -p lectica`. Check the tray icon in the
+   host and check the watcher on the session bus.
+
+   ```bash
+   busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+     org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+   ```
+
+2. Leave notifications enabled and wait for demo schedule mutations. Confirm
+   receipt from the notification daemon log.
+3. Close the first window to the tray and launch the app again with the same
+   demo setting. Confirm that the second process exits and the first process
+   reopens its window.
+4. Toggle **Start Lectica when I log in** in Settings. Confirm that the XDG autostart
+   entry appears, inspect its `Exec` line, and confirm the entry is removed
+   when toggled off. Repeat from the AppImage with FUSE enabled and check that `Exec` points
+   to the AppImage at its stable path.
+5. Check the Secret Service provider with a disposable `secret-tool`
+   store/lookup/clear round trip. In the clean keyring, use
+   `secret-tool lookup service lectica >/dev/null` before and after the demo
+   and check its exit status. Demo mode does not write a login credential.
+   A network-isolated real-mode start with an empty keyring should look for a
+   saved refresh token and remain signed out. Leave the login flow untouched.
+   Use bus method names and return statuses as evidence and keep credential
+   values out of the logs.
 
 ## Signing and SmartScreen (not set up yet)
 

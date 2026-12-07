@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lectica
+GenericName=School Schedule
+GenericName[da]=Skoleskema
+Comment=View your schedule and get notified when lessons change
+Comment[da]=Se dit skoleskema, og få besked, når undervisningen ændres
+Exec=lectica
+Icon=dk.lectica.app
+Terminal=false
+Categories=Education;
