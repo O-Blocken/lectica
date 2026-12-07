@@ -15,7 +15,7 @@
 | `CHANGELOG.md` | Release history | Empty |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
-| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule | Written |
+| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Written |
 | `.github/SECURITY.md` | Vulnerability reporting policy and scope | Written |
 | `Cargo.toml` | Workspace root: members, shared `[workspace.dependencies]`, Rune pin and its `[patch.crates-io]` block, workspace lints | Four members; `default-members` excludes `lectica` so plain `cargo check`/`test` skip the Rune build |
 | `Cargo.lock` | Locked dependency graph | Generated |
