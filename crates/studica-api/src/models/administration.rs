@@ -4,8 +4,8 @@ use jiff::civil::Time;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use super::Endpoint;
 use super::temporal::deserialize_time;
+use super::{Endpoint, null_default};
 
 const EMPLOYEE_NAMES: &str = "/api-school-administration/EmployeeNames";
 const SCHOOL_HOUR_TIMES: &str =
@@ -16,11 +16,11 @@ const ROOM_DESIGNATIONS: &str = "/api-school-administration/RoomDesignations";
 #[serde(rename_all = "camelCase")]
 pub struct EmployeeName {
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub given_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub initials: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub surname: String,
 }
 
@@ -28,9 +28,9 @@ pub struct EmployeeName {
 #[serde(rename_all = "camelCase")]
 pub struct RoomDesignation {
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub designation: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub department_ids: Vec<String>,
 }
 
@@ -42,7 +42,7 @@ pub struct SchoolHourEntryTime {
     pub start_time: Time,
     #[serde(deserialize_with = "deserialize_time")]
     pub end_time: Time,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub module: u32,
 }
 

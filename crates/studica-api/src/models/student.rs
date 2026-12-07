@@ -3,7 +3,7 @@
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use super::Endpoint;
+use super::{Endpoint, null_default};
 
 const STUDENT_PROFILE: &str = "/api-students/StudentProfileForStudent";
 
@@ -11,7 +11,7 @@ const STUDENT_PROFILE: &str = "/api-students/StudentProfileForStudent";
 #[serde(rename_all = "camelCase")]
 pub struct StudentProfile {
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub school_code: String,
 }
 
