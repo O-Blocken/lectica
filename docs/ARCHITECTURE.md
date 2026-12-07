@@ -31,7 +31,7 @@
 | `docs/research/MITID_PROTOCOL.md` | MitID protocol as implemented in `mitid-auth`: the 28-hop login chain, steps, sources and licences, what the capture verified, what still needs a live test | Written |
 | `crates/mitid-auth/` | Pure-HTTP MitID login (SRP-6a, two-frame QR, code app) and the Studica login hop chain through KMD, Unilogin and NemLog-in. No UI | See below |
 | `crates/studica-api/` | Async Studica client, KMD OAuth2 client and typed DTOs (MIT, `LICENSE` in the crate) | See below |
-| `crates/studica-core/` | Schedule domain model, diff engine, notification coalescing, SQLite cache, poller, Studica schedule source | See below |
+| `crates/studica-core/` | Schedule domain model, RFC 5545 calendar exporter, diff engine, notification coalescing, SQLite cache, poller, Studica schedule source | See below |
 | `crates/lectica/` | Rune desktop app | Real and demo backends, UI, background runtime and OS plumbing; see below |
 | `crates/lectica/src/config/` | Theme, dashboard and share-code parsing and clamping (v1.1+) | *Planned* |
 | `assets/fonts/` | Bundled fonts | Empty (Rune's embedded Inter) |
@@ -51,7 +51,7 @@ All versions are declared once in the root `Cargo.toml` and inherited with `work
 | --- | --- |
 | `mitid-auth` | `thiserror`, `serde`, `serde_json`, `reqwest` (rustls, cookies), `url`, `rand`, `tracing`, `sha2`, `hmac`, `aes-gcm`, `num-bigint`, `base64`, `hex`, `qrcode`, `html5gum` (HTML form parsing); dev: `tokio`, `proptest` |
 | `studica-api` | `thiserror`, `serde`, `serde_json`, `reqwest`, `url`, `tracing`, `httpdate`, `zeroize`, `base64`, `rand`, `sha2` (PKCE), `jiff`, `uuid` (correlation ids); dev: `wiremock`, `tokio` |
-| `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing`; dev: `wiremock`, `proptest` |
+| `studica-core` | `studica-api`, `thiserror`, `serde`, `serde_json`, `jiff`, `sha2`, `rusqlite` (bundled SQLite), `tokio`, `rand`, `tracing`; dev: `wiremock`, `proptest` |
 | `lectica` | `studica-core`, `studica-api`, `mitid-auth`, `jiff`, `rune` and `rune-notify` (git, pinned rev; nine `[patch.crates-io]` entries at the same rev), `serde`, `serde_json`, `thiserror`, `toml`, `url`, `directories`, `tokio`, `tracing`, `tracing-subscriber`, `rand`, `tempfile`; dev: `wiremock`, `num-bigint` |
 
 Tray, credentials, autostart and single-instance use Rune's built-in APIs and toasts use `rune-notify`, instead of `tray-icon`, `keyring`, `auto-launch` and `notify-rust`: they plug into Rune's event loop (Windows tray icons need the message pump Rune owns) and have in-memory backends for headless runs and tests.
@@ -100,6 +100,7 @@ Endpoints and field names live only under `src/models/`; see `docs/research/STUD
 | File | Contents |
 | --- | --- |
 | `src/model.rs` | Shared contract: `Lesson`, `LessonId`, `TimeRange`, `LessonStatus`, `ScheduleSnapshot`, `ScheduleEvent` (six variants), `Priority`. Times are Danish wall-clock `jiff::civil` values |
+| `src/calendar.rs` | Pure `to_ical` exporter with Europe/Copenhagen daylight-saving rules, hashed lesson UIDs, injected DTSTAMP, escaped and folded UTF-8 lines, and optional cancellation change events |
 | `src/diff.rs` | `diff(prev, next) -> Vec<ScheduleEvent>`: pure, deterministic, compares only the overlap of the two snapshot windows |
 | `src/notify.rs` | `coalesce(events, now) -> Vec<Notification>`: high-priority, still-relevant events grouped per day into single or summary toasts |
 | `src/cache.rs` | `Cache` over SQLite (WAL, `busy_timeout`, incremental vacuum): snapshots by date window with presence markers (including empty snapshots), change log with seen flags and priority, last-sync time; daily retention (`prune` -> `PruneReport`: lessons 28 days back to 56 ahead, change log 90 days or newest 500, never unseen high-priority entries) and persisted employee/room/school-hour lookups with a 7-day TTL (values never logged); `CoreError` |
