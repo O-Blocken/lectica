@@ -10,6 +10,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::api::AuxResponse;
+use crate::error::SchemaError;
 
 #[derive(Debug, Error)]
 pub enum BrokerError {
@@ -18,7 +19,7 @@ pub enum BrokerError {
     #[error("the MitID client hash is not hexadecimal")]
     InvalidClientHash,
     #[error("the broker auxiliary data has an unexpected schema")]
-    AuxSchema(#[from] serde_json::Error),
+    AuxSchema(#[source] SchemaError),
     #[error("the broker client checksum is not valid base64")]
     ChecksumBase64(#[from] base64::DecodeError),
     #[error("the broker supplied an invalid MitID API URL")]
@@ -61,7 +62,8 @@ impl BrokerParameters {
     /// Parses the broker `aux` shape used by the reference clients and returned
     /// by NemLog-in's `/login/mitid/initialize` endpoint.
     pub fn from_aux(aux: serde_json::Value) -> Result<Self, BrokerError> {
-        let aux: AuxResponse = serde_json::from_value(aux)?;
+        let aux: AuxResponse = serde_json::from_value(aux)
+            .map_err(|error| BrokerError::AuxSchema(SchemaError::from_json(&error)))?;
         let checksum = general_purpose::STANDARD
             .decode(&aux.core_client.checksum)
             .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(&aux.core_client.checksum))?;

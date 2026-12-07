@@ -72,3 +72,21 @@ fn broker_redirect_debug_omits_a_sensitive_location() -> Result<(), Box<dyn std:
     assert!(!format!("{redirect:?}").contains("redirect-secret"));
     Ok(())
 }
+
+#[test]
+fn aux_schema_errors_do_not_leak_the_offending_value() {
+    // A JSON type mismatch makes serde's message quote the offending value; the error must
+    // not, through Display, Debug or the source() chain.
+    let error = BrokerParameters::from_aux(json!({
+        "coreClient": {"checksum": "qrvM"},
+        "parameters": "LEAKED_BROKER_SECRET"
+    }))
+    .unwrap_err();
+    let mut rendered = format!("{error:?} {error}");
+    let mut source = std::error::Error::source(&error);
+    while let Some(inner) = source {
+        rendered.push_str(&format!(" {inner:?} {inner}"));
+        source = inner.source();
+    }
+    assert!(!rendered.contains("LEAKED_BROKER_SECRET"));
+}

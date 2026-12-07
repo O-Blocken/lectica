@@ -149,6 +149,20 @@ pub(crate) fn is_bot_challenge(url: &Url) -> bool {
     url.host_str() == Some("security-check.stil.dk")
 }
 
+/// Whether a response's `Location` header (resolved against the request URL) points at the
+/// STIL bot check. With manual redirects a 302 keeps `final_url` on the original request, so
+/// the header is the only place a redirected bot challenge shows up.
+pub(crate) fn redirect_is_bot_challenge(
+    response: &crate::transport::HttpResponse,
+    request: &Url,
+) -> bool {
+    response
+        .header("Location")
+        .filter(|value| !value.is_empty())
+        .and_then(|value| request.join(value).ok())
+        .is_some_and(|target| is_bot_challenge(&target))
+}
+
 /// One browser risk-data entry. The capture establishes these three string
 /// fields, but not the meaning of their values. Debug is therefore redacted.
 #[derive(Clone, Serialize)]
@@ -283,7 +297,7 @@ pub(crate) struct NextResponse {
     pub errors: Vec<CoreError>,
     #[serde(default)]
     pub next_authenticator: Option<NextAuthenticator>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub combinations: Vec<Combination>,
     #[serde(default)]
     pub next_session_id: Option<String>,
@@ -304,7 +318,7 @@ pub(crate) struct AppInitResponse {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PollResponse {
     pub status: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub confirmation: bool,
     #[serde(default)]
     pub channel_binding_value: Option<String>,

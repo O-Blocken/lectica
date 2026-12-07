@@ -18,7 +18,7 @@ pub mod transport;
 pub mod fuzzing;
 
 pub use api::{RiskData, RiskDataEntry};
-pub use error::MitIdError;
+pub use error::{MitIdError, SchemaError};
 pub use flow::{AppChallenge, AuthResult, MitIdClient, PollOutcome};
 pub use studica::{AuthorizationResponse, StudicaLogin, StudicaLoginState};
 pub use transport::ReqwestTransport;

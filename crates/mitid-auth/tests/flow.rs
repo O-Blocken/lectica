@@ -445,6 +445,64 @@ async fn invalid_state_and_schema_errors_do_not_leak_response_bodies() {
     let error = malformed.begin("synthetic-user").await.unwrap_err();
     let rendered = format!("{error:?} {error}");
     assert!(!rendered.contains("not-json-sensitive-body"));
+
+    // A JSON type mismatch quotes the offending value in serde's message; that must not leak
+    // either, through Display, Debug or the source() chain.
+    let (mut mismatch, _) = client_with(vec![HttpResponse::new(
+        200,
+        b"\"LEAKED_MITID_SECRET_TOKEN\"".to_vec(),
+    )]);
+    let error = mismatch.begin("synthetic-user").await.unwrap_err();
+    let mut rendered = format!("{error:?} {error}");
+    let mut source = std::error::Error::source(&error);
+    while let Some(inner) = source {
+        rendered.push_str(&format!(" {inner:?} {inner}"));
+        source = inner.source();
+    }
+    assert!(!rendered.contains("LEAKED_MITID_SECRET_TOKEN"));
+}
+
+#[tokio::test]
+async fn a_redirect_to_the_bot_check_is_a_bot_challenge_not_an_http_status() {
+    // With manual redirects a 302 keeps `final_url` on the original request; only the
+    // `Location` header shows where the server tried to send the client.
+    let (mut client, _) = client_with(vec![
+        HttpResponse::new(302, Vec::new())
+            .with_header("Location", "https://security-check.stil.dk/check"),
+    ]);
+    assert!(matches!(
+        client.begin("synthetic-user").await,
+        Err(MitIdError::BotChallenge)
+    ));
+}
+
+#[tokio::test]
+async fn explicit_null_combinations_and_confirmation_are_tolerated() {
+    let (mut client, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        json_response(
+            200,
+            json!({
+                "errors": null,
+                "nextAuthenticator": {
+                    "authenticatorType": "APP",
+                    "authenticatorSessionFlowKey": "flow-key",
+                    "eafeHash": "eafe-hash",
+                    "authenticatorSessionId": "authenticator-session"
+                },
+                "combinations": null
+            }),
+        ),
+        init_auth_response(),
+        json_response(200, json!({"status": "OK", "confirmation": null})),
+    ]);
+    begin(&mut client).await;
+    // `confirmation: null` reads like `confirmation: false` instead of failing the schema.
+    assert!(matches!(
+        client.poll().await.unwrap(),
+        PollOutcome::Rejected
+    ));
 }
 
 #[tokio::test]

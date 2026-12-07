@@ -13,7 +13,7 @@ use crate::{
     api::{self, NextAuthenticator, NextResponse, RiskData},
     broker::{AuthorizationCode, BrokerParameters},
     crypto::{FlowValues, app_password, create_flow_value_proof, encrypt_response_signature},
-    error::MitIdError,
+    error::{MitIdError, SchemaError},
     qr::QrFrames,
     srp::SrpClient,
     transport::{HttpMethod, HttpRequest, HttpResponse, HttpTransport, MitIdEndpoints},
@@ -732,11 +732,13 @@ impl<T: HttpTransport> MitIdClient<T> {
         {
             request = request.with_header("MITID-CH-UA-Platform-Version", platform_version);
         }
+        let request_url = request.url.clone();
         let response = self.transport.execute(request).await?;
         if response
             .final_url
             .as_ref()
             .is_some_and(api::is_bot_challenge)
+            || api::redirect_is_bot_challenge(&response, &request_url)
         {
             return Err(MitIdError::BotChallenge);
         }
@@ -804,12 +806,18 @@ fn parse_response<T: DeserializeOwned>(
     step: &'static str,
     response: &HttpResponse,
 ) -> Result<T, MitIdError> {
-    serde_json::from_slice(&response.body).map_err(|source| MitIdError::Schema { step, source })
+    serde_json::from_slice(&response.body).map_err(|source| MitIdError::Schema {
+        step,
+        source: SchemaError::from_json(&source),
+    })
 }
 
 fn request_body(
     step: &'static str,
     body: Result<Value, serde_json::Error>,
 ) -> Result<Value, MitIdError> {
-    body.map_err(|source| MitIdError::RequestSerialization { step, source })
+    body.map_err(|source| MitIdError::RequestSerialization {
+        step,
+        source: SchemaError::from_json(&source),
+    })
 }

@@ -14,7 +14,7 @@ use url::Url;
 use crate::{
     api::{self, RiskData},
     broker::BrokerParameters,
-    error::MitIdError,
+    error::{MitIdError, SchemaError},
     flow::{AppChallenge, MitIdClient, PollOutcome, RejectionKind, ServiceProvider},
     html::{HtmlForm, extract_js_string_assignment, parse_forms},
     transport::{HttpMethod, HttpRequest, HttpResponse, HttpTransport},
@@ -533,11 +533,13 @@ impl<T: HttpTransport> StudicaLogin<T> {
                 ));
             }
         };
+        let request_url = request.url.clone();
         let response = transport.execute(request).await?;
         if response
             .final_url
             .as_ref()
             .is_some_and(api::is_bot_challenge)
+            || api::redirect_is_bot_challenge(&response, &request_url)
         {
             return Err(MitIdError::BotChallenge);
         }
@@ -571,7 +573,7 @@ struct InitializeResponse {
 pub(crate) fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdError> {
     let mut value: Value = serde_json::from_slice(body).map_err(|source| MitIdError::Schema {
         step: STEP_BOOTSTRAP,
-        source,
+        source: SchemaError::from_json(&source),
     })?;
     for _ in 0..2 {
         let Value::String(encoded) = value else {
@@ -579,13 +581,13 @@ pub(crate) fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdErr
         };
         value = serde_json::from_str(&encoded).map_err(|source| MitIdError::Schema {
             step: STEP_BOOTSTRAP,
-            source,
+            source: SchemaError::from_json(&source),
         })?;
     }
     let initialize: InitializeResponse =
         serde_json::from_value(value).map_err(|source| MitIdError::Schema {
             step: STEP_BOOTSTRAP,
-            source,
+            source: SchemaError::from_json(&source),
         })?;
     let aux = general_purpose::STANDARD
         .decode(&initialize.aux)
@@ -595,7 +597,7 @@ pub(crate) fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdErr
         })?;
     let aux = serde_json::from_slice(&aux).map_err(|source| MitIdError::Schema {
         step: STEP_BOOTSTRAP,
-        source,
+        source: SchemaError::from_json(&source),
     })?;
     Ok(BrokerParameters::from_aux(aux)?)
 }
