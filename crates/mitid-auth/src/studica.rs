@@ -568,7 +568,7 @@ struct InitializeResponse {
     aux: String,
 }
 
-fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdError> {
+pub(crate) fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdError> {
     let mut value: Value = serde_json::from_slice(body).map_err(|source| MitIdError::Schema {
         step: STEP_BOOTSTRAP,
         source,

@@ -1,0 +1,36 @@
+[package]
+name = "mitid-auth-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mitid-auth = { path = "..", features = ["fuzzing"] }
+
+[[bin]]
+name = "html_forms"
+path = "fuzz_targets/html_forms.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "broker_aux"
+path = "fuzz_targets/broker_aux.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mitid_dtos"
+path = "fuzz_targets/mitid_dtos.rs"
+test = false
+doc = false
+bench = false

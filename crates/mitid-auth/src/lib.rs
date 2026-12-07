@@ -13,6 +13,10 @@ pub mod srp;
 pub mod studica;
 pub mod transport;
 
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
+
 pub use api::{RiskData, RiskDataEntry};
 pub use error::MitIdError;
 pub use flow::{AppChallenge, AuthResult, MitIdClient, PollOutcome};
