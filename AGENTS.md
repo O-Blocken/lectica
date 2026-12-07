@@ -11,7 +11,7 @@ Lectica is a Cargo workspace with four strictly separated crates:
 - `crates/mitid-auth` — Pure-HTTP MitID (4096-bit SRP-6a + alternating QR frame stream) and Unilogin broker handshake. Zero UI dependencies.
 - `crates/studica-api` — Async `reqwest` HTTP client and typed Studica DTOs. **MIT licensed.** Zero UI or database dependencies; must remain standalone and testable against offline JSON fixtures.
 - `crates/studica-core` — Local SQLite cache (`rusqlite`), deterministic schedule diff engine, notification coalescing, and adaptive background poller.
-- `crates/lectica` — Desktop binary using [Rune](https://github.com/anomalyco/rune) (native GPU UI with software renderer fallback) plus OS plumbing (`tray-icon`, `notify-rust`, `keyring`, `auto-launch`).
+- `crates/lectica` — Desktop binary using [Rune](https://github.com/anomalyco/rune) (native GPU UI with software renderer fallback) plus OS plumbing through Rune's built-in tray, credentials, login-item and single-instance APIs and `rune-notify` for toasts (they integrate with Rune's event loop; do not add `tray-icon`, `notify-rust`, `keyring` or `auto-launch`).
 
 ## Non-Negotiable Constraints
 
@@ -24,7 +24,8 @@ Lectica is a Cargo workspace with four strictly separated crates:
 4. **Zero Credential or PII Leakage:**
    - Never log, print, or persist raw session tokens, cookies, CPR numbers, or real student names.
    - Never commit `*.har`, `*.db`, `.env`, or unsanitized API responses. All files in `fixtures/` must be anonymized.
-   - Tokens must only be stored via the OS credential store (`keyring`).
+   - Keep raw HAR captures outside the repository. Run them through `scripts/har_tool.py sanitize` before working from them, and make fixtures with `scripts/har_tool.py fixture`.
+   - Tokens must only be stored via the OS credential store (Rune's credentials API, wrapped by `TokenStore` in `crates/lectica/src/platform/keyring.rs`).
 5. **Licensing:** Keep `studica-api` compatible with **MIT** (`crates/studica-api/LICENSE`). Do not pull GPL-licensed crates into `studica-api`.
 
 ## Build, Test & Verification Commands
@@ -35,8 +36,11 @@ Run these before finishing any task:
 # Fast check across the entire workspace
 cargo check --workspace
 
-# Run offline unit tests (API parsing + schedule diffing)
-cargo test -p studica-api -p studica-core
+# Run all offline tests (includes the Rune app, so the first run is slow)
+cargo test --workspace
+
+# HAR tool tests
+python -I -m unittest discover -s scripts/tests
 
 # Lint and format
 cargo clippy --workspace --all-targets -- -D warnings

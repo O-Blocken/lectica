@@ -35,7 +35,7 @@ Lectica is built as a Cargo workspace with four decoupled crates:
 | **Auth** | `mitid-auth` (Pure Rust) | Pure-HTTP MitID (SRP-6a + alternating QR) & Unilogin broker handshake |
 | **API** | `studica-api` (`reqwest` + `serde`) | Async HTTP client & typed Studica DTOs |
 | **Core** | `studica-core` (`rusqlite` + `tokio`) | Local SQLite cache, schedule diff engine & adaptive background poller |
-| **OS Plumbing** | `tray-icon`, `notify-rust`, `keyring`, `auto-launch` | System tray, native notifications, OS credential store & autostart |
+| **OS Plumbing** | Rune's tray, credentials & login-item APIs, `rune-notify` | System tray, native notifications, OS credential store & autostart |
 
 ```text
 crates/
@@ -112,7 +112,7 @@ Projektet er opbygget som et Cargo workspace med fire adskilte crates:
 | **Auth** | `mitid-auth` (Ren Rust) | Pure-HTTP MitID (SRP-6a + QR-kode) & Unilogin-handshake |
 | **API** | `studica-api` (`reqwest` + `serde`) | Asynkron HTTP-klient & typede Studica-modeller |
 | **Core** | `studica-core` (`rusqlite` + `tokio`) | Lokal SQLite-cache, skema-diffing & baggrunds-poller |
-| **OS-integration** | `tray-icon`, `notify-rust`, `keyring`, `auto-launch` | System tray, notifikationer, nøglering & autostart |
+| **OS-integration** | Runes tray-, credentials- og login-item-API'er, `rune-notify` | System tray, notifikationer, nøglering & autostart |
 
 ### Sådan kører du det
 

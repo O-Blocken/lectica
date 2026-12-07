@@ -28,7 +28,7 @@ These are not up for debate in a pull request. If you think one should change, o
 - **No credentials or personal data, ever.**
   - Never log, print or store session tokens, cookies, CPR numbers or real student names.
   - Never commit `*.har`, `*.db`, `.env` or raw API responses. Everything in `fixtures/` must be anonymised.
-  - Tokens are stored only in the OS credential store (`keyring`).
+  - Tokens are stored only in the OS credential store (through Rune's credentials API).
 - **`studica-api` stays MIT-compatible.** No GPL-licensed crates in it.
 
 Found a security problem? Do not open an issue; follow [`SECURITY.md`](SECURITY.md).
@@ -48,7 +48,8 @@ Everything below must pass:
 
 ```bash
 cargo check --workspace
-cargo test -p studica-api -p studica-core
+cargo test --workspace
+python -I -m unittest discover -s scripts/tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```

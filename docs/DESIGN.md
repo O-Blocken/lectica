@@ -31,7 +31,7 @@ v1.0 ships Dark Mode only; the Light Mode column is defined now so the token set
 | `bg_elevated` | Modals, popovers, hover states | `#1F242E` | `#F1F3F5` |
 | `border_subtle` | Grid lines, dividers | `#262B36` | `#E2E6EC` |
 | `text_primary` | Titles, subject names, times | `#F3F4F6` | `#111827` |
-| `text_secondary` | Rooms, teachers, metadata | `#9CA3AF` | `#4B5563` |
+| `text_secondary` | Rooms, teachers, metadata | `#AEB4C0` | `#4B5563` |
 | `accent_primary` | Active nav, current time indicator, primary CTA | `#3B82F6` | `#2563EB` |
 
 ### Status & Schedule Diff Tokens
