@@ -527,3 +527,121 @@ async fn stale_persisted_lookups_are_refetched_from_the_api() {
     assert_eq!(snapshot.lessons[0].teachers, expected);
     server.verify().await;
 }
+
+/// A minimal session plan with one lesson in a single room.
+fn single_room_plan(session_id: &str, date: &str, room_id: &str) -> String {
+    serde_json::json!({
+        "sessions": [{
+            "sessionId": session_id,
+            "date": date,
+            "startTime": "08:15",
+            "endTime": "09:45",
+            "title": "Matematik A",
+            "roomIds": [room_id],
+        }],
+    })
+    .to_string()
+}
+
+#[tokio::test]
+async fn warm_room_cache_keeps_rooms_that_enter_the_schedule_later() {
+    // Poll 1 only sees room-a; a later lesson moves to room-b. Room-b is already in SQLite, so
+    // it must be restored on the second poll instead of being dropped to "no room".
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .and(query_param("startDate", "2026-11-16"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            single_room_plan("session-a", "2026-11-17", "room-a"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .and(query_param("startDate", "2026-11-23"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            single_room_plan("session-b", "2026-11-24", "room-b"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let database = TestDb::new();
+    {
+        let cache = Cache::open(database.path()).expect("cache");
+        cache
+            .store_rooms(
+                &[
+                    ("room-a".to_owned(), "A101".to_owned()),
+                    ("room-b".to_owned(), "B202".to_owned()),
+                ],
+                jiff::ZonedDateTime::now().datetime(),
+            )
+            .expect("seed rooms");
+    }
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let cache = Cache::open(database.path()).expect("cache");
+    let source = StudicaSource::with_cache(client, "student-entity-id", cache);
+    let first = source
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("first snapshot");
+    let second = source
+        .fetch(date("2026-11-23"), date("2026-11-29"))
+        .await
+        .expect("second snapshot");
+
+    assert_eq!(first.lessons[0].rooms, vec!["A101".to_owned()]);
+    assert_eq!(
+        second.lessons[0].rooms,
+        vec!["B202".to_owned()],
+        "a room cached before the first poll is restored on later polls"
+    );
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn malformed_sessions_are_skipped_without_failing_the_snapshot() {
+    let server = MockServer::start().await;
+    let plan = serde_json::json!({
+        "sessions": [
+            {
+                "sessionId": "good-session",
+                "date": "2026-11-17",
+                "startTime": "08:15",
+                "endTime": "09:45",
+                "title": "Matematik A",
+                "roomIds": [],
+            },
+            {
+                "sessionId": "broken-session",
+                "date": "2026-11-17",
+                "title": "Dansk A",
+                "roomIds": [],
+            },
+        ],
+    })
+    .to_string();
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(plan, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let snapshot = StudicaSource::new(client, "student-entity-id")
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("the malformed session must not abort the fetch");
+
+    assert_eq!(snapshot.lessons.len(), 1);
+    assert_eq!(snapshot.lessons[0].id.0, "good-session");
+    server.verify().await;
+}

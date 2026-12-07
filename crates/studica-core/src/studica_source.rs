@@ -22,10 +22,13 @@ use crate::poller::{ScheduleSource, SourceError};
 #[derive(Clone, Default)]
 struct LookupCache {
     rooms: HashMap<String, String>,
-    /// Set once the whole room table has been fetched, or found fresh in the cache, in this process.
-    rooms_fetched: bool,
+    /// When the whole room table was last fetched in this process; `None` until then.
+    rooms_fetched_at: Option<DateTime>,
     teachers: HashMap<String, String>,
     school_hours: HashMap<String, (Time, Time)>,
+    /// When these in-memory lookups were last checked against
+    /// [`crate::cache::LOOKUP_MAX_AGE_DAYS`]; stale maps are dropped wholesale and rebuilt.
+    checked_at: Option<DateTime>,
 }
 
 /// A schedule source using a student's Studica entity ID and cached display lookups.
@@ -76,13 +79,21 @@ impl StudicaSource {
         let lookups = self.read_lookups().clone();
         let mut lessons = Vec::with_capacity(plan.sessions.len());
         for session in &plan.sessions {
-            lessons.push(map_lesson(session, &plan, &lookups)?);
+            // One malformed session (unknown school-hour entry, inverted times) must not abort
+            // the whole two-week fetch; `map_lesson` logs why it was dropped.
+            if let Ok(lesson) = map_lesson(session, &plan, &lookups) {
+                lessons.push(lesson);
+            }
+        }
+        if !plan.sessions.is_empty() && lessons.is_empty() {
+            return Err(SourceError::Other);
         }
         Ok(ScheduleSnapshot { from, to, lessons })
     }
 
     async fn refresh_lookups(&self, plan: &SessionPlan) -> Result<(), SourceError> {
         let now = local_now();
+        self.expire_in_memory_lookups(now);
 
         let teacher_ids = unique_ids(
             plan.sessions
@@ -120,37 +131,41 @@ impl StudicaSource {
                 .iter()
                 .flat_map(|session| session.room_ids.iter().cloned()),
         );
-        let needs_rooms = {
+        let missing_rooms = {
             let lookups = self.read_lookups();
-            !lookups.rooms_fetched
-                && !room_ids.is_empty()
-                && !room_ids
-                    .iter()
-                    .all(|identifier| lookups.rooms.contains_key(identifier))
+            missing_ids(room_ids, &lookups.rooms)
         };
-        if needs_rooms {
-            let missing_rooms = self.restore_rooms(&room_ids, now);
-            if !missing_rooms.is_empty() && !self.rooms_fetched_recently(now) {
-                let rooms = self
-                    .client
-                    .room_designations()
-                    .await
-                    .map_err(map_api_error)?;
-                let entries = rooms
-                    .into_iter()
-                    .map(|room| (room.id, room.designation))
-                    .collect::<Vec<_>>();
-                {
-                    let mut lookups = self.write_lookups();
-                    for (id, designation) in &entries {
-                        lookups.rooms.insert(id.clone(), designation.clone());
-                    }
+        // What the persisted cache still has is filled in on every poll, even after this process
+        // fetched the room table: a room that enters the schedule later must not be dropped just
+        // because the table was fetched before it appeared.
+        let missing_rooms = self.restore_rooms(&missing_rooms, now);
+        let room_table_stale = {
+            let lookups = self.read_lookups();
+            !lookups
+                .rooms_fetched_at
+                .is_some_and(|fetched_at| lookup_is_fresh(fetched_at, now))
+        } && !self.rooms_fetched_recently(now);
+        if !missing_rooms.is_empty() && room_table_stale {
+            let rooms = self
+                .client
+                .room_designations()
+                .await
+                .map_err(map_api_error)?;
+            let entries = rooms
+                .into_iter()
+                .map(|room| (room.id, room.designation))
+                .collect::<Vec<_>>();
+            {
+                let mut lookups = self.write_lookups();
+                for (id, designation) in &entries {
+                    lookups.rooms.insert(id.clone(), designation.clone());
                 }
-                self.save_rooms(&entries, now);
+                // One fetch per TTL window is enough: an id the endpoint does not return will
+                // not appear on the next poll either, and refetching the whole table for it
+                // would be a request storm.
+                lookups.rooms_fetched_at = Some(now);
             }
-            // One fetch per process is enough: an id the endpoint does not return will not appear on
-            // the next poll either, and refetching the whole table for it would be a request storm.
-            self.write_lookups().rooms_fetched = true;
+            self.save_rooms(&entries, now);
         }
 
         let hour_ids = unique_ids(
@@ -189,6 +204,25 @@ impl StudicaSource {
             self.save_school_hours(&entries, now);
         }
         Ok(())
+    }
+
+    /// Drop the in-memory lookups wholesale once they are older than the lookup TTL.
+    ///
+    /// A process that stays open for weeks would otherwise serve renamed rooms, teachers and
+    /// school-hour times forever. Dropping the maps is enough: the restores and refetches below
+    /// repopulate only fresh values.
+    fn expire_in_memory_lookups(&self, now: DateTime) {
+        let mut lookups = self.write_lookups();
+        if lookups
+            .checked_at
+            .is_some_and(|checked_at| lookup_is_fresh(checked_at, now))
+        {
+            return;
+        }
+        lookups.teachers.clear();
+        lookups.rooms.clear();
+        lookups.school_hours.clear();
+        lookups.checked_at = Some(now);
     }
 
     /// Fill the in-memory teacher map from the persisted cache and return the ids still missing.
@@ -415,11 +449,13 @@ fn map_lesson(
         .room_ids
         .iter()
         .filter_map(|identifier| lookups.rooms.get(identifier).cloned())
+        .filter(|room| !room.trim().is_empty())
         .collect();
     let teachers = session
         .teacher_ids
         .iter()
         .filter_map(|identifier| lookups.teachers.get(identifier).cloned())
+        .filter(|teacher| !teacher.trim().is_empty())
         .collect();
     let note = session
         .description

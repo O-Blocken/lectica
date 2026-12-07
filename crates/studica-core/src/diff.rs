@@ -145,13 +145,22 @@ fn compare_normal_lessons(before: &Lesson, after: &Lesson, events: &mut Vec<Sche
 }
 
 fn normalized_rooms(values: &[String]) -> Vec<&str> {
-    let mut normalized: Vec<_> = values.iter().map(|value| value.trim()).collect();
+    // Blank entries are not rooms: a whitespace-only designation must not read as a move.
+    let mut normalized: Vec<_> = values
+        .iter()
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .collect();
     normalized.sort_unstable();
     normalized
 }
 
 fn sorted_values(values: &[String]) -> Vec<&str> {
-    let mut normalized: Vec<_> = values.iter().map(String::as_str).collect();
+    let mut normalized: Vec<_> = values
+        .iter()
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .collect();
     normalized.sort_unstable();
     normalized
 }

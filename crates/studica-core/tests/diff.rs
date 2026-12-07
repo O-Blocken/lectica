@@ -287,3 +287,22 @@ fn cancelled_lesson_with_an_unchanged_cancelled_status_emits_nothing() {
         .is_empty()
     );
 }
+
+#[test]
+fn blank_room_and_teacher_values_do_not_read_as_changes() {
+    let mut before = lesson("ma-1", START, END);
+    before.rooms = Vec::new();
+    before.teachers = Vec::new();
+    let mut after = before.clone();
+    after.rooms = vec!["   ".to_owned()];
+    after.teachers = vec!["".to_owned()];
+
+    assert!(
+        diff(
+            &snapshot(MON, MON, vec![before]),
+            &snapshot(MON, MON, vec![after]),
+        )
+        .is_empty(),
+        "a whitespace-only room is not a move, and blank teachers are not a teacher change"
+    );
+}
