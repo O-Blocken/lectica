@@ -113,6 +113,8 @@ cargo deny --locked --workspace check
 
 For UI changes, check layout with Rune's headless mode (render frames to PNG or dump the element tree) and include a screenshot in the pull request.
 
+To work on the real login chain, token refresh or schedule sync without a Danish school account, run the local `fake-studica` server against the anonymous fixtures; see [`docs/DEVELOPING.md`](../docs/DEVELOPING.md).
+
 ## Coding conventions
 
 - **Errors:** use `thiserror` for typed errors in the library crates. No `.unwrap()` or `.expect()` on paths that handle network responses or SQLite.
