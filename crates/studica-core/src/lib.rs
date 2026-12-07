@@ -5,6 +5,7 @@
 //! `studica-api` are mapped into it here, never used directly by the UI.
 
 pub mod cache;
+pub mod calendar;
 pub mod diff;
 pub mod model;
 pub mod notify;
@@ -12,6 +13,7 @@ pub mod poller;
 pub mod studica_source;
 
 pub use cache::{Cache, ChangeLogEntry, CoreError, PruneReport, lookup_is_fresh};
+pub use calendar::to_ical;
 pub use diff::diff;
 pub use model::{
     Lesson, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot, TimeRange,
