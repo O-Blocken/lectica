@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    Lectica app mark: the DESIGN.md language in one glyph - a blue rounded square
+    (accent_primary) with a light "L". Source of truth for every raster size; regenerate
+    with `python packaging/windows/make_icons.py` (see packaging/windows/README.md).
+    Flat colors and heavy strokes only, so the 16 px render stays legible.
+  -->
+  <rect x="0" y="0" width="256" height="256" rx="56" ry="56" fill="#3B82F6" />
+  <path d="M 104 84 L 104 174 L 152 174"
+        fill="none" stroke="#F3F4F6" stroke-width="44"
+        stroke-linecap="round" stroke-linejoin="round" />
+</svg>

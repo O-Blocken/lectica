@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!--
+    Tray idle state (DESIGN.md section 7): monochrome-friendly silhouette - one fill color
+    (#EBEEF5, matching the previous in-code tray glyph) with the L and the rounded square
+    knocked out through the alpha channel, so it works as a macOS template image and reads
+    on dark and light taskbars alike. Designed on a 16 px grid with integer coordinates:
+    every edge lands on a pixel boundary at 16 px. Regenerate PNGs with
+    `python packaging/windows/make_icons.py`.
+  -->
+  <path fill="#EBEEF5" fill-rule="evenodd"
+        d="M 4.5 2 H 11.5 A 2.5 2.5 0 0 1 14 4.5 V 11.5 A 2.5 2.5 0 0 1 11.5 14 H 4.5 A 2.5 2.5 0 0 1 2 11.5 V 4.5 A 2.5 2.5 0 0 1 4.5 2 Z
+           M 5 4 L 7 4 L 7 10 L 11 10 L 11 12 L 5 12 Z" />
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!--
+    Tray alert state (DESIGN.md section 7): the idle glyph plus an amber badge
+    (status_changed #F59E0B, the color the previous in-code badge used) at the top-right
+    corner. The badge sits in an alpha-transparent gap punched out of the square so it
+    separates from the glyph on any taskbar color. Amber marks "attention" (session
+    expired, unread high-priority change); swap the circle fill to #EF4444 (status_cancelled)
+    for a red badge. Regenerate PNGs with `python packaging/windows/make_icons.py`.
+  -->
+  <path fill="#EBEEF5" fill-rule="evenodd"
+        d="M 4.5 2 H 11.5 A 2.5 2.5 0 0 1 14 4.5 V 11.5 A 2.5 2.5 0 0 1 11.5 14 H 4.5 A 2.5 2.5 0 0 1 2 11.5 V 4.5 A 2.5 2.5 0 0 1 4.5 2 Z
+           M 5 4 L 7 4 L 7 10 L 11 10 L 11 12 L 5 12 Z
+           M 9.8 2.8 A 3.4 3.4 0 1 1 16.6 2.8 A 3.4 3.4 0 1 1 9.8 2.8 Z" />
+  <circle cx="13.2" cy="2.8" r="2.6" fill="#F59E0B" />
+</svg>
