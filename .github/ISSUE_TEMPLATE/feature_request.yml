@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the [project roadmap](../../docs/IDEA.md) for planned work. Do not include personal data, credentials, or raw Studica responses.
+        Check the [project roadmap](https://github.com/O-Blocken/lectica/blob/HEAD/docs/IDEA.md) for planned work. Do not include personal data, credentials, or raw Studica responses.
   - type: textarea
     id: problem
     attributes:
