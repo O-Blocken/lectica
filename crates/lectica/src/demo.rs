@@ -4,6 +4,7 @@
 //! initials, and no real names appear anywhere.
 
 use crate::app::ChangeEntry;
+use crate::timeline;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, datetime};
 use studica_core::model::{
@@ -106,6 +107,26 @@ fn ago(now: DateTime, minutes: i64) -> DateTime {
     now.checked_sub(Span::new().minutes(minutes)).unwrap_or(now)
 }
 
+/// When the demo school week's last lesson ends: Friday 13:40, the last module slot.
+fn week_end(monday: Date) -> DateTime {
+    at(shift(monday, 4), (13, 40))
+}
+
+/// Monday of the demo week whose lessons are still ahead of `now`.
+///
+/// The demo school week runs Monday to Friday and ends at [`week_end`]; from Friday afternoon
+/// through the weekend the next week's lessons are used instead, so demo data always has
+/// upcoming lessons whatever the wall clock says and demo-driven tests do not depend on when
+/// they run.
+pub fn monday_for(now: DateTime) -> Date {
+    let monday = timeline::week_start(timeline::school_day(now.date()));
+    if now >= week_end(monday) {
+        shift(monday, 7)
+    } else {
+        monday
+    }
+}
+
 /// Builds the demo week starting at `monday`, with change timestamps measured back from `now`.
 pub fn build(monday: Date, now: DateTime) -> Demo {
     let specs = [
@@ -171,6 +192,7 @@ pub fn build(monday: Date, now: DateTime) -> Demo {
         event.map(|event| ChangeEntry {
             detected_at: ago(now, minutes_ago),
             event,
+            seen: false,
         })
     };
     let strings = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
@@ -282,6 +304,22 @@ mod tests {
                 .all(|w| w[0].detected_at >= w[1].detected_at),
             "newest first"
         );
+    }
+
+    #[test]
+    fn demo_week_rolls_forward_once_this_one_has_no_lessons_left() {
+        let wednesday = datetime(2026, 12, 9, 10, 20, 0, 0);
+        assert_eq!(monday_for(wednesday), fixed_monday());
+        let monday_morning = datetime(2026, 12, 7, 8, 0, 0, 0);
+        assert_eq!(monday_for(monday_morning), fixed_monday());
+        // The last demo lesson ends Friday 13:40; after that the next week carries the
+        // future lessons demo mutations and toasts need.
+        let friday_late = datetime(2026, 12, 11, 15, 0, 0, 0);
+        assert_eq!(monday_for(friday_late), jiff::civil::date(2026, 12, 14));
+        let saturday = datetime(2026, 12, 12, 9, 0, 0, 0);
+        assert_eq!(monday_for(saturday), jiff::civil::date(2026, 12, 14));
+        let sunday = datetime(2026, 12, 13, 22, 0, 0, 0);
+        assert_eq!(monday_for(sunday), jiff::civil::date(2026, 12, 14));
     }
 
     #[test]

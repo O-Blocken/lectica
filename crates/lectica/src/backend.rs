@@ -37,6 +37,9 @@ pub const DEMO_ENV: &str = "LECTICA_DEMO";
 pub const DEMO_CHANGES_ENV: &str = "LECTICA_DEMO_CHANGES";
 const RECENT_EVENTS: usize = 200;
 const DEMO_INTERVAL: Duration = Duration::from_secs(5);
+/// Delay before retrying after a transient persistence failure: polling must resume on its own
+/// instead of stopping until the next manual sync or restart.
+const PERSISTENCE_RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) type Wake = Arc<dyn Fn() + Send + Sync + 'static>;
 
@@ -525,6 +528,9 @@ where
 
     async fn start_login(&mut self, attempt: u64, username: &str) -> Option<Duration> {
         self.login_attempt = attempt;
+        // Cancellations pushed while no login was running (dismissing an error banner, sign-out)
+        // must not clog the bounded channel and silently swallow a real cancel later.
+        drain_stale_cancels(&mut self.login_cancel_receiver);
         let Some(control) = self.real.clone() else {
             self.emit(BackendEvent::LoginFailed {
                 attempt,
@@ -665,7 +671,7 @@ where
                     "local time could not be resolved: {error}"
                 )))
                 .await;
-                return None;
+                return Some(PERSISTENCE_RETRY_DELAY);
             }
         };
         let mut rng = rand::rng();
@@ -676,7 +682,8 @@ where
                     "schedule sync could not be persisted: {error}"
                 )))
                 .await;
-                return None;
+                // A transient persistence failure must not stop the polling schedule.
+                return Some(PERSISTENCE_RETRY_DELAY);
             }
         };
         let category = match &outcome {
@@ -773,6 +780,12 @@ where
     }
 }
 
+/// Drop buffered login cancellations so the bounded channel can never stay full of stale
+/// attempts and silently swallow the real cancel of a later login.
+fn drain_stale_cancels(receiver: &mut mpsc::Receiver<u64>) {
+    while receiver.try_recv().is_ok() {}
+}
+
 /// Maps the detailed backend category (`real::login_error`) onto the login screen's states.
 fn login_error(error: &LoginDriveError) -> LoginError {
     use crate::real::LoginError as Detail;
@@ -796,8 +809,10 @@ fn login_error(error: &LoginDriveError) -> LoginError {
 }
 
 fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError> {
-    let (from, _) = fetch_window(now)?;
-    let to = from.checked_add(Span::new().days(4))?;
+    // The whole fetch window (this week plus next) is loaded: the poller caches both weeks and
+    // the UI shows them in full, on weekends and when paging, instead of a five-day slice that
+    // goes blank outside Monday-Friday.
+    let (from, to) = fetch_window(now)?;
     let snapshot = cache.load_snapshot(from, to)?;
     let changes = cache
         .recent_events(RECENT_EVENTS)?
@@ -824,8 +839,7 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
 }
 
 fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
-    let (from, _) = fetch_window(local_now()?)?;
-    let to = from.checked_add(Span::new().days(4))?;
+    let (from, to) = fetch_window(local_now()?)?;
     Ok(SnapshotData {
         snapshot: ScheduleSnapshot {
             from,
@@ -851,6 +865,8 @@ pub struct DemoSource {
 
 #[derive(Default)]
 struct DemoState {
+    /// The Monday the current demo week was built for.
+    built_for: Option<Date>,
     snapshot: Option<ScheduleSnapshot>,
     calls: u64,
     mutations: u64,
@@ -864,18 +880,19 @@ impl DemoSource {
         }
     }
 
-    fn next_snapshot(&self, from: Date) -> Result<ScheduleSnapshot, SourceError> {
+    fn next_snapshot(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
         let now = local_now().map_err(|_| SourceError::Other)?;
+        // The demo week always sits in the future (see `demo::monday_for`), so demo mutations
+        // have lessons to act on at any wall-clock time and the tests never depend on when they
+        // run.
+        let monday = demo::monday_for(now);
         let mut inner = match self.inner.lock() {
             Ok(inner) => inner,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let rebuild = inner
-            .snapshot
-            .as_ref()
-            .is_none_or(|snapshot| snapshot.from != from);
-        if rebuild {
-            inner.snapshot = Some(demo::build(from, now).snapshot);
+        if inner.built_for != Some(monday) {
+            inner.snapshot = Some(demo::build(monday, now).snapshot);
+            inner.built_for = Some(monday);
             inner.calls = 0;
             inner.mutations = 0;
         }
@@ -887,7 +904,11 @@ impl DemoSource {
             }
             inner.mutations = inner.mutations.wrapping_add(1);
         }
-        inner.snapshot.clone().ok_or(SourceError::Other)
+        let mut snapshot = inner.snapshot.clone().ok_or(SourceError::Other)?;
+        // The requested window is returned; the demo week may sit anywhere inside it.
+        snapshot.from = from;
+        snapshot.to = to;
+        Ok(snapshot)
     }
 }
 
@@ -895,9 +916,9 @@ impl ScheduleSource for DemoSource {
     fn fetch(
         &self,
         from: Date,
-        _to: Date,
+        to: Date,
     ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
-        let result = self.next_snapshot(from);
+        let result = self.next_snapshot(from, to);
         async move { result }
     }
 }
@@ -1031,6 +1052,7 @@ mod tests {
     use super::*;
     use crate::platform::keyring::SessionToken;
     use studica_core::diff;
+    use studica_core::model::{Lesson, TimeRange};
 
     fn window() -> (Date, Date) {
         fetch_window(local_now().unwrap()).unwrap()
@@ -1039,6 +1061,54 @@ mod tests {
     async fn fetch(source: &DemoSource) -> ScheduleSnapshot {
         let (from, to) = window();
         source.fetch(from, to).await.unwrap()
+    }
+
+    #[test]
+    fn read_snapshot_covers_the_whole_fetch_window() {
+        let cache = Cache::open_in_memory().unwrap();
+        let (from, to) = window();
+        let next_week_day = from.checked_add(Span::new().days(7)).unwrap();
+        let lesson = Lesson {
+            id: LessonId("next-week-1".to_owned()),
+            subject: "Matematik A".to_owned(),
+            time: TimeRange::new(next_week_day.at(8, 15, 0, 0), next_week_day.at(9, 45, 0, 0)),
+            rooms: vec!["214".to_owned()],
+            teachers: vec!["ABC".to_owned()],
+            status: LessonStatus::Normal,
+            note: None,
+            has_homework: false,
+        };
+        cache
+            .save_snapshot(&ScheduleSnapshot {
+                from,
+                to,
+                lessons: vec![lesson.clone()],
+            })
+            .unwrap();
+        let data = read_snapshot(&cache, local_now().unwrap()).unwrap();
+        assert_eq!(data.snapshot.from, from);
+        assert_eq!(
+            data.snapshot.to, to,
+            "the whole fetch window is loaded, so weekends and next week are not blank"
+        );
+        assert_eq!(data.snapshot.lessons, vec![lesson]);
+    }
+
+    #[test]
+    fn stale_login_cancels_do_not_block_new_cancellations() {
+        let (sender, mut receiver) = mpsc::channel(8);
+        for attempt in 1..=8 {
+            assert!(sender.try_send(attempt).is_ok());
+        }
+        assert!(
+            sender.try_send(9).is_err(),
+            "a saturated channel is the failure this guards against"
+        );
+        drain_stale_cancels(&mut receiver);
+        assert!(
+            sender.try_send(9).is_ok(),
+            "a drained channel delivers real cancellations again"
+        );
     }
 
     #[test]
