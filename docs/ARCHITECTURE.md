@@ -61,7 +61,7 @@ Implemented from public, MIT-licensed reverse-engineering references (listed in 
 | `src/srp.rs` | MitID's 4096-bit SRP-6a variant (`SrpClient`), including its decimal/hex encodings and server-proof check |
 | `src/crypto.rs` | App-response password derivation, flow-value HMAC, AES-256-GCM signature encryption |
 | `src/qr.rs` | Two-frame QR payloads from the channel binding value, and `QrMatrix` bit matrices for the UI to draw |
-| `src/flow.rs` | Caller-driven `MitIdClient::begin -> poll -> finish` state machine (`AppChallenge`, `PollOutcome`) |
+| `src/flow.rs` | Caller-driven `MitIdClient::begin -> poll -> finish` state machine (`AppChallenge`, public `CodeAppChallenge::new` with redacted `Debug`, `PollOutcome`) |
 | `src/transport.rs` | `HttpTransport` trait and the cookie-keeping `ReqwestTransport` |
 | `src/broker.rs` | `BrokerParameters`, `UniloginBroker`, `AuthResult`: the unmapped Unilogin/Studica boundary (`TODO(api-mapping)`) |
 | `src/error.rs` | `MitIdError`, including `BotChallenge` for STIL's `security-check.stil.dk` |
@@ -86,8 +86,8 @@ No Studica endpoint is mapped yet; the layer below is endpoint-agnostic.
 | `src/model.rs` | Shared contract: `Lesson`, `LessonId`, `TimeRange`, `LessonStatus`, `ScheduleSnapshot`, `ScheduleEvent` (six variants), `Priority`. Times are Danish wall-clock `jiff::civil` values |
 | `src/diff.rs` | `diff(prev, next) -> Vec<ScheduleEvent>`: pure, deterministic, compares only the overlap of the two snapshot windows |
 | `src/notify.rs` | `coalesce(events, now) -> Vec<Notification>`: high-priority, still-relevant events grouped per day into single or summary toasts |
-| `src/cache.rs` | `Cache` over SQLite: snapshots by date window, change log with seen flags, last-sync time; `CoreError` |
-| `src/poller.rs` | `ScheduleSource` trait, adaptive `base_interval` + jitter, `Poller` (diff, cache, notify; pauses once on 401; backoff; sync-now and wake triggers) |
+| `src/cache.rs` | `Cache` over SQLite: snapshots by date window with presence markers (including empty snapshots), change log with seen flags, last-sync time; `CoreError` |
+| `src/poller.rs` | `ScheduleSource` trait; baseline-aware `Poller` (a window's first snapshot emits no events/toasts), adaptive `base_interval` + jitter exposed as `PollOutcome::next_delay`, `pause(PauseReason)`/`resume`, exactly-once 401 pause, backoff, sync-now and wake triggers |
 | `migrations/0001_init.sql` | Initial schema, applied in a transaction and tracked with `PRAGMA user_version` |
 | `tests/` | Offline tests for diff, notify, cache and poller |
 
@@ -97,7 +97,7 @@ No Studica endpoint is mapped yet; the layer below is endpoint-agnostic.
 | --- | --- |
 | `src/main.rs` | Entry point: single instance, tray, toasts and the backend start only for real (non-headless) runs |
 | `src/app.rs` | App state, navigation, keyboard rules (`2`/`3`/`4`, Left/Right, `T`, `R`, Escape); `poll` drains backend events |
-| `src/backend.rs` | Background thread with a Tokio runtime owning the `ScheduleSource`, `Poller`, SQLite `Cache`, token store and settings saves; talks to the UI over channels and wakes Rune. `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it every few polls) |
+| `src/backend.rs` | Background thread with a Tokio runtime owning the `ScheduleSource`, `Poller`, SQLite `Cache`, token store and settings saves; talks to the UI over channels and wakes Rune. Uses core baseline, scheduling and pause outcomes without duplicating them. `DemoSource` serves the demo week (`LECTICA_DEMO_CHANGES=1` mutates it every few polls) |
 | `src/settings.rs` | `Settings` and its TOML persistence (`settings.toml` in the config dir; atomic save, corrupt file falls back to defaults) |
 | `src/platform/` | `tray.rs` (next-class header, menu, alert icon), `notify.rs` (toasts, one session-expired toast), `keyring.rs` (`TokenStore`), `autostart.rs` (opt-in login item) |
 | `src/timeline.rs` | ISO weeks, the auto-expanding hour axis, lane layout for overlapping lessons, change marks per lesson |
@@ -107,7 +107,7 @@ No Studica endpoint is mapped yet; the layer below is endpoint-agnostic.
 | `src/ui/shell.rs`, `widgets.rs` | Sidebar (collapsible to the 56 px rail), top bar, shared controls (segmented toggle, buttons, badges, icons) |
 | `src/ui/schedule.rs`, `detail.rs` | Week grid and day view; lesson detail slide-over |
 | `src/ui/changes.rs`, `assignments.rs`, `settings.rs` | Change log; assignments empty state; Settings view (notifications, opt-in autostart, default week view, sign out, about) |
-| `src/ui/login.rs`, `login_flow.rs` | MitID login screens and their state, driven by `mitid-auth`'s `AppChallenge`/`PollOutcome`/`MitIdError`; real two-frame QR from `QrFrames`; scripted demo flow, no network |
+| `src/ui/login.rs`, `login_flow.rs` | MitID login screens and their state, using `mitid-auth`'s `AppChallenge`/`CodeAppChallenge`/`PollOutcome`/`MitIdError` directly; real two-frame QR from `QrFrames`; scripted demo flow, no network |
 | `src/ui/tests.rs` | `rune::Runtime` tests for navigation, keys and the slide-over |
 
 Render a scene headless with `cargo run -p lectica -- --snap out.png --scene week --scale 1`. The live app polls the demo source through `studica-core`; the login screens are not yet connected to a real `MitIdClient`.
