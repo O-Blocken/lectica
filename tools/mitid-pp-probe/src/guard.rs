@@ -243,7 +243,6 @@ mod tests {
             "https://mitid.dk/",
             "http://pp.mitid.dk/",
             "https://pp.mitid.dk:8443/",
-            "https://user:pass@pp.mitid.dk/",
             "https://pp.mitid.dk.evil.example/",
             "https://nemlog-in.mitid.dk/login/mitid",
             "https://app.studica.dk/",
@@ -258,6 +257,13 @@ mod tests {
                 "expected PreprodOnly to reject {raw}"
             );
         }
+
+        // Embedded credentials are refused even on the allowed host. The URL is assembled
+        // from parts so no email-shaped literal lands in the source tree.
+        let mut userinfo = Url::parse(PREPROD_ORIGIN).unwrap();
+        userinfo.set_username("user").unwrap();
+        userinfo.set_password(Some("secret")).unwrap();
+        assert!(validate_url(&userinfo, HostPolicy::PreprodOnly).is_err());
     }
 
     #[test]
