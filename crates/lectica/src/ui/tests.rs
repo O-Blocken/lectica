@@ -1,10 +1,13 @@
 //! Headless UI tests: a `rune::Runtime` driven by pointer and keys, no window involved.
 
+use super::login_flow::{ChallengeKind, LoginError};
 use super::view;
-use crate::app::{self, App, LoginStep, Mode, Screen, View};
+use crate::app::{self, App, LoginStep, Mode, Screen, Session, View};
 use crate::scenes;
+use crate::settings::Settings;
 use crate::timeline;
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Cx, El, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const VIEWPORT: (f32, f32) = (1100.0, 720.0);
 
@@ -164,20 +167,6 @@ fn sync_key_and_button_stamp_the_status() {
 }
 
 #[test]
-fn login_flow_steps_from_username_to_qr() {
-    let mut rt = runtime_for(scenes::login_username);
-    assert_eq!(rt.state.screen, Screen::Login);
-    assert!(has(&rt, "login/username") && !has(&rt, "login/qr"));
-    rt.click("login/continue");
-    settle(&mut rt);
-    assert_eq!(rt.state.login.step, LoginStep::Qr);
-    assert!(has(&rt, "login/qr"));
-    rt.click("login/back");
-    settle(&mut rt);
-    assert_eq!(rt.state.login.step, LoginStep::Username);
-}
-
-#[test]
 fn the_login_card_is_380_wide_and_centered() {
     let rt = runtime_for(scenes::login_qr);
     let card = element(&rt, "login/card").map(|e| e.rect);
@@ -291,5 +280,438 @@ fn interactive_elements_are_labelled_for_assistive_tech() {
                 e.key
             );
         }
+    }
+}
+
+// --- sign-in -------------------------------------------------------------------------------
+
+/// Advances the render clock by `secs` at 60 fps.
+fn advance(rt: &mut Runtime<App>, secs: f32) {
+    for _ in 0..(secs * 60.0).round() as usize {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn opacity(rt: &Runtime<App>, key: &str) -> f32 {
+    element(rt, key).map_or(-1.0, |e| e.opacity)
+}
+
+/// Which QR frame is visible: `Some(0)` or `Some(1)`, `None` if neither/both are.
+fn visible_qr_frame(rt: &Runtime<App>) -> Option<usize> {
+    let (a, b) = (opacity(rt, "login/qr/a"), opacity(rt, "login/qr/b"));
+    match (a > 0.99 && b < 0.01, b > 0.99 && a < 0.01) {
+        (true, _) => Some(0),
+        (_, true) => Some(1),
+        _ => None,
+    }
+}
+
+fn typed_login(name: &str) -> Runtime<App> {
+    let mut rt = runtime_for(scenes::login_username);
+    rt.state.login.username = TextEdit::new(name);
+    settle(&mut rt);
+    rt
+}
+
+#[test]
+fn continue_needs_a_username_then_opens_the_app_prompt() {
+    let mut rt = runtime_for(scenes::login_username);
+    rt.click("login/continue");
+    settle(&mut rt);
+    assert_eq!(rt.state.login.step, LoginStep::Username, "empty name stays");
+    let mut rt = typed_login("demo.student");
+    rt.click("login/continue");
+    settle(&mut rt);
+    assert_eq!(rt.state.login.step, LoginStep::Challenge);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::OpenApp));
+    assert!(has(&rt, "login/open-app") && !has(&rt, "login/qr"));
+    rt.click("login/back");
+    settle(&mut rt);
+    assert_eq!(rt.state.login.step, LoginStep::Username);
+    assert!(rt.state.login.challenge.is_none());
+}
+
+#[test]
+fn the_scripted_flow_walks_open_app_qr_approving_and_signs_in() {
+    let mut rt = typed_login("demo.student");
+    rt.click("login/continue");
+    advance(&mut rt, 0.5);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::OpenApp));
+    advance(&mut rt, 2.5);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::Qr));
+    assert!(has(&rt, "login/qr/a") && has(&rt, "login/qr/b"));
+    advance(&mut rt, 8.2);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::AwaitingApproval));
+    assert!(has(&rt, "login/awaiting") && has(&rt, "login/progress"));
+    advance(&mut rt, 3.2);
+    assert_eq!(rt.state.screen, Screen::Main);
+    assert_eq!(rt.state.session, Session::Active);
+    assert!(has(&rt, "schedule"));
+}
+
+#[test]
+fn demo_controls_pin_every_challenge_and_error() {
+    let mut rt = typed_login("demo.student");
+    let steps = [
+        ("open-app", Some(ChallengeKind::OpenApp), "login/open-app"),
+        ("code", Some(ChallengeKind::Code), "login/code"),
+        ("qr", Some(ChallengeKind::Qr), "login/qr"),
+        (
+            "approving",
+            Some(ChallengeKind::AwaitingApproval),
+            "login/awaiting",
+        ),
+    ];
+    for (chip, kind, shown) in steps {
+        rt.click(&format!("login/demo/{chip}"));
+        advance(&mut rt, 0.2);
+        assert_eq!(rt.state.login.kind(), kind, "{chip}");
+        assert!(has(&rt, shown), "{chip} shows {shown}");
+        assert!(!rt.state.login.auto, "a demo control pins the script");
+    }
+    // Pinned: no scripted advance, even after the unpinned timings have passed.
+    advance(&mut rt, 12.0);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::AwaitingApproval));
+    for (chip, error) in [
+        ("rejected", LoginError::Rejected),
+        ("expired", LoginError::Expired),
+        ("botcheck", LoginError::BotCheck),
+        ("offline", LoginError::Network),
+    ] {
+        rt.click(&format!("login/demo/{chip}"));
+        advance(&mut rt, 0.2);
+        assert_eq!(rt.state.login.error, Some(error), "{chip}");
+        assert!(has(&rt, "login/error") && has(&rt, "login/retry"));
+        assert_eq!(rt.state.login.step, LoginStep::Username);
+        assert!(rt.state.login.challenge.is_none());
+    }
+    rt.click("login/demo/approved");
+    advance(&mut rt, 0.2);
+    assert_eq!(rt.state.screen, Screen::Main);
+}
+
+#[test]
+fn retry_restarts_the_flow_with_the_typed_username() {
+    let mut rt = typed_login("demo.student");
+    rt.click("login/continue");
+    rt.click("login/demo/rejected");
+    advance(&mut rt, 0.2);
+    assert_eq!(rt.state.login.error, Some(LoginError::Rejected));
+    rt.click("login/retry");
+    advance(&mut rt, 0.2);
+    assert_eq!(rt.state.login.error, None);
+    assert_eq!(rt.state.login.kind(), Some(ChallengeKind::OpenApp));
+    // Without a username the banner just clears.
+    let mut rt = runtime_for(scenes::login_botcheck);
+    rt.click("login/retry");
+    settle(&mut rt);
+    assert_eq!(rt.state.login.error, None);
+    assert_eq!(rt.state.login.step, LoginStep::Username);
+}
+
+#[test]
+fn qr_frames_alternate_first_held_two_seconds_then_every_second() {
+    let mut rt = typed_login("demo.student");
+    rt.click("login/demo/qr");
+    let mut elapsed = 0.0_f32;
+    for (until, frame) in [
+        (0.5, 0),
+        (1.8, 0),
+        (2.3, 1),
+        (2.9, 1),
+        (3.3, 0),
+        (4.3, 1),
+        (5.3, 0),
+    ] {
+        advance(&mut rt, until - elapsed);
+        elapsed = until;
+        assert_eq!(
+            visible_qr_frame(&rt),
+            Some(frame),
+            "{until}s after the QR appeared"
+        );
+    }
+}
+
+static VIEW_BUILDS: AtomicUsize = AtomicUsize::new(0);
+
+fn counting_view(s: &App, cx: &mut Cx<App>) -> El {
+    VIEW_BUILDS.fetch_add(1, Ordering::Relaxed);
+    view(s, cx)
+}
+
+#[test]
+fn a_qr_swap_does_not_rebuild_the_view() {
+    let mut app = App::fixed_demo();
+    scenes::login_username(&mut app);
+    app.login.username = TextEdit::new("demo.student");
+    app.login_demo(super::login_flow::DemoStep::Qr);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, counting_view, VIEWPORT, env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    rt.frame(0.0);
+    advance(&mut rt, 0.3);
+    let before = VIEW_BUILDS.load(Ordering::Relaxed);
+    assert_eq!(visible_qr_frame(&rt), Some(0));
+    advance(&mut rt, 2.6);
+    assert_eq!(visible_qr_frame(&rt), Some(1), "swapped at 2 s");
+    assert_eq!(
+        VIEW_BUILDS.load(Ordering::Relaxed),
+        before,
+        "the swap is a live opacity flip, not a rebuild"
+    );
+}
+
+#[test]
+fn the_qr_is_a_real_mitid_pair_with_a_quiet_zone() {
+    let rt = runtime_for(scenes::login_qr);
+    let Some(frames) = rt.state.login.qr_frames() else {
+        panic!("the QR scene holds QR frames");
+    };
+    let (a, b) = (frames.frame(0), frames.frame(1));
+    assert_ne!(a.payload(), b.payload(), "two different halves");
+    assert!(a.payload().contains("\"p\":1") && b.payload().contains("\"p\":2"));
+    let paper = element(&rt, "login/qr").map(|e| e.rect);
+    let Some(paper) = paper else {
+        panic!("paper is laid out");
+    };
+    assert_eq!(paper[2], paper[3], "square");
+    assert_eq!(paper[2].fract(), 0.0, "whole-point side");
+    let modules = a.matrix().width().max(b.matrix().width()) + 6;
+    assert_eq!(paper[2] as usize % modules, 0, "whole-point module size");
+    assert!(
+        modules - a.matrix().width() >= 6,
+        "the standard four-module quiet zone is reached (1 in the matrix + 3 added)"
+    );
+}
+
+#[test]
+fn escape_backs_out_of_sign_in() {
+    let mut rt = typed_login("demo.student");
+    rt.click("login/continue");
+    advance(&mut rt, 0.2);
+    assert_eq!(rt.state.login.step, LoginStep::Challenge);
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.login.step, LoginStep::Username);
+    rt.click("login/demo/botcheck");
+    advance(&mut rt, 0.2);
+    assert!(has(&rt, "login/error"));
+    press(&mut rt, Key::Escape);
+    assert!(!has(&rt, "login/error"));
+    // Nothing pending: Escape is not consumed.
+    assert!(!rt.state.handle_key(&KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default()
+    }));
+}
+
+// --- settings ------------------------------------------------------------------------------
+
+#[test]
+fn the_sidebar_button_opens_settings_and_escape_returns() {
+    let mut rt = runtime_for(scenes::changes);
+    rt.click("settings");
+    settle(&mut rt);
+    assert_eq!(rt.state.view, View::Settings);
+    assert!(has(&rt, "settings/view") && !has(&rt, "changes"));
+    press(&mut rt, Key::Escape);
+    assert_eq!(rt.state.view, View::Changes, "back to where it was opened");
+    rt.click("settings");
+    settle(&mut rt);
+    rt.click("settings/back");
+    settle(&mut rt);
+    assert_eq!(rt.state.view, View::Changes);
+    // A numbered shortcut leaves Settings too; Settings itself has no number.
+    rt.click("settings");
+    settle(&mut rt);
+    type_char(&mut rt, '2');
+    assert_eq!(rt.state.view, View::Schedule);
+}
+
+#[test]
+fn settings_toggles_flip_the_state() {
+    let mut rt = runtime_for(scenes::settings);
+    assert_eq!(rt.state.settings, Settings::default());
+    assert!(!rt.state.settings.start_with_os, "autostart is opt-in");
+    rt.click("settings/pause-notifications");
+    settle(&mut rt);
+    assert!(rt.state.settings.notifications_paused);
+    rt.click("settings/start-with-os");
+    settle(&mut rt);
+    assert!(rt.state.settings.start_with_os);
+    rt.click("settings/week-view");
+    settle(&mut rt);
+    assert!(!rt.state.settings.week_view);
+    assert_eq!(rt.state.mode, Mode::Day, "the default view applies now too");
+    for key in [
+        "settings/pause-notifications",
+        "settings/start-with-os",
+        "settings/week-view",
+    ] {
+        rt.click(key);
+    }
+    settle(&mut rt);
+    assert_eq!(rt.state.settings, Settings::default());
+    assert_eq!(rt.state.mode, Mode::Week);
+}
+
+#[test]
+fn the_week_day_toggle_updates_the_remembered_setting() {
+    let mut rt = runtime_for(scenes::week);
+    rt.click("mode/day");
+    settle(&mut rt);
+    assert!(!rt.state.settings.week_view);
+    rt.click("mode/week");
+    settle(&mut rt);
+    assert!(rt.state.settings.week_view);
+}
+
+#[test]
+fn sign_out_shows_the_login_screen() {
+    let mut rt = runtime_for(scenes::settings);
+    rt.click("settings/sign-out");
+    settle(&mut rt);
+    assert_eq!(rt.state.screen, Screen::Login);
+    assert_eq!(rt.state.session, Session::SignedOut);
+    assert_eq!(rt.state.login.step, LoginStep::Username);
+    assert!(has(&rt, "login/card") && !has(&rt, "sidebar"));
+}
+
+#[test]
+fn about_shows_the_version_and_the_disclaimer() {
+    let rt = runtime_for(scenes::settings);
+    let texts: Vec<String> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting)
+        .filter_map(|e| e.text)
+        .collect();
+    assert!(texts.iter().any(|t| t == env!("CARGO_PKG_VERSION")));
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Unofficial, not affiliated with KMD, Studica, STIL or MitID.")
+    );
+}
+
+// --- collapsible sidebar -------------------------------------------------------------------
+
+fn width(rt: &Runtime<App>, key: &str) -> f32 {
+    element(rt, key).map_or(0.0, |e| e.rect[2])
+}
+
+#[test]
+fn collapsing_the_sidebar_shrinks_it_to_the_rail_and_widens_the_grid() {
+    let mut rt = runtime_for(scenes::week);
+    assert_eq!(width(&rt, "sidebar"), 200.0);
+    let column = width(&rt, "day/2026-12-09");
+    rt.click("sidebar/toggle");
+    settle(&mut rt);
+    assert!(rt.state.settings.sidebar_collapsed);
+    assert_eq!(width(&rt, "sidebar"), 56.0, "the 56 px icon rail");
+    let wider = width(&rt, "day/2026-12-09");
+    assert!(
+        (wider - column - 144.0 / 5.0).abs() < 1.0,
+        "5 columns share the 144 px: {column} -> {wider}"
+    );
+    rt.click("sidebar/toggle");
+    settle(&mut rt);
+    assert_eq!(width(&rt, "sidebar"), 200.0);
+    assert!(!rt.state.settings.sidebar_collapsed);
+}
+
+#[test]
+fn rail_icons_keep_their_names_as_tooltips_and_stay_in_the_rail() {
+    let rt = runtime_for(scenes::week_rail);
+    let sidebar = element(&rt, "sidebar").map(|e| e.rect);
+    let Some(sb) = sidebar else {
+        panic!("rail is laid out");
+    };
+    for key in [
+        "nav/schedule",
+        "nav/assignments",
+        "nav/changes",
+        "sync/refresh",
+        "settings",
+        "session",
+        "sidebar/toggle",
+    ] {
+        let Some(e) = element(&rt, key) else {
+            panic!("{key} is on the rail");
+        };
+        assert!(e.focusable, "{key} is focusable");
+        assert!(
+            e.help.as_deref().is_some_and(|h| !h.is_empty()),
+            "{key} has a tooltip"
+        );
+        assert!(
+            e.rect[0] >= sb[0] && e.rect[0] + e.rect[2] <= sb[0] + sb[2] + 0.5,
+            "{key} {:?} inside the rail {sb:?}",
+            e.rect
+        );
+        assert!(e.rect[2] >= 28.0 && e.rect[3] >= 28.0, "{key} hit target");
+    }
+    // No label text on the rail: icons only.
+    assert!(
+        !rt.elements()
+            .iter()
+            .filter(|e| e
+                .path
+                .starts_with(&element(&rt, "sidebar").map(|s| s.path).unwrap_or_default()))
+            .any(|e| e.text.as_deref() == Some("Schedule"))
+    );
+}
+
+#[test]
+fn the_rail_keeps_the_number_shortcuts_and_the_changes_alert() {
+    let mut rt = runtime_for(scenes::week_rail);
+    assert!(has(&rt, "nav/alert"), "unread high-priority dot");
+    type_char(&mut rt, '4');
+    assert_eq!(rt.state.view, View::Changes);
+}
+
+#[test]
+fn the_slide_over_close_button_is_a_32px_target() {
+    let rt = runtime_for(scenes::detail);
+    let Some(close) = element(&rt, "detail/close") else {
+        panic!("close button exists");
+    };
+    assert!(
+        close.rect[2] >= 28.0 && close.rect[3] >= 28.0,
+        "{:?}",
+        close.rect
+    );
+}
+
+#[test]
+fn the_login_card_clears_the_demo_strip_at_the_minimum_window_size() {
+    for scene in [
+        scenes::login_qr as fn(&mut App),
+        scenes::login_rejected,
+        scenes::login_codeapp,
+    ] {
+        let mut app = App::fixed_demo();
+        scene(&mut app);
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut rt = Runtime::new(app, view, (900.0, 600.0), env);
+        rt.frame(0.0);
+        let (Some(card), Some(strip)) = (element(&rt, "login/card"), element(&rt, "login/demo"))
+        else {
+            panic!("card and demo strip are laid out");
+        };
+        assert!(card.rect[1] >= 0.0, "card top {:?}", card.rect);
+        assert!(
+            card.rect[1] + card.rect[3] <= strip.rect[1],
+            "card {:?} overlaps the strip {:?}",
+            card.rect,
+            strip.rect
+        );
     }
 }

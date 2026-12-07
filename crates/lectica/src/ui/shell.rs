@@ -8,23 +8,47 @@ use crate::timeline;
 use rune::{Color, Current, El, Tx, col, el, row, text};
 
 pub const SIDEBAR_W: f32 = 200.0;
+/// The collapsed icon rail (DESIGN §6).
+pub const RAIL_W: f32 = 56.0;
 pub const TOPBAR_H: f32 = 48.0;
 
+/// Width of the sidebar for the current setting.
+pub fn sidebar_width(s: &App) -> f32 {
+    if s.settings.sidebar_collapsed {
+        RAIL_W
+    } else {
+        SIDEBAR_W
+    }
+}
+
+fn brand_tile(t: &Theme) -> El {
+    row()
+        .size(24.0, 24.0)
+        .center()
+        .radius(7.0)
+        .fill(t.accent_solid)
+        .child(text("L").font(ty::base(700.0)).color(t.on_accent))
+}
+
 pub fn sidebar(s: &App, t: &Theme) -> El {
-    let brand = row()
-        .px(space::S4)
-        .h(TOPBAR_H)
-        .center_y()
-        .gap(space::S3)
-        .child(
-            row()
-                .size(24.0, 24.0)
-                .center()
-                .radius(7.0)
-                .fill(t.accent_primary)
-                .child(text("L").font(ty::base(700.0)).color(t.on_accent)),
-        )
-        .child(text("Lectica").font(ty::base(700.0)).color(t.text_primary));
+    let rail = s.settings.sidebar_collapsed;
+    let brand = if rail {
+        row()
+            .key("sidebar/brand")
+            .w_full()
+            .h(TOPBAR_H)
+            .center()
+            .child(brand_tile(t))
+    } else {
+        row()
+            .key("sidebar/brand")
+            .px(space::S4)
+            .h(TOPBAR_H)
+            .center_y()
+            .gap(space::S3)
+            .child(brand_tile(t))
+            .child(text("Lectica").font(ty::base(700.0)).color(t.text_primary))
+    };
 
     let mut nav = col()
         .role("navigation")
@@ -32,42 +56,45 @@ pub fn sidebar(s: &App, t: &Theme) -> El {
         .px(space::S2)
         .gap(2.0);
     for view in View::ALL {
-        nav = nav.child(nav_item(s, t, view));
+        nav = nav.child(nav_item(s, t, view, rail));
     }
 
     col()
         .key("sidebar")
-        .w(SIDEBAR_W)
+        .w(sidebar_width(s))
         .h_full()
         .fill(t.bg_surface)
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
         .child(brand)
         .child(nav)
         .child(el().grow(1.0))
-        .child(utility_strip(s, t))
+        .child(utility_strip(s, t, rail))
 }
 
-fn nav_item(s: &App, t: &Theme, view: View) -> El {
-    let active = s.view == view;
-    let g = match view {
+fn nav_glyph(view: View) -> Glyph {
+    match view {
         View::Schedule => Glyph::Calendar,
         View::Assignments => Glyph::CheckSquare,
         View::Changes => Glyph::Swap,
-    };
+        View::Settings => Glyph::Sliders,
+    }
+}
+
+fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
+    let active = s.view == view;
     let ink = if active {
         t.text_primary
     } else {
         t.text_secondary
     };
+    let key_hint = view.shortcut().map(|c| c.to_string()).unwrap_or_default();
+    let title = format!("{} (press {key_hint})", view.title());
     let mut item = row()
         .key(view.key())
         .role("link")
-        .label(format!("{} (press {})", view.title(), view.shortcut()))
+        .label(title.clone())
         .focusable(true)
         .h(36.0)
-        .px(space::S3)
-        .center_y()
-        .gap(space::S3)
         .radius(radius::MD)
         .fill(if active {
             t.bg_elevated
@@ -78,20 +105,25 @@ fn nav_item(s: &App, t: &Theme, view: View) -> El {
         .press_fill(t.border_subtle)
         .on_press(move |s: &mut App| s.set_view(view))
         .child(glyph(
-            g,
+            nav_glyph(view),
             16.0,
             if active {
                 t.accent_primary
             } else {
                 t.text_secondary
             },
-        ))
-        .child(
+        ));
+    if rail {
+        // Icon only: the tooltip carries the name and the shortcut.
+        item = item.w_full().center().help(title);
+    } else {
+        item = item.px(space::S3).center_y().gap(space::S3).child(
             text(view.title())
                 .font(ty::base(if active { 600.0 } else { 500.0 }))
                 .color(ink)
                 .grow(1.0),
         );
+    }
     if active {
         item = item.current(Current::Page).child(
             el().key("nav/active-bar")
@@ -104,17 +136,139 @@ fn nav_item(s: &App, t: &Theme, view: View) -> El {
     if view == View::Changes && s.high_priority_count() > 0 {
         // Unread high-priority changes: an amber dot (the tray's alert state), not a second number
         // next to the shortcut keycap.
-        item = item.child(dot(7.0, t.status_changed).key("nav/alert"));
+        let alert = dot(7.0, t.status_changed).key("nav/alert");
+        item = item.child(if rail {
+            alert.pin(None, Some(6.0), Some(10.0), None)
+        } else {
+            alert
+        });
     }
-    item.child(keycap(t, &view.shortcut().to_string()))
+    if rail {
+        item
+    } else {
+        item.child(keycap(t, &key_hint))
+    }
 }
 
-/// Sync status + manual refresh, settings and session status (DESIGN §6, bottom strip).
-fn utility_strip(s: &App, t: &Theme) -> El {
+/// A full-width icon-only row for the rail's utility strip; the label is its tooltip.
+fn rail_button(t: &Theme, key: &str, label: &str, g: Glyph, ink: Color) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .help(label)
+        .focusable(true)
+        .w_full()
+        .h(32.0)
+        .center()
+        .radius(radius::MD)
+        .hover_fill(t.bg_elevated)
+        .press_fill(t.border_subtle)
+        .child(glyph(g, 15.0, ink))
+}
+
+/// Collapse or expand. The labels swap at once, so the width must not spring behind them.
+fn toggle_sidebar(s: &mut App, tx: &mut Tx) {
+    s.toggle_sidebar();
+    tx.instant();
+}
+
+fn open_login_if_signed_out(s: &mut App, tx: &mut Tx) {
+    if s.session != Session::Active {
+        s.open_login();
+        tx.focus_when_shown("login/username", false);
+    }
+}
+
+/// Sync status + manual refresh, settings and session status (DESIGN §6, bottom strip), plus the
+/// collapse toggle. On the rail every row is an icon whose tooltip is its label.
+fn utility_strip(s: &App, t: &Theme, rail: bool) -> El {
     let sync_text = match s.last_sync {
         Some(at) => format!("Synced {}", timeline::clock(at)),
         None => "Not synced yet".to_owned(),
     };
+    let settings_active = s.view == View::Settings;
+    let (session_label, session_ink, session_dot) = match s.session {
+        Session::Active => (
+            "Signed in · session active",
+            t.text_secondary,
+            t.status_added,
+        ),
+        Session::Expired => (
+            "Session expired · sign in",
+            t.status_changed,
+            t.status_changed,
+        ),
+        Session::SignedOut => ("Signed out · sign in", t.text_secondary, t.status_changed),
+    };
+    let session_a11y = match s.session {
+        Session::Active => "Session active",
+        Session::Expired => "Session expired. Sign in again",
+        Session::SignedOut => "Signed out. Sign in again",
+    };
+    let toggle_label = if rail {
+        "Expand sidebar"
+    } else {
+        "Collapse sidebar"
+    };
+    let toggle_glyph = if rail {
+        Glyph::SidebarExpand
+    } else {
+        Glyph::SidebarCollapse
+    };
+    let selected_fill = if settings_active {
+        t.bg_elevated
+    } else {
+        Color::TRANSPARENT
+    };
+
+    let strip = col()
+        .py(space::S2)
+        .gap(2.0)
+        .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
+
+    if rail {
+        let sync = row()
+            .key("sync/refresh")
+            .role("button")
+            .label("Sync now (R)")
+            .help(format!("{sync_text}. Sync now (R)"))
+            .focusable(true)
+            .w_full()
+            .h(32.0)
+            .center()
+            .radius(radius::MD)
+            .hover_fill(t.bg_elevated)
+            .press_fill(t.border_subtle)
+            .on_press(|s: &mut App| s.request_sync())
+            .child(glyph(Glyph::Refresh, 15.0, t.text_secondary))
+            .child(dot(6.0, t.status_added).pin(None, Some(5.0), Some(10.0), None));
+        return strip
+            .px(space::S2)
+            .child(sync)
+            .child(
+                rail_button(t, "settings", "Settings", Glyph::Sliders, t.text_secondary)
+                    .fill(selected_fill)
+                    .on_press(|s: &mut App| s.open_settings()),
+            )
+            .child(
+                rail_button(t, "session", session_label, Glyph::User, session_ink)
+                    .label(session_a11y)
+                    .on_press_tx(open_login_if_signed_out)
+                    .child(dot(6.0, session_dot).pin(None, Some(5.0), Some(10.0), None)),
+            )
+            .child(
+                rail_button(
+                    t,
+                    "sidebar/toggle",
+                    toggle_label,
+                    toggle_glyph,
+                    t.text_secondary,
+                )
+                .on_press_tx(toggle_sidebar),
+            );
+    }
+
     let sync = row()
         .px(space::S3)
         .h(36.0)
@@ -122,7 +276,7 @@ fn utility_strip(s: &App, t: &Theme) -> El {
         .gap(space::S2)
         .child(dot(6.0, t.status_added))
         .child(
-            text(sync_text.clone())
+            text(sync_text)
                 .key("sync/status")
                 .font(ty::sm(500.0))
                 .color(t.text_secondary)
@@ -144,30 +298,17 @@ fn utility_strip(s: &App, t: &Theme) -> El {
         .center_y()
         .gap(space::S3)
         .radius(radius::MD)
+        .fill(selected_fill)
         .hover_fill(t.bg_elevated)
         .press_fill(t.border_subtle)
+        .on_press(|s: &mut App| s.open_settings())
         .child(glyph(Glyph::Sliders, 15.0, t.text_secondary))
         .child(text("Settings").font(ty::sm(500.0)).color(t.text_secondary));
 
-    let (session_label, session_ink, session_dot) = match s.session {
-        Session::Active => (
-            "Signed in · session active",
-            t.text_secondary,
-            t.status_added,
-        ),
-        Session::Expired => (
-            "Session expired · sign in",
-            t.status_changed,
-            t.status_changed,
-        ),
-    };
     let session = row()
         .key("session")
         .role("button")
-        .label(match s.session {
-            Session::Active => "Session active",
-            Session::Expired => "Session expired. Sign in again",
-        })
+        .label(session_a11y)
         .focusable(true)
         .mx(space::S2)
         .px(space::S3)
@@ -177,22 +318,36 @@ fn utility_strip(s: &App, t: &Theme) -> El {
         .radius(radius::MD)
         .hover_fill(t.bg_elevated)
         .press_fill(t.border_subtle)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
-            if s.session == Session::Expired {
-                s.open_login();
-                tx.focus_when_shown("login/username", false);
-            }
-        })
+        .on_press_tx(open_login_if_signed_out)
         .child(dot(6.0, session_dot))
         .child(text(session_label).font(ty::xs(500.0)).color(session_ink));
 
-    col()
-        .py(space::S2)
-        .gap(2.0)
-        .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle)
+    let collapse = row()
+        .key("sidebar/toggle")
+        .role("button")
+        .label(toggle_label)
+        .focusable(true)
+        .mx(space::S2)
+        .px(space::S3)
+        .h(32.0)
+        .center_y()
+        .gap(space::S3)
+        .radius(radius::MD)
+        .hover_fill(t.bg_elevated)
+        .press_fill(t.border_subtle)
+        .on_press_tx(toggle_sidebar)
+        .child(glyph(toggle_glyph, 15.0, t.text_secondary))
+        .child(
+            text(toggle_label)
+                .font(ty::sm(500.0))
+                .color(t.text_secondary),
+        );
+
+    strip
         .child(sync)
         .child(settings)
         .child(session)
+        .child(collapse)
 }
 
 /// The 48 px context bar: view title on the left, view-specific controls on the right.
@@ -245,6 +400,27 @@ pub fn topbar(s: &App, t: &Theme) -> El {
             );
         }
         View::Assignments => {}
+        View::Settings => {
+            right = right.child(
+                row()
+                    .key("settings/back")
+                    .role("button")
+                    .label("Back (Esc)")
+                    .focusable(true)
+                    .h(28.0)
+                    .px(space::S3)
+                    .center_y()
+                    .gap(space::S2)
+                    .radius(radius::MD)
+                    .border(1.0, t.border_subtle)
+                    .hover_fill(t.bg_elevated)
+                    .press_fill(t.border_subtle)
+                    .on_press(|s: &mut App| s.close_settings())
+                    .child(glyph(Glyph::ChevronLeft, 14.0, t.text_secondary))
+                    .child(text("Back").font(ty::sm(600.0)).color(t.text_primary))
+                    .child(keycap(t, "Esc")),
+            );
+        }
     }
     row()
         .key("topbar")

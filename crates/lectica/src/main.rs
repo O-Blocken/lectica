@@ -4,20 +4,125 @@
 //! `cargo run -p lectica -- --snap out.png --scene week` (`--list-scenes` lists them).
 
 mod app;
+mod backend;
 mod demo;
+mod platform;
 mod scenes;
+mod settings;
 mod timeline;
 mod ui;
 
 use app::App;
+use backend::AppPaths;
+use platform::notify::NotificationDispatcher;
+use platform::tray::TrayController;
 use rune::AppSpec;
+use studica_core::Cache;
+use tracing_subscriber::EnvFilter;
+
+pub const APP_ID: &str = "dk.lectica.app";
 
 fn main() {
-    rune::run(AppSpec::<App> {
+    init_logging();
+    // Rune parses its own flags here, before any OS or backend state is initialized.
+    if rune::is_headless() {
+        rune::run(spec());
+        return;
+    }
+    rune::set_app_id(APP_ID);
+    if !rune::single_instance(APP_ID) {
+        tracing::info!("second launch handed off to the running Lectica instance");
+        return;
+    }
+    run_native();
+}
+
+fn spec() -> AppSpec<App> {
+    AppSpec::<App> {
         scenes: scenes::ALL,
         min_size: Some((900.0, 600.0)),
         poll: Some(app::poll),
         on_key: Some(app::on_key),
         ..AppSpec::new("Lectica", (1100.0, 720.0), App::live_demo, ui::view)
+    }
+}
+
+fn run_native() {
+    if let Err(error) = platform::notify::register() {
+        tracing::warn!(%error, "native notification identity could not be registered");
+    }
+    let paths = match AppPaths::discover() {
+        Ok(paths) => paths,
+        Err(error) => {
+            tracing::error!(%error, "OS storage directories could not be resolved");
+            return;
+        }
+    };
+    let settings = settings::load(&paths.settings_toml);
+    if let Some(parent) = paths.cache_db.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        tracing::error!(%error, "cache directory could not be created");
+        return;
+    }
+    let cache_existed = backend::cache_file_existed(&paths.cache_db);
+    let cache = match Cache::open(&paths.cache_db) {
+        Ok(cache) => cache,
+        Err(error) => {
+            tracing::error!(%error, "schedule cache could not be opened");
+            return;
+        }
+    };
+    tracing::info!(created = !cache_existed, "schedule cache ready");
+    let demo_changes = backend::demo_changes_requested();
+    let (pending, connection, initial) =
+        match backend::demo(cache, settings.clone(), paths.settings_toml, demo_changes) {
+            Ok(backend) => backend,
+            Err(error) => {
+                tracing::error!(%error, "cached schedule state could not be read");
+                return;
+            }
+        };
+
+    let mut app = rune::App::new(spec()).keep_running().on_quit(on_quit);
+    if std::env::args_os().any(|argument| argument == "--hidden") {
+        app = app.windowless();
+    }
+    let handle = app.handle();
+    let tray = match TrayController::new(handle.clone()) {
+        Ok(tray) => Some(tray),
+        Err(error) => {
+            tracing::warn!(%error, "system tray is unavailable");
+            None
+        }
+    };
+    app = app.init(move || {
+        App::with_backend(
+            initial,
+            settings,
+            connection,
+            tray,
+            NotificationDispatcher::default(),
+        )
     });
+    let wake = handle.clone();
+    if let Err(error) = pending.spawn(move || wake.wake()) {
+        tracing::error!(%error, "background thread could not be started");
+    }
+    tracing::info!(demo_changes, "Lectica started");
+    app.run();
+}
+
+fn on_quit(app: &mut App, _: &mut rune::Tx) {
+    app.shutdown_backend();
+}
+
+fn init_logging() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        EnvFilter::new("lectica=info,studica_core=info,rune=warn,rune_notify=warn")
+    });
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(true)
+        .try_init();
 }

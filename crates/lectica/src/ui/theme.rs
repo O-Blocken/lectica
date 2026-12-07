@@ -26,17 +26,28 @@ pub struct Theme {
     pub border_subtle: Color,
     /// Titles, subject names, times.
     pub text_primary: Color,
-    /// Rooms, teachers, metadata.
+    /// Rooms, teachers, metadata. Held at 4.5:1 or better on every lesson fill, including the
+    /// in-progress lesson with a status tint (the mixes are linear-light, so they run brighter
+    /// than an sRGB estimate suggests).
     pub text_secondary: Color,
     /// Active nav, current-time indicator, primary CTA.
     pub accent_primary: Color,
-    /// Text and icons drawn on `accent_primary`.
+    /// Filled surfaces in the accent hue (primary buttons, the today marker, the now pill):
+    /// dark enough that `on_accent` text on it reaches 4.5:1.
+    pub accent_solid: Color,
+    /// Text and icons drawn on `accent_solid`.
     pub on_accent: Color,
     pub status_cancelled: Color,
     pub status_changed: Color,
     pub status_added: Color,
     /// Homework / attachment indicator.
     pub homework: Color,
+    /// Lighter siblings of the status colours for small text on their own tinted pills and
+    /// lesson fills, where the saturated colour falls under 4.5:1.
+    pub status_cancelled_text: Color,
+    pub status_changed_text: Color,
+    pub status_added_text: Color,
+    pub homework_text: Color,
     /// Dimming layer behind the slide-over.
     pub scrim: Color,
     /// QR code ink and paper (always max contrast, whatever the theme).
@@ -57,13 +68,18 @@ impl Theme {
                 bg_elevated: hex("#1F242E"),
                 border_subtle: hex("#262B36"),
                 text_primary: hex("#F3F4F6"),
-                text_secondary: hex("#9CA3AF"),
+                text_secondary: hex("#AEB4C0"),
                 accent_primary: hex("#3B82F6"),
+                accent_solid: hex("#2563EB"),
                 on_accent: hex("#FFFFFF"),
                 status_cancelled: hex("#EF4444"),
                 status_changed: hex("#F59E0B"),
                 status_added: hex("#10B981"),
                 homework: hex("#8B5CF6"),
+                status_cancelled_text: hex("#FECACA"),
+                status_changed_text: hex("#FDE68A"),
+                status_added_text: hex("#A7F3D0"),
+                homework_text: hex("#C4B5FD"),
                 scrim: Color::BLACK.alpha(0.5),
                 qr_ink: hex("#000000"),
                 qr_paper: hex("#FFFFFF"),
@@ -84,6 +100,9 @@ impl Theme {
         oklch(0.68, 0.09, hue)
     }
 }
+
+/// How much of the accent tints the in-progress lesson's fill.
+pub const CURRENT_MIX: f32 = 0.08;
 
 /// Applies the theme-wide Rune settings (focus ring) once per view build.
 pub fn install(cx: &mut Cx<crate::app::App>, t: &Theme) {
@@ -123,5 +142,101 @@ pub mod ty {
     }
     pub const fn lg(weight: f32) -> TextStyle {
         TextStyle::new(18.0, weight).features(TNUM)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! WCAG 2.x contrast of the tokens against the surfaces they are drawn on. Small text needs
+    //! 4.5:1, non-text indicators 3:1.
+
+    use super::{CURRENT_MIX, Theme};
+    use rune::Color;
+
+    /// Relative luminance. Rune colours are already linear-light sRGB, so no gamma decode.
+    fn luminance(c: Color) -> f64 {
+        0.2126 * f64::from(c.r) + 0.7152 * f64::from(c.g) + 0.0722 * f64::from(c.b)
+    }
+
+    pub(crate) fn ratio(a: Color, b: Color) -> f64 {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// Every surface small text can sit on: the three app backgrounds, the status-tinted lesson
+    /// fills and the in-progress lesson (accent mix) over each of them. (A cancelled lesson is
+    /// never in progress.)
+    fn surfaces(t: &Theme) -> Vec<(&'static str, Color)> {
+        let now = |fill: Color| fill.mix(t.accent_primary, CURRENT_MIX);
+        let cancelled = t.bg_elevated.mix(t.status_cancelled, 0.09);
+        let changed = t.bg_elevated.mix(t.status_changed, 0.06);
+        let added = t.bg_elevated.mix(t.status_added, 0.07);
+        vec![
+            ("base", t.bg_base),
+            ("surface", t.bg_surface),
+            ("elevated", t.bg_elevated),
+            ("cancelled lesson", cancelled),
+            ("changed lesson", changed),
+            ("added lesson", added),
+            ("current lesson", now(t.bg_elevated)),
+            ("current changed lesson", now(changed)),
+            ("current added lesson", now(added)),
+        ]
+    }
+
+    #[test]
+    fn small_text_reaches_aa_on_every_surface_it_sits_on() {
+        let t = Theme::dark();
+        let mut failures = Vec::new();
+        let mut check = |what: String, ink: Color, bg: Color| {
+            let r = ratio(ink, bg);
+            if r < 4.5 {
+                failures.push(format!("{what}: {r:.2}"));
+            }
+        };
+        for (name, bg) in surfaces(&t) {
+            // Teacher initials, rooms, muted badges, timestamps, homework, time deltas.
+            check(format!("text_secondary on {name}"), t.text_secondary, bg);
+            check(format!("text_primary on {name}"), t.text_primary, bg);
+            check(format!("homework_text on {name}"), t.homework_text, bg);
+            check(format!("status_changed on {name}"), t.status_changed, bg);
+            // Change badges: ink on a 16% tint of the status colour over the surface.
+            if name != "base" {
+                for (label, color, ink) in [
+                    ("cancelled", t.status_cancelled, t.status_cancelled_text),
+                    ("changed", t.status_changed, t.status_changed_text),
+                    ("added", t.status_added, t.status_added_text),
+                ] {
+                    check(format!("{label} badge on {name}"), ink, bg.mix(color, 0.16));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "under 4.5:1: {failures:#?}");
+    }
+
+    #[test]
+    fn filled_accent_surfaces_carry_readable_text() {
+        let t = Theme::dark();
+        let r = ratio(t.on_accent, t.accent_solid);
+        assert!(r >= 4.5, "on_accent over accent_solid: {r:.2}");
+        let r = ratio(t.accent_primary, t.bg_surface);
+        assert!(r >= 4.5, "accent text on surface: {r:.2}");
+    }
+
+    #[test]
+    fn error_banner_text_is_readable() {
+        let t = Theme::dark();
+        let banner = t.bg_surface.mix(t.status_cancelled, 0.12);
+        let r = ratio(t.status_cancelled_text, banner);
+        assert!(r >= 4.5, "retry label on the banner: {r:.2}");
+        let r = ratio(t.text_primary.mix(t.text_secondary, 0.3), banner);
+        assert!(r >= 4.5, "banner body: {r:.2}");
+    }
+
+    #[test]
+    fn the_switch_off_state_is_visible() {
+        let t = Theme::dark();
+        let r = ratio(t.text_secondary, t.bg_surface);
+        assert!(r >= 3.0, "switch outline vs card: {r:.2}");
     }
 }

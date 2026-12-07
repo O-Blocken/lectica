@@ -12,7 +12,10 @@ use studica_core::model::{Priority, ScheduleEvent};
 /// How one event is presented, shared by the feed and the detail slide-over.
 pub struct Described {
     pub glyph: Glyph,
+    /// Glyph and accent-bar colour.
     pub color: Color,
+    /// The same hue for text on the card (4.5:1 on every surface the card can sit on).
+    pub ink: Color,
     pub title: &'static str,
     pub detail: String,
 }
@@ -29,12 +32,14 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
         ScheduleEvent::LessonCancelled { lesson } => Described {
             glyph: Glyph::Close,
             color: t.status_cancelled,
+            ink: t.status_cancelled_text,
             title: "Cancelled",
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
         },
         ScheduleEvent::RoomChanged { lesson, from, to } => Described {
             glyph: Glyph::Pin,
             color: t.status_changed,
+            ink: t.status_changed,
             title: "Room changed",
             detail: format!(
                 "{} · {} → {}",
@@ -46,6 +51,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
         ScheduleEvent::TimeShifted { lesson, from, to } => Described {
             glyph: Glyph::Clock,
             color: t.status_changed,
+            ink: t.status_changed,
             title: "Time shifted",
             detail: format!(
                 "{} · {} → {}",
@@ -57,12 +63,14 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
         ScheduleEvent::LessonAdded { lesson } => Described {
             glyph: Glyph::Plus,
             color: t.status_added,
+            ink: t.status_added_text,
             title: "Lesson added",
             detail: format!("{} · {}", when(lesson), timeline::rooms(&lesson.rooms)),
         },
         ScheduleEvent::TeacherChanged { lesson, from, to } => Described {
             glyph: Glyph::User,
             color: t.text_secondary,
+            ink: t.text_secondary,
             title: "Teacher changed",
             detail: format!(
                 "{} · {} → {}",
@@ -74,6 +82,7 @@ pub fn describe(t: &Theme, event: &ScheduleEvent) -> Described {
         ScheduleEvent::NoteUpdated { lesson, to, .. } => Described {
             glyph: Glyph::Note,
             color: t.text_secondary,
+            ink: t.text_secondary,
             title: "Note updated",
             detail: match to {
                 Some(note) => format!("{} · “{}”", when(lesson), note),
@@ -200,7 +209,7 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
                 }),
         )
         .child(text(d.title).font(ty::sm(600.0)).color(if high {
-            d.color
+            d.ink
         } else {
             t.text_secondary
         }));

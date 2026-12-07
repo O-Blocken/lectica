@@ -11,6 +11,7 @@ use rune::{El, ScrollSpec, col, el, row, text};
 use studica_core::model::Lesson;
 
 pub const PANEL_W: f32 = 380.0;
+pub const CLOSE_SIZE: f32 = 32.0;
 
 /// The dimmed backdrop plus the panel, or nothing when no lesson is selected.
 pub fn slide_over(s: &App, t: &Theme) -> Option<El> {
@@ -35,16 +36,24 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
     let mut chips: Vec<El> = Vec::new();
     let mut push = |b: El| chips.push(b);
     if cancelled {
-        push(badge("Cancelled", t.status_cancelled));
+        push(badge(
+            "Cancelled",
+            t.status_cancelled,
+            t.status_cancelled_text,
+        ));
     }
     if marks.added {
-        push(badge("NEW", t.status_added));
+        push(badge("NEW", t.status_added, t.status_added_text));
     }
     if let Some(d) = &marks.room_delta {
-        push(badge(&format!("Room {d}"), t.status_changed));
+        push(badge(
+            &format!("Room {d}"),
+            t.status_changed,
+            t.status_changed_text,
+        ));
     }
     if let Some(d) = &marks.time_delta {
-        push(badge(d, t.status_changed));
+        push(badge(d, t.status_changed, t.status_changed_text));
     }
     if let Some(d) = &marks.teacher_delta {
         push(muted_badge(t, &format!("Teacher: {d}")));
@@ -86,11 +95,19 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
                 ),
         )
         .child(
-            icon_button(t, "detail/close", "Close details (Esc)", Glyph::Close, 32.0).on_press(
-                |s: &mut App| {
-                    s.close_detail();
-                },
-            ),
+            // 32 px square: above the 28 px minimum hit target, and it never shrinks in the row.
+            icon_button(
+                t,
+                "detail/close",
+                "Close details (Esc)",
+                Glyph::Close,
+                CLOSE_SIZE,
+            )
+            .min_w(CLOSE_SIZE)
+            .min_h(CLOSE_SIZE)
+            .on_press(|s: &mut App| {
+                s.close_detail();
+            }),
         );
 
     let facts = col()
@@ -134,14 +151,14 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         if lesson.has_homework {
             row()
                 .gap(space::S2)
-                .child(glyph(Glyph::Book, 15.0, t.homework))
+                .child(glyph(Glyph::Book, 15.0, t.homework_text))
                 .child(
                     col()
                         .gap(2.0)
                         .child(
                             text("Homework attached")
                                 .font(ty::base(600.0))
-                                .color(t.homework),
+                                .color(t.homework_text),
                         )
                         .child(
                             text("Details arrive once Studica sync is connected.")
@@ -261,7 +278,7 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
                         .child(
                             text(when_detected(s.now, entry.detected_at))
                                 .font(ty::xs(500.0))
-                                .color(t.text_secondary.alpha(0.8)),
+                                .color(t.text_secondary),
                         ),
                 ),
         );

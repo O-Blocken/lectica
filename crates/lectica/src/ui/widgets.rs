@@ -3,7 +3,7 @@
 
 use super::theme::{Theme, radius, space, ty};
 use rune::tok::TextStyle;
-use rune::{Color, El, LineCap, Shape, canvas, el, row, text};
+use rune::{Color, El, LineCap, Shape, canvas, col, el, row, text};
 
 /// Line glyphs on a 24×24 grid (Lucide-style geometry), drawn as stroked vector paths so they
 /// stay crisp at any scale and take any colour.
@@ -26,6 +26,9 @@ pub enum Glyph {
     User,
     Note,
     Phone,
+    SidebarCollapse,
+    SidebarExpand,
+    Info,
 }
 
 impl Glyph {
@@ -65,6 +68,13 @@ impl Glyph {
             Glyph::Note => {
                 "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"
             }
+            Glyph::SidebarCollapse => {
+                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 3v18 M16 15l-3-3 3-3"
+            }
+            Glyph::SidebarExpand => {
+                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 3v18 M14 9l3 3-3 3"
+            }
+            Glyph::Info => "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 16v-4 M12 8h.01",
             Glyph::Phone => {
                 "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
             }
@@ -98,10 +108,10 @@ pub enum ButtonKind {
 pub fn button(t: &Theme, key: &str, label: &str, kind: ButtonKind) -> El {
     let (fill, hover, ink, border) = match kind {
         ButtonKind::Primary => (
-            t.accent_primary,
-            t.accent_primary.mix(Color::WHITE, 0.12),
+            t.accent_solid,
+            t.accent_solid.mix(Color::WHITE, 0.12),
             t.on_accent,
-            t.accent_primary,
+            t.accent_solid,
         ),
         ButtonKind::Ghost => (
             Color::TRANSPARENT,
@@ -143,15 +153,16 @@ pub fn icon_button(t: &Theme, key: &str, label: &str, g: Glyph, size: f32) -> El
         .child(glyph(g, size * 0.55, t.text_secondary))
 }
 
-/// A small pill: `color` text on a tinted `color` fill.
-pub fn badge(label: &str, color: Color) -> El {
+/// A small pill: `ink` text on a tinted `color` fill. `ink` is the status colour's `*_text`
+/// sibling, so the 11 px label keeps 4.5:1 on every lesson fill it can land on.
+pub fn badge(label: &str, color: Color, ink: Color) -> El {
     row()
         .h(18.0)
         .px(6.0)
         .center()
         .radius(radius::SM)
         .fill(color.alpha(0.16))
-        .child(text(label).font(ty::xs(600.0)).color(color))
+        .child(text(label).font(ty::xs(600.0)).color(ink))
 }
 
 /// The muted inline variant for minor changes (`Teacher: ABC → DEF`, `Note updated`).
@@ -239,4 +250,63 @@ pub fn eyebrow(t: &Theme, label: &str) -> El {
 /// A horizontal hairline.
 pub fn rule(t: &Theme) -> El {
     el().w_full().h(1.0).fill(t.border_subtle)
+}
+
+/// An on/off switch row: label and optional description on the left, the switch on the right.
+/// The whole row is the control (role `switch`), so the hit target is the full 52 px row.
+pub fn toggle_row(
+    t: &Theme,
+    key: &str,
+    label: &str,
+    description: &str,
+    on: bool,
+    flip: fn(&mut crate::app::App),
+) -> El {
+    let (w, h, knob) = (38.0, 22.0, 18.0);
+    let inset = (h - knob) / 2.0;
+    let switch = el()
+        .key(format!("{key}/switch"))
+        .size(w, h)
+        .radius(h / 2.0)
+        .fill(if on { t.accent_solid } else { t.border_subtle })
+        .border(1.0, if on { t.accent_solid } else { t.text_secondary })
+        .a11y_hidden()
+        .child(
+            el().key(format!("{key}/knob"))
+                .size(knob, knob)
+                .absolute(if on { w - knob - inset } else { inset }, inset - 1.0)
+                .radius(knob / 2.0)
+                .fill(if on { t.on_accent } else { t.text_secondary }),
+        );
+    row()
+        .key(key)
+        .role("switch")
+        .label(format!("{label}. {description}"))
+        .checked(on)
+        .focusable(true)
+        .w_full()
+        .min_h(52.0)
+        .px(space::S4)
+        .py(space::S3)
+        .center_y()
+        .gap(space::S4)
+        .radius(radius::MD)
+        .hover_fill(t.bg_elevated)
+        .press_fill(t.border_subtle)
+        .on_press(flip)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .a11y_hidden()
+                .child(text(label).font(ty::base(600.0)).color(t.text_primary))
+                .child(
+                    text(description)
+                        .font(ty::sm(400.0))
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        )
+        .child(switch)
 }

@@ -1,6 +1,6 @@
 //! Obviously fake demo data that drives the UI until the Studica API is mapped: one school week
-//! in the shape of `studica_core::model`, a change log exercising every `ScheduleEvent`
-//! variant, and a placeholder QR bit matrix. Subjects are generic, teachers are three-letter
+//! in the shape of `studica_core::model` and a change log exercising every `ScheduleEvent`
+//! variant. (The sign-in demo's fake MitID flow lives in `ui::login_flow`.) Subjects are generic, teachers are three-letter
 //! initials, and no real names appear anywhere.
 
 use crate::app::ChangeEntry;
@@ -250,59 +250,6 @@ pub fn build(monday: Date, now: DateTime) -> Demo {
     }
 }
 
-/// A placeholder 33×33 QR-shaped bit matrix (finder, timing and alignment patterns plus
-/// pseudo-random data). It does not encode anything and will not scan; `mitid-auth` supplies
-/// the real matrix.
-pub fn fake_qr() -> Vec<Vec<bool>> {
-    const N: usize = 33;
-    let mut grid = vec![vec![false; N]; N];
-    let mut seed: u32 = 0x2f6e_2b1d;
-    for row in grid.iter_mut() {
-        for cell in row.iter_mut() {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            *cell = seed & 0b100 != 0;
-        }
-    }
-    let mut stamp = |x0: usize, y0: usize, size: usize, f: fn(usize, usize, usize) -> bool| {
-        for dy in 0..size {
-            for dx in 0..size {
-                if let Some(cell) = grid.get_mut(y0 + dy).and_then(|r| r.get_mut(x0 + dx)) {
-                    *cell = f(dx, dy, size);
-                }
-            }
-        }
-    };
-    let finder = |dx: usize, dy: usize, size: usize| {
-        let edge = dx == 0 || dy == 0 || dx == size - 1 || dy == size - 1;
-        let core = (2..=4).contains(&dx) && (2..=4).contains(&dy);
-        edge || core
-    };
-    let alignment = |dx: usize, dy: usize, size: usize| {
-        let edge = dx == 0 || dy == 0 || dx == size - 1 || dy == size - 1;
-        edge || (dx == 2 && dy == 2)
-    };
-    let clear = |_: usize, _: usize, _: usize| false;
-    // Separators first, then the finder patterns on top.
-    stamp(0, 0, 8, clear);
-    stamp(N - 8, 0, 8, clear);
-    stamp(0, N - 8, 8, clear);
-    stamp(0, 0, 7, finder);
-    stamp(N - 7, 0, 7, finder);
-    stamp(0, N - 7, 7, finder);
-    stamp(N - 9, N - 9, 5, alignment);
-    for i in 8..N - 8 {
-        if let Some(cell) = grid.get_mut(6).and_then(|r| r.get_mut(i)) {
-            *cell = i % 2 == 0;
-        }
-        if let Some(cell) = grid.get_mut(i).and_then(|r| r.get_mut(6)) {
-            *cell = i % 2 == 0;
-        }
-    }
-    grid
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,14 +303,5 @@ mod tests {
                 .iter()
                 .any(|l| l.time.start <= fixed_now() && fixed_now() < l.time.end)
         );
-    }
-
-    #[test]
-    fn fake_qr_is_square_with_finder_corners() {
-        let qr = fake_qr();
-        assert_eq!(qr.len(), 33);
-        assert!(qr.iter().all(|r| r.len() == 33));
-        assert!(qr[0][0] && qr[0][6] && qr[6][0] && qr[3][3]);
-        assert!(!qr[1][1] && !qr[7][7]);
     }
 }

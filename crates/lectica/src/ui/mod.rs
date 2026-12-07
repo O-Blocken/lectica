@@ -5,7 +5,9 @@ pub mod assignments;
 pub mod changes;
 pub mod detail;
 pub mod login;
+pub mod login_flow;
 pub mod schedule;
+pub mod settings;
 pub mod shell;
 pub mod theme;
 pub mod widgets;
@@ -28,6 +30,7 @@ fn main_view(s: &App, t: &Theme) -> El {
         View::Schedule => schedule::schedule(s, t),
         View::Assignments => assignments::assignments(t),
         View::Changes => changes::changes(s, t),
+        View::Settings => settings::settings(s, t),
     };
     let content = col()
         .grow(1.0)

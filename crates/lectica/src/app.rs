@@ -2,10 +2,15 @@
 //! methods. Nothing here touches Rune's element tree, so navigation and keyboard rules are unit
 //! tested directly.
 
+use crate::backend::{BackendCommand, BackendConnection, BackendEvent, SnapshotData};
 use crate::demo;
+use crate::platform::notify::NotificationDispatcher;
+use crate::platform::tray::TrayController;
+use crate::settings::Settings;
 use crate::timeline;
+pub use crate::ui::login_flow::{Login, LoginStep};
 use jiff::civil::{Date, DateTime};
-use rune::{Key, KeyEvent, Mods, TextEdit, Tx};
+use rune::{Key, KeyEvent, Mods, Tx};
 use std::time::Duration;
 use studica_core::model::{Lesson, LessonId, Priority, ScheduleEvent, ScheduleSnapshot};
 
@@ -23,9 +28,12 @@ pub enum View {
     Schedule,
     Assignments,
     Changes,
+    /// Reached from the sidebar's Settings button; has no shortcut number.
+    Settings,
 }
 
 impl View {
+    /// The numbered primary views (Settings is reached from the utility strip).
     pub const ALL: [View; 3] = [View::Schedule, View::Assignments, View::Changes];
 
     pub fn title(self) -> &'static str {
@@ -33,19 +41,21 @@ impl View {
             View::Schedule => "Schedule",
             View::Assignments => "Assignments",
             View::Changes => "Changes",
+            View::Settings => "Settings",
         }
     }
 
-    pub fn shortcut(self) -> char {
+    pub fn shortcut(self) -> Option<char> {
         match self {
-            View::Schedule => '2',
-            View::Assignments => '3',
-            View::Changes => '4',
+            View::Schedule => Some('2'),
+            View::Assignments => Some('3'),
+            View::Changes => Some('4'),
+            View::Settings => None,
         }
     }
 
     pub fn from_shortcut(c: char) -> Option<View> {
-        View::ALL.into_iter().find(|v| v.shortcut() == c)
+        View::ALL.into_iter().find(|v| v.shortcut() == Some(c))
     }
 
     pub fn key(self) -> &'static str {
@@ -53,6 +63,7 @@ impl View {
             View::Schedule => "nav/schedule",
             View::Assignments => "nav/assignments",
             View::Changes => "nav/changes",
+            View::Settings => "settings",
         }
     }
 }
@@ -67,26 +78,16 @@ pub enum Mode {
 pub enum Session {
     Active,
     Expired,
+    /// The user chose Sign out; the backend drops the stored credentials.
+    SignedOut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoginStep {
-    Username,
-    Qr,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoginError {
-    /// `security-check.stil.dk` challenged the request (VPN/proxy/bot heuristics).
-    BotCheck,
-}
-
-pub struct Login {
-    pub step: LoginStep,
-    pub username: TextEdit,
-    pub error: Option<LoginError>,
-    /// Dark = `true`; the QR frame `mitid-auth` will stream, row by row.
-    pub qr: Vec<Vec<bool>>,
+pub enum SyncStatus {
+    Idle,
+    Syncing,
+    Paused,
+    Failed,
 }
 
 /// One detected change with the moment the poller noticed it.
@@ -118,6 +119,18 @@ pub struct App {
     pub last_sync: Option<DateTime>,
     pub session: Session,
     pub login: Login,
+    pub settings: Settings,
+    /// The view Settings returns to on Escape or Back.
+    pub settings_from: View,
+    pub sync_status: SyncStatus,
+    pub last_error: Option<String>,
+    backend: Option<BackendConnection>,
+    tray: Option<TrayController>,
+    notifications: NotificationDispatcher,
+    applied_settings: Settings,
+    unseen_change_ids: Vec<i64>,
+    sign_out_sent: bool,
+    resume_needed: bool,
 }
 
 impl Default for App {
@@ -153,13 +166,47 @@ impl App {
             selected: None,
             last_sync: timeline::add_minutes(now, -8),
             session: Session::Active,
-            login: Login {
-                step: LoginStep::Username,
-                username: TextEdit::new(""),
-                error: None,
-                qr: demo::fake_qr(),
-            },
+            login: Login::new(),
+            settings: Settings::default(),
+            settings_from: View::Schedule,
+            sync_status: SyncStatus::Idle,
+            last_error: None,
+            backend: None,
+            tray: None,
+            notifications: NotificationDispatcher::default(),
+            applied_settings: Settings::default(),
+            unseen_change_ids: Vec::new(),
+            sign_out_sent: false,
+            resume_needed: false,
         }
+    }
+
+    /// Build live UI state from the cache before the worker's first fetch.
+    pub fn with_backend(
+        initial: SnapshotData,
+        settings: Settings,
+        connection: BackendConnection,
+        tray: Option<TrayController>,
+        notifications: NotificationDispatcher,
+    ) -> App {
+        let mut app = App::live_demo();
+        app.apply_settings(settings.clone());
+        app.applied_settings = settings;
+        app.backend = Some(connection);
+        app.tray = tray;
+        app.notifications = notifications;
+        app.apply_snapshot(initial);
+        app
+    }
+
+    /// Adopts loaded preferences: the remembered Week/Day mode applies at once.
+    pub fn apply_settings(&mut self, settings: Settings) {
+        self.mode = if settings.week_view {
+            Mode::Week
+        } else {
+            Mode::Day
+        };
+        self.settings = settings;
     }
 
     // --- Navigation -------------------------------------------------------------------
@@ -176,6 +223,28 @@ impl App {
                 self.anchor = timeline::school_day(self.anchor);
             }
         }
+        // The toggle is the remembered preference too, so the backend persists it.
+        self.settings.week_view = mode == Mode::Week;
+    }
+
+    /// Opens Settings, remembering where Escape returns to.
+    pub fn open_settings(&mut self) {
+        if self.view != View::Settings {
+            self.settings_from = self.view;
+        }
+        self.view = View::Settings;
+        self.selected = None;
+    }
+
+    /// Leaves Settings for the view it was opened from.
+    pub fn close_settings(&mut self) {
+        if self.view == View::Settings {
+            self.view = self.settings_from;
+        }
+    }
+
+    pub fn toggle_sidebar(&mut self) {
+        self.settings.sidebar_collapsed = !self.settings.sidebar_collapsed;
     }
 
     /// Previous (`-1`) or next (`1`) week or day, following the Week | Day toggle.
@@ -246,31 +315,184 @@ impl App {
             .count()
     }
 
-    // --- Sync (stubbed) -----------------------------------------------------------------
+    // --- Background sync and OS state ------------------------------------------------------
 
-    /// Stand-in for "force a background sync": stamps the last-synced time with `now`.
+    /// Ask the worker for an immediate sync. Fixed demo scenes retain their local stand-in.
     pub fn request_sync(&mut self) {
-        self.last_sync = Some(self.now);
+        let Some(backend) = self.backend.as_ref() else {
+            self.last_sync = Some(self.now);
+            return;
+        };
+        if self.session != Session::Active {
+            return;
+        }
+        if backend.send(BackendCommand::SyncNow) {
+            self.sync_status = SyncStatus::Syncing;
+            self.last_error = None;
+        }
     }
 
-    // --- Login ---------------------------------------------------------------------------
-
-    pub fn login_continue(&mut self) {
-        self.login.error = None;
-        self.login.step = LoginStep::Qr;
+    pub fn set_notifications_paused(&mut self, paused: bool) {
+        self.settings.notifications_paused = paused;
+        self.applied_settings = self.settings.clone();
+        if let Some(backend) = &self.backend {
+            backend.send(BackendCommand::SetNotificationsPaused(paused));
+        }
     }
 
-    pub fn login_back(&mut self) {
-        self.login.step = LoginStep::Username;
+    pub fn shutdown_backend(&mut self) {
+        if let Some(backend) = &self.backend {
+            backend.send(BackendCommand::Shutdown);
+        }
     }
 
-    pub fn login_dismiss_error(&mut self) {
-        self.login.error = None;
+    fn queue_settings_save(&mut self) {
+        self.applied_settings = self.settings.clone();
+        if let Some(backend) = &self.backend {
+            backend.send(BackendCommand::SettingsChanged(self.settings.clone()));
+        }
     }
 
-    pub fn open_login(&mut self) {
-        self.screen = Screen::Login;
-        self.selected = None;
+    fn apply_snapshot(&mut self, data: SnapshotData) {
+        self.unseen_change_ids = data.unseen_high_priority_ids();
+        self.snapshot = data.snapshot;
+        self.changes = data
+            .changes
+            .into_iter()
+            .map(|entry| ChangeEntry {
+                detected_at: entry.detected_at,
+                event: entry.event,
+            })
+            .collect();
+        self.last_sync = data.last_sync;
+        // A queued pre-sign-out snapshot must not undo the user's explicit transition.
+        if self.session != Session::SignedOut {
+            self.session = Session::Active;
+            self.resume_needed = false;
+            self.sign_out_sent = false;
+            self.notifications.session_restored();
+        }
+        self.sync_status = SyncStatus::Idle;
+        self.last_error = None;
+    }
+
+    fn drain_backend(&mut self) -> bool {
+        let mut events = Vec::new();
+        let mut disconnected = false;
+        if let Some(backend) = self.backend.as_mut() {
+            loop {
+                match backend.try_event() {
+                    Ok(event) => events.push(event),
+                    Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
+                    Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let mut changed = false;
+        for event in events {
+            match event {
+                BackendEvent::SyncStarted => {
+                    self.sync_status = SyncStatus::Syncing;
+                    changed = true;
+                }
+                BackendEvent::Snapshot(data) => {
+                    self.apply_snapshot(data);
+                    changed = true;
+                }
+                BackendEvent::Notifications(notifications) => {
+                    self.notifications
+                        .schedule(&notifications, self.settings.notifications_paused);
+                }
+                BackendEvent::SyncFailed { error, retry_in } => {
+                    self.sync_status = SyncStatus::Failed;
+                    self.last_error = Some(format!(
+                        "{error}; retrying in {} seconds",
+                        retry_in.as_secs()
+                    ));
+                    changed = true;
+                }
+                BackendEvent::SessionExpired => {
+                    self.session = Session::Expired;
+                    self.sync_status = SyncStatus::Paused;
+                    self.resume_needed = true;
+                    self.notifications.session_expired();
+                    changed = true;
+                }
+                BackendEvent::SignedOut => {
+                    self.session = Session::SignedOut;
+                    self.sync_status = SyncStatus::Paused;
+                    self.resume_needed = true;
+                    changed = true;
+                }
+                BackendEvent::SettingsApplied(settings) => {
+                    self.applied_settings = settings;
+                }
+                BackendEvent::Error(error) => {
+                    self.sync_status = SyncStatus::Failed;
+                    self.last_error = Some(error);
+                    changed = true;
+                }
+            }
+        }
+        if disconnected {
+            self.backend = None;
+            self.sync_status = SyncStatus::Failed;
+            self.last_error = Some("background runtime disconnected".to_owned());
+            changed = true;
+        }
+        changed
+    }
+
+    fn sync_session_with_backend(&mut self) {
+        match self.session {
+            Session::SignedOut if !self.sign_out_sent => {
+                if let Some(backend) = &self.backend {
+                    backend.send(BackendCommand::SignOut);
+                }
+                self.sign_out_sent = true;
+                self.resume_needed = true;
+                self.sync_status = SyncStatus::Paused;
+            }
+            Session::Active if self.resume_needed => {
+                if let Some(backend) = &self.backend
+                    && backend.send(BackendCommand::Resume)
+                {
+                    self.sync_status = SyncStatus::Syncing;
+                }
+                self.resume_needed = false;
+                self.sign_out_sent = false;
+            }
+            _ => {}
+        }
+    }
+
+    fn mark_visible_changes_seen(&mut self) {
+        if self.view != View::Changes || self.unseen_change_ids.is_empty() {
+            return;
+        }
+        let ids = std::mem::take(&mut self.unseen_change_ids);
+        let sent = self
+            .backend
+            .as_ref()
+            .is_some_and(|backend| backend.send(BackendCommand::MarkSeen(ids.clone())));
+        if !sent && self.backend.is_some() {
+            self.unseen_change_ids = ids;
+        }
+    }
+
+    fn update_tray(&mut self) {
+        if let Some(tray) = self.tray.as_mut() {
+            tray.update(
+                &self.snapshot,
+                self.now,
+                self.session,
+                !self.unseen_change_ids.is_empty(),
+                self.settings.notifications_paused,
+            );
+        }
     }
 
     // --- Keyboard (DESIGN §8) ---------------------------------------------------------------
@@ -279,7 +501,13 @@ impl App {
     /// `R` sync, `Esc` close the slide-over. Returns whether the key was consumed. Rune only
     /// offers keys here that no focused control (a text field, say) took first.
     pub fn handle_key(&mut self, ev: &KeyEvent) -> bool {
-        if self.screen != Screen::Main {
+        if self.screen == Screen::Login {
+            // Escape backs out of a pending challenge or error banner.
+            let busy = self.login.kind().is_some() || self.login.error.is_some();
+            if ev.key == Key::Escape && busy {
+                self.login_back();
+                return true;
+            }
             return false;
         }
         let plain = ev.mods == Mods::default()
@@ -289,7 +517,16 @@ impl App {
                     ..Mods::default()
                 };
         match &ev.key {
-            Key::Escape => self.close_detail(),
+            Key::Escape => {
+                if self.close_detail() {
+                    return true;
+                }
+                if self.view == View::Settings {
+                    self.close_settings();
+                    return true;
+                }
+                false
+            }
             Key::Left | Key::Right if ev.mods == Mods::default() => {
                 if self.view != View::Schedule || self.selected.is_some() {
                     return false;
@@ -344,11 +581,16 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
     app.handle_key(ev)
 }
 
-/// `AppSpec::poll`: follows the system clock once a minute (only when the app runs on it).
-/// A resting window does nothing between wakes, and the view only rebuilds when the minute
-/// actually changed.
-pub fn poll(app: &mut App, _t: f64, tx: &mut Tx) -> bool {
-    let changed = app.tick();
+/// `AppSpec::poll`: drains backend events and follows the system clock once a minute. The view
+/// rebuilds only for actual state changes; OS tray updates are de-duplicated by TrayController.
+pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
+    let changed = app.tick() | app.login_tick(t, tx) | app.drain_backend();
+    if app.settings != app.applied_settings {
+        app.queue_settings_save();
+    }
+    app.sync_session_with_backend();
+    app.mark_visible_changes_seen();
+    app.update_tray();
     if app.clock == Clock::System {
         let secs = 60 - u64::from(system_now().second().unsigned_abs());
         tx.wake_after(Duration::from_secs(secs.clamp(1, 60)));

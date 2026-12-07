@@ -2,7 +2,7 @@
 //! Lesson blocks carry the diff states of DESIGN §2: cancelled, room/time changed, added and
 //! the muted minor-change badge, plus the live "now" line and the current-lesson highlight.
 
-use super::theme::{Theme, radius, space, ty};
+use super::theme::{CURRENT_MIX, Theme, radius, space, ty};
 use super::widgets::{Glyph, badge, dot, glyph, muted_badge};
 use crate::app::{App, Mode};
 use crate::timeline::{self, Marks, Placed};
@@ -62,7 +62,7 @@ fn day_headers(s: &App, t: &Theme, days: &[Date]) -> El {
                 .size(24.0, 24.0)
                 .center()
                 .radius(12.0)
-                .fill(t.accent_primary)
+                .fill(t.accent_solid)
                 .child(
                     text(d.day().to_string())
                         .font(ty::sm(700.0))
@@ -139,7 +139,7 @@ fn grid<'a>(
                 .px(5.0)
                 .center()
                 .radius(radius::SM)
-                .fill(t.accent_primary)
+                .fill(t.accent_solid)
                 .pin(None, Some(now_y - 8.0), Some(4.0), None)
                 .child(
                     text(timeline::clock(s.now))
@@ -290,7 +290,7 @@ fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> 
     if current {
         look.border = t.accent_primary;
         look.border_w = 1.5;
-        look.fill = look.fill.mix(t.accent_primary, 0.14);
+        look.fill = look.fill.mix(t.accent_primary, CURRENT_MIX);
     }
     look
 }
@@ -365,7 +365,11 @@ fn lesson_block(
         } else {
             ty::sm(650.0)
         })
-        .color(t.text_primary)
+        .color(if cancelled {
+            t.text_secondary
+        } else {
+            t.text_primary
+        })
         .truncate()
         .grow(1.0)
         .min_w(0.0);
@@ -402,20 +406,29 @@ fn lesson_block(
     // Badges: the change that matters most first.
     let mut badges: Vec<(El, usize)> = Vec::new();
     if cancelled {
-        badges.push((badge("Cancelled", t.status_cancelled), 9));
+        badges.push((
+            badge("Cancelled", t.status_cancelled, t.status_cancelled_text),
+            9,
+        ));
     }
     if marks.added {
-        badges.push((badge("NEW", t.status_added), 3));
+        badges.push((badge("NEW", t.status_added, t.status_added_text), 3));
     }
     if let Some(d) = &marks.room_delta {
-        badges.push((badge(d, t.status_changed), d.chars().count()));
+        badges.push((
+            badge(d, t.status_changed, t.status_changed_text),
+            d.chars().count(),
+        ));
     }
     if let Some(d) = if detailed {
         &marks.time_delta
     } else {
         &marks.time_short
     } {
-        badges.push((badge(d, t.status_changed), d.chars().count()));
+        badges.push((
+            badge(d, t.status_changed, t.status_changed_text),
+            d.chars().count(),
+        ));
     }
     if let Some(d) = &marks.teacher_delta {
         let label = format!("Teacher: {d}");
@@ -481,8 +494,8 @@ fn lesson_block(
             }
             top = top.child(r2);
         }
-        // Cancelled lessons fade to 50%, but their red pill below stays at full strength.
-        content = content.child(top.opacity(if cancelled { 0.5 } else { 1.0 }));
+        // Cancelled lessons dim to the secondary ink (struck through, with the red pill below).
+        content = content.child(top);
         if rows >= 3 {
             let mut bottom = row().center_y().gap(space::S1).mt(4.0);
             let mut budget = if homework.is_some() {
@@ -503,10 +516,6 @@ fn lesson_block(
             content = content.child(bottom);
         }
     }
-    if detailed && cancelled {
-        // Day view: fade everything but the pill (already first among the badges).
-        content = content.opacity(1.0);
-    }
 
     col()
         .key(format!("lesson/{}", id.0))
@@ -521,7 +530,7 @@ fn lesson_block(
         .radius(radius::MD)
         .fill(look.fill)
         .border(look.border_w, look.border)
-        .hover_fill(look.fill.mix(Color::WHITE, 0.05))
+        .hover_fill(look.fill.mix(Color::WHITE, 0.03))
         .press_fill(look.fill.mix(Color::BLACK, 0.12))
         .on_press(move |s: &mut App| s.select(id.clone()))
         .child(
@@ -538,5 +547,5 @@ fn homework_chip(t: &Theme) -> El {
         .center_y()
         .gap(space::S1)
         .child(glyph(Glyph::Book, 13.0, t.homework))
-        .child(text("Homework").font(ty::xs(600.0)).color(t.homework))
+        .child(text("Homework").font(ty::xs(600.0)).color(t.homework_text))
 }
