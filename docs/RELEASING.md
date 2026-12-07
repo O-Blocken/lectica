@@ -43,8 +43,9 @@ the release may contain tokens, CPR numbers, real names or raw API captures.
 
 - [ ] Bump `version` in `[workspace.package]` (root `Cargo.toml`); `cargo check` to
       refresh `Cargo.lock`.
-- [ ] Fill in `CHANGELOG.md` (it starts empty): dated `## x.y.z` sections with
-      user-facing changes, grouped Added/Changed/Fixed.
+- [ ] Fill in `CHANGELOG.md`: move the entries under `## Unreleased` into a dated
+      `## x.y.z` section, keeping the Added/Changed/Fixed/Security groups and dropping
+      the `Unreleased` heading until the next cycle.
 - [ ] Update `docs/ARCHITECTURE.md` if anything structural changed since the last
       commit; `docs/IDEA.md`/`docs/DESIGN.md` scope markers if the release moves a
       feature across the v1.0/v1.1 line.
