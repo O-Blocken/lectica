@@ -26,6 +26,7 @@
 | `docs/screenshots/linux-week.png`, `docs/screenshots/linux-detail.png` | Ubuntu verification screenshots | The `week` and `detail` demo scenes, rendered at scale 1 with Mesa software Vulkan |
 | `docs/IDEA.md` | Product spec and the project's only roadmap: problem, vision, principles, v1.0 / v1.1+ features, open risks | Written |
 | `docs/RELEASING.md` | Release checklist: gates, version bump, changelog, build, package, smoke test, tag, GitHub release with checksums | Written |
+| `docs/USER_GUIDE.md` | End-user guide and privacy notice in English and Danish: features, installation, MitID login, local storage and retention, sign-out, notifications, autostart, troubleshooting and data-flow statement | Written; verified against the current app, OS paths, installer and cache retention rules |
 | `docs/DESIGN.md` | UI and visual design spec: tokens, themes, dashboard widgets, share configs, views, tray, shortcuts; follows IDEA.md's release targets | Written (draft) |
 | `docs/research/STUDICA_API.md` | Notes from reverse-engineering the Studica API | Capture procedure, auth model (KMD OAuth2 code + PKCE, bearer + school-code headers), mapped endpoints, Lectica's school/student bootstrap selection and its remaining ambiguity, unmapped areas (assignments, absence overview, refresh-token lifetime), fixture commands |
 | `docs/research/MITID_PROTOCOL.md` | MitID protocol as implemented in `mitid-auth`: the 28-hop login chain, steps, sources and licences, what the capture verified, what still needs a live test | Written |
