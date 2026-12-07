@@ -33,7 +33,8 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
 ### v1.0 — Christmas Release (MVP)
 
 - **Native MitID Login (`mitid-auth`):**
-  - Pure-HTTP Unilogin + MitID SRP-6a handshake.
+  - Pure-HTTP Studica (KMD identity, OAuth2 code + PKCE) -> Unilogin -> NemLog-in -> MitID chain, with the MitID SRP-6a handshake. Sessions renew with the refresh token, so MitID is only needed again when it expires.
+  - v1.0 supports the MitID route only. Studica's "Studica Login" route is deferred (see v1.1+).
   - Native alternating QR code rendered directly inside Rune (username only, zero password handling).
   - Explicit detection and clear guidance if STIL's `security-check.stil.dk` bot challenge triggers (e.g., VPN active).
 - **System Tray & Background Poller (`studica-core`):**
@@ -52,6 +53,10 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - Single filterable list sorted by actual due date, pulling together homework and hand-ins.
 
 ### v1.1+ — Post-Launch Enhancements
+
+- **School-Portal Login ("Studica Login"):**
+  - Studica's school-email route redirects to each school's own identity provider (AD FS, Entra ID or similar), each with its own login pages and a password prompt.
+  - Needs per-provider handling and a decision on how Lectica treats school passwords (it never asks for or stores a password in v1.0).
 
 - **Absence Analytics & "What-If" Calculator:**
   - Unified dashboard combining total absence, per-subject percentages, and warning thresholds.

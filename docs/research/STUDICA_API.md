@@ -1,135 +1,207 @@
 # Studica API research notes
 
-This file will include the results of exploring the Studica endpoints.
+> **Status: schedule/auth mapped from sanitized captures, not from public documentation.** Only
+> sanitized copies of the school-portal and full-MitID captures were inspected. Shape probes
+> printed key names, types, formats, enum-like values and joins, never lesson text or names.
+> Tests use loopback mocks and anonymised fixtures, never live Studica.
 
-> **Status: UNMAPPED.** The Studica API (`app.studica.dk`, by KMD) is undocumented and has not
-> been captured yet. Nothing in the codebase names a Studica endpoint; `crates/studica-api`
-> contains only the request plumbing (`StudicaClient`, `Session`, `ApiError`) and a test-only
-> double. This file becomes the endpoint map as soon as the live capture below lands.
+`crates/studica-api` implements OAuth/token exchange, bearer requests and the typed calls below.
+`crates/studica-core::StudicaSource` turns a student's `SessionPlan` into lessons.
+Assignments/homework and absence-overview endpoints remain unmapped.
 
-## What is unknown (and why we capture)
+## Capture and sanitize
 
-| Question | Why it matters | Where it is raised |
-| --- | --- | --- |
-| Cookie session, bearer token, or both? | `Session` supports either; the client sends both when present | this file |
-| Session lifetime / refresh: is there a refresh token, or is MitID re-auth forced? | Poller pause/resume policy | `docs/IDEA.md` (Open Questions: Token Lifespan & Refresh) |
-| Does the Studica -> Unilogin -> MitID chain differ per school (e.g. Microsoft Entra ID)? | Login flow support | `docs/IDEA.md` (School-Specific Variations) |
-| Endpoint paths, query/body parameter names, JSON shapes | Everything in `crates/studica-api/src/models/` | this file |
-| KMD schema drift (unversioned internal JSON) | Defensive deserialization and fixture tests | `docs/IDEA.md` (KMD Schema Drift) |
+Raw HARs contain passwords, tokens and personal data. Keep them outside the repository and never
+open them in an editor or paste them into chat. Firefox/LibreWolf: enable **Persist Logs** in the
+Network gear menu; Chrome/Edge: enable **Preserve log**. Disable cache before login and do not
+pause on debugger statements during MitID approval.
 
-The MitID/Unilogin side of the login is protocol work, not API work: follow the live-capture
-checklist in [`MITID_PROTOCOL.md`](MITID_PROTOCOL.md) (sections A-D, items 1-21) for the
-redirect chain, `aux` extraction, SRP/finalization and the STIL bot challenge. This file only
-covers the Studica API surface (authenticated XHR/fetch traffic) and how to handle the capture.
+Capture (1) the full Studica -> KMD -> Unilogin -> NemLog-in -> MitID -> Studica login, following
+[`MITID_PROTOCOL.md`](MITID_PROTOCOL.md), and (2) schedule browsing plus assignments and absence.
+The current captures omit assignments and absence, so another capture is needed for those pages.
 
-## Live capture procedure (for the human)
-
-Capture **two** HAR files. Save them **outside the repository**, e.g.
-`%LOCALAPPDATA%\lectica-capture\` on Windows or `~/.cache/lectica-capture/` on Linux and macOS.
-Raw HARs contain session tokens and personal data and must never be committed or pasted
-anywhere (`scripts/har_tool.py` refuses to write inside a git working tree for this reason).
-
-### Browser setup (Chrome or Edge)
-
-1. Start logged out: log out of Studica (if logged in) and clear cookies for `app.studica.dk`
-   so the capture starts from a clean state.
-2. DevTools -> **Network** tab: enable **Preserve log** and **Disable cache**.
-3. Keep throttling at "No throttling" - we want realistic timing values.
-
-### Capture A: the full login
-
-4. From the logged-out state, record the whole chain: Studica login -> Unilogin -> MitID
-   (approve in the MitID app) -> back to the Studica dashboard.
-5. Also capture one **cancellation/expiry** if safe (cancel in the MitID app), so failure
-   statuses are visible too.
-6. Answer the login-side checklist items in
-   [`MITID_PROTOCOL.md`](MITID_PROTOCOL.md) from the same capture (redirect chain, cookie
-   **names** per hop, `aux`, PKCE fields, code exchange, final Studica session cookie/token).
-   Record names, types and lengths only - never live values.
-
-### Capture B: the API surface
-
-7. With the fresh session, browse and record:
-   - schedule for **this week**;
-   - schedule for **next week** (a second window exercises date/week parameters);
-   - one **lesson detail** that has a note and homework;
-   - **assignments** (list and, if cheap, one detail);
-   - **absence** overview.
-8. Take note of the **session lifetime**: after the capture, keep the tab open and watch when
-   requests start failing (401, redirect to login, or an HTML page where JSON was expected).
-   Record roughly how long the session lasted and whether anything refreshed it silently.
-9. Save both HARs in the outside-repo directory from step 0.
-
-### From capture to artifacts
-
-All commands run from the repository root (Python 3.11+, standard library only):
+Run from the repository root, with `HAR` set to an outside-repo directory:
 
 ```bash
-# 1. Redact secrets and personal data (cookies, Authorization, tokens, JWT-shaped values,
-#    names, emails, CPR-like numbers -> stable pseudonyms). Prints counts only.
-python -I scripts/har_tool.py sanitize HAR/login.har HAR/login-sanitized.har
-python -I scripts/har_tool.py sanitize HAR/browse.har HAR/browse-sanitized.har
-
-# 2. Endpoint inventory -> paste the markdown output straight into the table below.
-python -I scripts/har_tool.py inventory HAR/login-sanitized.har
-python -I scripts/har_tool.py inventory HAR/browse-sanitized.har
-
-# 3. Extract anonymised response bodies for fixtures/ (from the SANITISED capture):
-python -I scripts/har_tool.py fixture HAR/browse-sanitized.har \
-    --match 'schedule' --allow-repo fixtures/schedule-current-week.json
+python -I scripts/har_tool.py sanitize \
+  --pii '<your surname>' --pii '<your first name>' \
+  --pii '<school-domain-label>' --pii '<school-IdP-name>' \
+  HAR/login.har HAR/har-sanitized/login.har
+python -I scripts/har_tool.py sanitize \
+  --pii '<your surname>' --pii '<your first name>' \
+  --pii '<school-domain-label>' --pii '<school-IdP-name>' \
+  HAR/browse.har HAR/har-sanitized/browse.har
+python -I scripts/har_tool.py inventory HAR/har-sanitized/login.har
+python -I scripts/har_tool.py inventory HAR/har-sanitized/browse.har
 ```
 
-`HAR/` above stands for the outside-repo capture directory from step 0.
+`sanitize` redacts cookies, authorization headers, tokens, codes, state/nonce/verifier/challenge
+values, JWT-shaped values and credential forms, and pseudonymises names, emails and CPR-shaped
+values. `inventory` prints endpoint tables, type-only JSON shapes and redirect parameter names.
+Review sanitized output with count-only checks before inspecting shapes. Never fixture a raw HAR.
 
-What the tool does and does not do:
+## OAuth2 and session mapping
 
-- **`sanitize`** keeps structure - URLs with secret params blanked, methods, statuses, timings,
-  content types - and replaces cookie/Set-Cookie/Authorization values, secret-looking keys and
-  values (tokens, codes, state/nonce/csrf/verifier/challenge, JWT-shaped and long base64/hex
-  strings), names, emails and CPR-like numbers. Binary bodies are replaced wholesale. The
-  summary it prints contains counts only, never values. Review the output once before sharing.
-- **`inventory`** prints the request table (ids templated as `{id}`/`{uuid}`/`{date}`),
-  de-duplicated JSON key-shape skeletons (types only) and the redirect chain with query
-  parameter names only. Safe to paste here.
-- **`fixture`** extracts one JSON response body and anonymises it for `fixtures/`
-  (see [`../fixtures/README.md`](../fixtures/README.md)). It refuses to write inside a git
-  working tree unless `--allow-repo` is passed - pass it only for this final, anonymised output.
+The captured application is a public OAuth2 authorization-code + PKCE client at KMD AD FS.
 
-Pseudonyms and hashed ids are deterministic, so the same name or id maps to the same fake
-across runs and files - structure stays testable, values stay private.
-
-## Endpoint table (to fill from `inventory` output)
-
-Paste the inventory table here, then add columns by hand as the semantics become clear.
-Do not invent rows.
-
-| Method | Host | Path | Status | Content-Type | Params (names, types) | Meaning | Model (planned) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| _e.g. GET_ | _app.studica.dk_ | `/api/schedule/{date}` | 200 | application/json | `week: int` | _what the caller sees_ | `models::schedule` |
-
-## Response JSON shapes (to fill)
-
-Paste the per-endpoint skeletons from the `inventory` output into fenced code blocks here, then
-annotate which fields map to `studica-core`'s `Lesson`/`ScheduleEvent` model. Remember
-`#[serde(default)]` on every volatile field when the DTOs land in `crates/studica-api/src/models/`.
-
-## Session and auth mapping (to fill)
-
-| Question | Answer from the capture |
+| Item | Evidence / client behaviour |
 | --- | --- |
-| Auth mechanism (cookie / bearer / both) | |
-| Cookie names sent to `app.studica.dk` | |
-| Token location (cookie value / `Authorization` header / body field) | |
-| Session lifetime observed | |
-| Refresh behavior (silent refresh token? forced MitID re-auth?) | |
-| 401 vs redirect-to-login behavior on expiry | |
-| CSRF/state requirements on mutating requests | |
+| Authorize endpoint | `GET https://identity.kmd.dk/adfs/oauth2/authorize/` |
+| Token endpoint | `POST https://identity.kmd.dk/adfs/oauth2/token/` |
+| Public client ID | `ed38c47c-562e-4887-bd79-945ba90b22d5` (application ID, not a user/school ID) |
+| Redirect URI / callback | `https://app.studica.dk/` then `https://app.studica.dk/?code&state` |
+| Response type / scope | `code`; `openid allatclaims urn:KMD-Studica-api.prod/user_impersonation` |
+| Resource | `urn:KMD-Studica-api.prod` |
+| MitID route | `domain_hint=unilogin-idp-prod`; no `login_hint` on this route |
+| Authorize parameters | `nonce`, `redirect_uri`, `scope`, `code_challenge`, `code_challenge_method`, `state`, `domain_hint`, `client_id`, `response_type` |
+| Code-exchange form | `client_id`, `code`, `code_verifier`, `grant_type=authorization_code`, `redirect_uri` |
+| Refresh form | Standard `grant_type=refresh_token`, `refresh_token`, `client_id`; no refresh request was captured |
+| Token response | `access_token`, `expires_in=3600`, `id_token`, `refresh_token`, `refresh_token_expires_in`, `resource`, `scope`, `token_type` |
+| Refresh-token lifetime | **Unknown.** The sanitizer redacted `refresh_token_expires_in`; the client parses a numeric string or number, otherwise stores no refresh expiry |
+| PKCE | The client generates a 48-byte verifier and S256 SHA-256 challenge. The captured method value was redacted, so S256 is a client requirement, not a readable captured value |
 
-## Definition of done for this file
+The caller retains `AuthorizeRequest::state()` and `nonce()` and validates callback state.
+`TokenSet::session()` creates the `Session` bearer used by `StudicaClient`. Refresh retains the old
+refresh token if the provider omits a replacement. Refresh `invalid_grant` maps to
+`AuthError::RefreshTokenExpired`, telling the app to run MitID again. Provider descriptions,
+tokens and verifier/state/nonce values are absent from errors and `Debug` output.
 
-- [ ] Two sanitized captures exist outside the repository.
-- [ ] Endpoint table filled from `inventory` output (login + browse captures).
-- [ ] Response shapes annotated; DTO plan agreed before implementing `models/`.
-- [ ] Session/auth mapping table filled.
-- [ ] Fixtures extracted for at least: schedule (two windows), assignments, absence.
-- [ ] `docs/ARCHITECTURE.md` updated as the new `models/` modules land.
+### API request headers
+
+| Header | Capture / implementation |
+| --- | --- |
+| `Authorization` | `Bearer <access_token>` on captured API calls |
+| `X-Selected-SchoolCode` | Configured by `ClientConfig::with_school_code`; absent from pre-selection calls such as `AvailableSchools` |
+| `X-Correlation-Id` | Present per API call; the client generates a fresh UUID v4 per request |
+| Cookies | None sent to captured `app.studica.dk` API endpoints |
+| CSRF on mutations | Not established; all implemented Studica operations are reads, including POST lookups |
+
+## Endpoint table
+
+All paths are on `app.studica.dk`. Unlisted behaviour is not invented.
+
+| Method | Path | Purpose | Key parameters / body | Response shape | Typed call |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api-permission-management/DomainHint` | Pre-login domain lookup | `emailDomain` | `{hint, kmdIdentityDomainHint}` | Not implemented (school-portal route) |
+| GET | `/api-permission-management/AvailableSchools` | List schools | None | `[{schoolCode, schoolName}]` | `available_schools` |
+| GET | `/api-permission-management/AuthorizationClaims` | User roles/entity IDs | None | `{permissions, roles, schoolCode, subjectId, userRoles:[{entityId, roleName}]}` | `authorization_claims` |
+| GET | `/api-students/StudentProfileForStudent` | Student profile | `studentId: UUID` | Profile; client keeps `id`, `schoolCode` | `student_profile_for_student` |
+| GET | `/api-programmes/SessionPlan` | Sessions for entity/window | `startDate`, `endDate` (`YYYY-MM-DD`), `entityId: UUID`, `entityType=Student` (`Room` also captured) | `{sessions, subjectCourses, educationalProgrammes}` | `session_plan` |
+| POST | `/api-school-administration/EmployeeNames` | Resolve teachers | `{employeeIds: [UUID]}` | `[{id, givenName, initials, surname}]` | `employee_names` |
+| POST | `/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes` | Resolve timetable slots | `{schoolHourEntryIds: [UUID]}` | `[{schoolHourEntryId, startTime, endTime, module}]` | `school_hour_entry_times` |
+| GET | `/api-school-administration/RoomDesignations` | Resolve rooms | None | `[{id, designation, departmentIds}]` | `room_designations` |
+| GET | `/api-umo/SubjectsDetails` | Subject metadata | Repeated `subjectIds: UUID` | Subject detail array | Captured only; not needed for lesson names |
+| GET/POST | `/api-programmes/GroupSummaries` | Group metadata | `groupEntityType`, repeated/array `groupIds` | `{matchedGroups, unmatchedParentGroups}` | Captured only; not needed for lesson names |
+| GET | `/api-school-administration/CalendarEventsPlan` | Calendar events | `startDate`, `endDate`, `entityId`, `entityType` | `[{calendarEventId, entityId, startDate, endDate, title}]` | Captured only |
+| GET | `/api-students/StudentJournalsForStudent` | Student journals | `studentId` | `[{journalId, studentJournalTypeId, createdAt, createdBy, studentRemark}]` | Captured only |
+| POST | `/api-school-administration/StudentJournalTypesAndCategoriesNames` | Journal lookup names | `{studentJournalTypeIds, studentJournalTypeCategoryIds}` | `{studentJournalTypeNames, studentJournalTypeCategoryNames}` | Captured only |
+| GET | `/api-xprs-basis/PublishedExamsForStudent` | Student exams | `studentId`, `fromDate`, `toDate` | Exams with activities, subject/course and room IDs | Captured only |
+| GET | `/api-xprs-basis/PublishedExamsForRoom` | Room exams | `roomId`, `fromDate`, `toDate` | Exam array (empty in capture) | Captured only |
+
+### Identifier relationships
+
+Both captures agree on these joins (compared as booleans, without copying identifiers):
+
+- `StudentProfileForStudent?studentId` equals the returned profile `id`.
+- Student `SessionPlan?entityId` equals that profile `id` and one `userRoles[].entityId`.
+- `AuthorizationClaims.subjectId` is **not** the student profile/schedule entity ID; do not use it
+  as the student's `SessionPlan.entityId`.
+- Profile `schoolCode` equals claims `schoolCode`.
+- `roomIds` join `RoomDesignations.id`; `teacherIds` join `EmployeeNames.id`;
+  `schoolHourEntryId` joins the school-hour lookup's `schoolHourEntryId`.
+- `subjectCourseIds` join embedded `subjectCourses.id`; their `externalSubjectIds` join
+  `SubjectsDetails.id` when optional subject metadata is needed.
+
+## Session mapping decisions and evidence
+
+### Time
+
+Two disjoint encodings occur:
+
+- Sessions without `schoolHourEntryId` carry `date: YYYY-MM-DD`, `startTime: HH:MM` and
+  `endTime: HH:MM`.
+- Sessions with `schoolHourEntryId` omit inline times. Its lookup returns `startTime`/`endTime` in
+  the same `HH:MM` shape.
+
+`studica-core` combines `date` with inline or looked-up local times as Europe/Copenhagen wall-clock
+`jiff::civil::DateTime`. No UTC conversion applies: these are local values, not timestamps. Audit
+fields such as `createdAt` are fractional-second `Z` timestamps, but they are not lesson times and
+are not modelled. If both forms appear in a future response, inline wins. A missing/unresolvable
+interval maps to `SourceError::Other`.
+
+### Subject, cancellation and notes
+
+Every captured session has a nonblank `title`; `customTitle` occurs on some regular lessons.
+Regular sessions link embedded subject-course records, so `SubjectsDetails` and `GroupSummaries`
+are not required to name the captured lessons. Lectica's display precedence is nonblank
+`customTitle`, then nonblank `title`, then linked `subjectCourses.name`/`designation`. This is a
+Lectica decision from observed fields, not a claim about Studica's own rendering.
+
+`isCancelled` maps to `LessonStatus::Cancelled`; nonblank `description` maps to `Lesson.note`.
+`absenceRegistered` is per-session data, not an absence overview. No homework/assignment field
+occurs in any captured `SessionPlan`, so `Lesson.has_homework` is always `false`; that does **not**
+prove the student has no homework.
+
+### Errors and caching
+
+`ApiError::Unauthorized` -> `SourceError::Unauthorized`; `RateLimited` -> `RateLimited`; network
+and HTTP 5xx -> `Transient`; `SchemaChanged` and other HTTP statuses -> `Other`. Teacher, room and
+school-hour lookups are cached across polls and only missing IDs are requested again. Unresolved
+teacher/room display values are omitted rather than exposing IDs.
+
+## Fixtures and anonymisation
+
+| Fixture | Contents |
+| --- | --- |
+| `session-plan.json` | Three student sessions: one inline-time, two school-hour, one cancellation |
+| `session-plan-custom-title.json` | One school-hour session with `customTitle` |
+| `employee-names.json` | The two teachers referenced by the main plan |
+| `room-designations.json` | The room referenced by the main plan |
+| `school-hour-entry-times.json` | The two referenced timetable slots |
+| `authorization-claims.json` | One claims object with generic school placeholder |
+| `available-schools.json` | One generic school |
+| `student-profile.json` | One profile with pseudonymised personal fields |
+
+The fixture command guarantees:
+
+- free text (`description`, notes, comments and similar) -> same-length neutral `Lorem ipsum`;
+- `title`, `customTitle` and subject-course names -> a fixed fake subject list;
+- person names/initials -> stable fakes; emails -> `example.invalid`; phone digits -> zeroes;
+- ordinary IDs -> deterministic hashes across commands/fixtures, preserving joins;
+- dates -> a fixed 21-day shift; local times -> unchanged; room-shaped codes -> unchanged;
+- school identifiers -> `<school-code>` and `School Example`;
+- `--index` selects a repeated response, `--all-matching` combines array responses,
+  `--max-records` trims records while retaining SessionPlan joins, and `--related-to` keeps only
+  lookup rows referenced by another anonymised fixture.
+
+**Limitation:** the sanitizer had already redacted schedule `sessionId` values. The fixture tool
+creates unique neutral IDs for those positions; their cross-response identity cannot be recovered.
+Other IDs retain deterministic joins. `sessionEntityType` and `sessionNorm`, also redacted by the
+secret heuristic, become neutral `Session`/`Normal`.
+
+These are the extraction commands used, with capture-specific terms replaced by placeholders. Set
+`CAPTURE_DIR` to the outside-repo sanitized-HAR directory:
+
+```bash
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/1-studica-login.har" --match '/api-programmes/SessionPlan$' --index 1 --max-records 3 fixtures/session-plan.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/1-studica-login.har" --match '/api-programmes/SessionPlan$' --index 2 --max-records 1 fixtures/session-plan-custom-title.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/1-studica-login.har" --match '/api-school-administration/EmployeeNames$' --all-matching --related-to fixtures/session-plan.json --max-records 8 fixtures/employee-names.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/1-studica-login.har" --match '/api-school-administration/RoomDesignations$' --related-to fixtures/session-plan.json --max-records 8 fixtures/room-designations.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/1-studica-login.har" --match '/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes$' --related-to fixtures/session-plan.json --max-records 8 fixtures/school-hour-entry-times.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/3-nemlogin-full.har" --match '/api-permission-management/AuthorizationClaims$' fixtures/authorization-claims.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/3-nemlogin-full.har" --match '/api-permission-management/AvailableSchools$' --max-records 1 fixtures/available-schools.json --allow-repo
+python -I scripts/har_tool.py fixture --pii '<your surname>' --pii '<your first name>' --pii '<school-domain-label>' --pii '<school-IdP-name>' "$CAPTURE_DIR/3-nemlogin-full.har" --match '/api-students/StudentProfileForStudent$' --index 0 fixtures/student-profile.json --allow-repo
+```
+
+`--allow-repo` is only for final anonymised JSON, never HARs. Run the Python tests and leak checker
+after extraction.
+
+## Still unmapped / open questions
+
+- Assignments and homework list/detail endpoints: no capture; do not invent paths or fields.
+- Absence overview and per-subject totals: no capture. `absenceRegistered` alone is insufficient.
+- Refresh-token lifetime and how often MitID is forced: value redacted; needs later observation.
+- Live stale-session behaviour (401 versus login redirect): handled defensively, not observed.
+- School-specific login variations beyond the captured MitID route: deferred by the v1.0 roadmap.
+- `SubjectsDetails`, `GroupSummaries`, exams, journals and calendar events are inventoried but have
+  no Lectica behaviour yet; add typed models only when a feature needs them.

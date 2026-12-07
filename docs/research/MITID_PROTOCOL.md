@@ -2,9 +2,22 @@
 
 ## Scope and verification status
 
-This document describes the protocol core implemented in `crates/mitid-auth/`: generic broker parameters, MitID app authentication, SRP-6a, QR/code-app channel binding, and final authorization-code retrieval. It does **not** describe a verified Studica or Unilogin login chain.
+This document describes the Studica MitID-route hop chain and the protocol core implemented in
+`crates/mitid-auth/`: KMD OAuth authorization, KMD SAML idpproxy, Unilogin broker, NemLog-in
+bootstrap, MitID app authentication, SRP-6a, QR/code-app channel binding, and return of the OAuth
+`code`/`state`. The school-portal password route is out of scope.
 
-No live MitID, Studica, or Unilogin requests were made for this work. “Verified” below means checked against public source and offline golden vectors, not against the current production service. All inspected implementations are MIT-licensed; the Rust implementation was written from the protocol behavior rather than copied wholesale.[1][3][5]
+No live requests were made for this work. Evidence marked **capture-verified** comes from an
+owner-provided, sanitized successful MitID-route capture and an aborted capture, inspected only as
+request/response structure, field names, and safe protocol constants. Committed fixtures are
+hand-written synthetic reproductions, not copied response bodies. Evidence marked **reference-only**
+comes from the public implementations below. **Assumed** means a live check is still required.
+
+The successful capture confirms the happy path through the final KMD redirect. The aborted capture
+follows the same hops through NemLog-in `/login/mitid/initialize`, then stops before the MitID core
+session GET; it does not provide rejection, cancellation, expiry, or bot-challenge wire examples.
+All inspected public implementations are MIT-licensed; the Rust implementation was written from the
+protocol behavior rather than copied wholesale.[1][3][5]
 
 ## Sources and licences
 
@@ -35,13 +48,94 @@ A separate `channel_validation_otp` poll status supplies a code to display for e
 
 The official announcement confirms same-device app opening and desktop QR scanning, but the two-frame and OTP wire details come only from the reverse-engineered clients.[1][3][4]
 
+## Studica hop chain (capture-verified)
+
+The table is the successful navigation/XHR sequence. Static assets and browser `OPTIONS` CORS
+preflights are omitted; the preflights appeared before the cross-origin MitID calls and are not
+needed by a non-browser HTTP client. Query values, form values, cookies and identifiers are not
+reproduced.
+
+| Order | Method | Host and path template | Purpose and fields (by name) |
+| --- | --- | --- | --- |
+| 1 | GET | `identity.kmd.dk/adfs/oauth2/authorize/` | OAuth + PKCE start. Query: `client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `domain_hint`. 302 to the same path. |
+| 2 | GET | `identity.kmd.dk/adfs/oauth2/authorize/` | `domain_hint` is replaced by `RedirectToIdentityProvider`; the other OAuth query names remain. 302 to KMD idpproxy. |
+| 3 | GET | `idpproxy.identity.kmd.dk/saml/v1.0/ServiceProviderInitiatedLogin/unilogin-idp-prod` | SAML SP-initiated login. Query: `SAMLRequest`, `RelayState`, `SigAlg`, `Signature`. 302 to Unilogin. |
+| 4 | GET | `broker.unilogin.dk/auth/realms/broker/protocol/saml-stil` | Unilogin choice page with the same four SAML query names. 200 HTML form. |
+| 5 | POST | `broker.unilogin.dk/auth/realms/broker/login-actions/authenticate` | Choose MitID with form `selectedIdp=nemlogin3`. Query: `session_code`, `execution`, `client_id`, `tab_id`, `client_data`. 303. |
+| 6 | GET | `broker.unilogin.dk/auth/realms/broker/broker/nemlogin3/login` | Start the NemLog-in broker. Query: `session_code`, `client_id`, `tab_id`. 302 to `login.nemlog-in.dk`. |
+| 7 | GET | `login.nemlog-in.dk/idp/saml/3.0/` | SAML hand-off with `SAMLRequest`, `RelayState`, `SigAlg`, `Signature`. 307 to `nemlog-in.mitid.dk`. |
+| 8 | GET | `nemlog-in.mitid.dk/idp/saml/3.0/` | Preserve the same SAML query. 302 to `/login/mitid`. |
+| 9 | GET | `nemlog-in.mitid.dk/login/mitid` | 200 HTML form. Hidden names: `__RequestVerificationToken`, `NewCulture`, `MitIDUseConfirmed`, `MitIDAuthCode`, `MitIDAuthenticationCancelled`, `MitIDCoreClientError`, `SessionStorageActiveSessionUuid`, `SessionStorageActiveChallenge`. Inline script supplies `uuid` and `challenge`; those are distinct from the later MitID `authenticationSessionId` and `correlationId`. |
+| 10 | POST | `nemlog-in.mitid.dk/login/mitid/initialize` | Form: `__RequestVerificationToken`, `SessionStorageActiveSessionUuid`, `SessionStorageActiveChallenge`. Response fields: `Algorithm`, `Aux`, `Checksum`, `CoreClientUrl`. Observed headers: `Origin`, `Referer`, `X-Requested-With`. |
+| 11 | GET | `www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/{authenticationSessionId}` | Read `brokerSecurityContext`, `serviceProviderName`, `referenceTextHeader`, `referenceTextBody`, `userIdentificationStep`. |
+| 12 | GET | `www.mitid.dk/mitid-core-client-backend/v2/help/areas?language` | Optional help content. Observed in the browser but intentionally not called by Lectica. |
+| 13 | PUT | `www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/{authenticationSessionId}` | Body `identityClaim`; 200 empty response. |
+| 14 | POST | `www.mitid.dk/mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` | Body `combinationId` (empty). Response includes `errors`, `combinations`, `defaultCombinationId`, `nextAuthenticator`, `nextSessionId`, `selectCombination`, `flowCancelled`. |
+| 15 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` | Body has one `riskdata` entry. Response: `pollUrl`, `ticket`, `channelBindingValueAppSwitch`. |
+| 16 | POST | `www.mitid.dk/mitid-code-app-state-notifier/poll` | Body `ticket`, `updateCount`. Captured sequence: `channel_validation_tqr` (`channelBindingType=TQR`, `channelBindingValue`, count 1), `channel_verified` (count 2), `OK` with `confirmation=true` and `payload.response`/`payload.responseSignature` (count 3). |
+| 17 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init` | Body `randomA.value` plus two `riskdata` entries. Response: `pbkdf2Salt`, plain-string `srpSalt`, `randomB.value`. |
+| 18 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/prove` | Body `m1.value`, plain-string `flowValueProof`, two `riskdata` entries. Response `m2.value`. |
+| 19 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/verify` | Body `encAuth`, `frontEndProcessingTime`, two `riskdata` entries. The capture has no final HTTP status for this request; see remaining unknowns. |
+| 20 | POST | `www.mitid.dk/mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` | Empty `combinationId`; `nextAuthenticator=null`, `errors=null`, and a finalization `nextSessionId`. |
+| 21 | PUT | `www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/{nextSessionId}/finalization` | JSON body `{}` (not a bodyless PUT). Response `authorizationCode`. |
+| 22 | POST | `nemlog-in.mitid.dk/login/mitid` | Form: verification token, empty `NewCulture`, `MitIDUseConfirmed=True`, `MitIDAuthCode`, empty `MitIDAuthenticationCancelled`, empty `MitIDCoreClientError`, and the two session-storage values. 200 auto-form with `SAMLResponse`, `RelayState`. |
+| 23 | POST | `broker.unilogin.dk/auth/realms/broker/broker/nemlogin3/endpoint` | Post `SAMLResponse`, `RelayState`. 302 to `login-actions/post-broker-login`. |
+| 24 | GET | `broker.unilogin.dk/auth/realms/broker/login-actions/post-broker-login` | 200 confirmation form. Query includes `client_id`, `tab_id`, `client_data`. |
+| 25 | POST | `broker.unilogin.dk/auth/realms/broker/login-actions/post-broker-login` | Empty form submission (the `accept` button supplies no field). Query adds `session_code`, `execution`. 302 to `after-post-broker-login`. |
+| 26 | GET | `broker.unilogin.dk/auth/realms/broker/broker/after-post-broker-login` | 200 auto-form with `SAMLResponse`, `RelayState` for KMD idpproxy. |
+| 27 | POST | `idpproxy.identity.kmd.dk/saml/v1.0/IdentityProviderLoginResponse/unilogin-idp-prod` | Post `SAMLResponse`, `RelayState`. 200 auto-form for `identity.kmd.dk/adfs/ls/`. |
+| 28 | POST | `identity.kmd.dk/adfs/ls/` | Post `SAMLResponse`, `RelayState`. 302 to `app.studica.dk/?code&state`; Lectica reads this location and does not follow it. |
+
+Request cookie **names** observed (passive evidence, not proof that every cookie is required):
+KMD uses `KISelectedIdP_<opaque>` and later `KISession`, `MSISContext<opaque>`,
+`MSISIPSelectionSession`; idpproxy uses `fl_<opaque>`; Unilogin uses `AUTH_SESSION_ID`,
+`KC_AUTH_SESSION_HASH`, `KC_RESTART`, `RECENTLY_USED_IDP`, `stil_generic_persist`; NemLog-in uses
+`AuthnTicket`, `Challenge`, `Flow`, `SessionUuid`, `__RequestVerificationToken` and `ADRUM*`; MitID
+core requests carry `ADRUM`. One cookie-keeping transport is used for the whole chain.
+
+The KMD token exchange and Studica API calls after the OAuth redirect belong to `studica-api`, not
+this crate.
+
 ## Protocol as implemented
 
-### 1. Generic broker input
+### 1. NemLog-in bootstrap input
 
-The generic `aux` shape contains `coreClient.checksum` (base64 bytes, converted to lower-case hex `client_hash`) and `parameters.authenticationSessionId`. An optional `parameters.apiUrl` can select the MitID API origin; otherwise production is `https://www.mitid.dk/`. The broker must reuse one cookie-enabled HTTP session across the relying-party and MitID requests.[1][2][3]
+The initialize response supplies `Algorithm`, `Aux`, `Checksum`, and `CoreClientUrl`. `Aux` is
+base64 JSON with this structure (values omitted):
 
-`BrokerParameters` and `UniloginBroker` are the only Studica/Unilogin boundary. `from_aux` parses this known shape but deliberately does not claim where Studica or Unilogin stores it. No Studica/Unilogin URL is present in the crate.
+```json
+{
+  "coreClient": {
+    "algorithm": "SHA256",
+    "checksum": "<base64 core-client checksum>",
+    "coreClientHideHelpLink": "<string>",
+    "url": "<coreclient.js URL>"
+  },
+  "parameters": {
+    "apiUrl": "https://www.mitid.dk/mitid-core-client-backend/v1/",
+    "assetsUrl": "<URL>",
+    "authenticationSessionId": "<opaque>",
+    "correlationId": "<opaque>",
+    "filtersPresent": "<string>",
+    "language": "<string>",
+    "logKey": "<opaque>",
+    "logUrl": "<URL>"
+  }
+}
+```
+
+`coreClient.checksum` is decoded to lower-case hex `client_hash`, and `parameters.apiUrl` selects the
+MitID API origin. The top-level `Checksum` is the **bootstrapper** checksum and differs from
+`Aux.coreClient.checksum`; `CoreClientUrl` names `bootstrapper.<hash>.js`, while `Aux.coreClient.url`
+names `coreclient.<hash>.js`. The flow-value proof must use the latter checksum, as the existing
+`BrokerParameters::from_aux` does.
+
+The captured `correlationId` equals both `nextAuthenticator.additionalParameters.X_Correlation_ID`
+and the `X-Correlation-ID` header on every core/app request. Core requests have
+`Origin: https://nemlog-in.mitid.dk`; code-app requests additionally carry
+`MITID-CH-UA-Platform-Version`. The implementation sends the first two from bootstrap data and
+allows the platform-version value to be supplied without logging it. Whether any of these headers is
+mandatory cannot be established from a successful capture alone.
 
 ### 2. Load and identify the authentication session
 
@@ -51,13 +145,13 @@ The generic `aux` shape contains `coreClient.checksum` (base64 bytes, converted 
 | 2 | `PUT` same path, body `{"identityClaim":"<username>"}` | Identify the user without a password. |
 | 3 | `POST /mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next`, body `{"combinationId":""}` | Obtain combinations and `nextAuthenticator`. |
 
-The service name/reference text is retained for display so the user can compare it with the app. `nextAuthenticator` supplies `authenticatorType`, `authenticatorSessionFlowKey`, `eafeHash`, and `authenticatorSessionId`. Known app combination IDs are `S3`, `S4`, and `L2`; `S3` is preferred when offered, and `S1` is the code-token path (not implemented in Lectica).[1][3][5]
+The service name/reference text is retained for display so the user can compare it with the app. `nextAuthenticator` supplies `authenticatorType`, `authenticatorSessionFlowKey`, `eafeHash`, and `authenticatorSessionId`. In the successful capture the only offered/default combination is `L2`, `nextAuthenticator.authenticatorType` is already `APP`, `selectCombination` is false, and `errors` is `null`; no second selection request occurs. The DTO accepts both `errors: null` and an array. Reference-only fallbacks remain `S3`, `S4`, then `L2`; `S1` is the code-token path (not implemented in Lectica).[1][3][5]
 
 If the initial authenticator is not APP, the client POSTs `/next` with the selected app combination ID. `control.identity_not_found`, `control.authentication_session_not_found`, and `control.authenticator_cannot_be_started` are mapped to typed errors without echoing the username or response body.[1][3]
 
 ### 3. Start and poll app authentication
 
-`POST /mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` with `{}` returns `pollUrl` and `ticket`. `auth.codeapp.authentication.parallel_sessions_detected` is a distinct typed error.[1][2][3]
+`POST /mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` returns `pollUrl`, `ticket`, and `channelBindingValueAppSwitch`. The captured request body is `{"riskdata":[{"obs":"<string>","pc":"<string>","pt":"<string>"}]}`; the older `{}` body is no longer used. The SRP `init`, `prove`, and `verify` bodies each contain two entries with the same three string fields. The capture establishes the array cardinality and field shapes, not the values' semantics. Lectica's default preserves that shape with empty strings rather than inventing a device fingerprint; `RiskData` allows caller-supplied values, and live validation is still required. `auth.codeapp.authentication.parallel_sessions_detected` remains a reference-only typed error.[1][2][3]
 
 The client POSTs the returned `pollUrl` with:
 
@@ -65,7 +159,7 @@ The client POSTs the returned `pollUrl` with:
 {"ticket":"<ticket>","updateCount":0}
 ```
 
-Older references send only `ticket`; newer Aula code includes `updateCount` and treats the poll as long-held. The implemented caller-driven outcomes are:[1][3][5]
+Older references send only `ticket`; newer Aula code includes `updateCount` and treats the poll as long-held. The capture confirms that the first request uses `updateCount: 0`, then 1 and 2, and that the returned count is echoed in the next request. The implemented caller-driven outcomes are:[1][3][5]
 
 | Wire response | Client outcome |
 | --- | --- |
@@ -76,13 +170,19 @@ Older references send only `ticket`; newer Aula code includes `updateCount` and 
 | `OK` with `confirmation: true` | Approved; retain `payload.response` and `payload.responseSignature` for SRP. |
 | `OK` with false confirmation | Rejected. |
 
+The owner used the **QR variant**: the first captured poll is `channel_validation_tqr` with
+`channelBindingType: TQR`, followed by `channel_verified` and approval. No `channel_validation_otp`
+response occurs, so this capture does not validate the code-entry variant. `init-auth` can still
+trigger an app notification; the poll shapes, not the presence of `channelBindingValueAppSwitch`,
+show which channel the user actually completed.
+
 The caller receives a 500 ms suggested delay when `updateCount` did not change and an immediate re-poll when it did. The caller owns all sleeping and UI timers.[5]
 
 **Live-mapping caveat:** public implementations mostly turn every unrecognised poll response into a generic rejection. Lectica additionally recognises the literal status `expired` and the rejection aliases `rejected`, `cancelled`, `canceled`, and `denied`, but those exact wire strings are assumptions and must be replaced or confirmed from a real trace.
 
 ### 4. MitID SRP-6a
 
-MitID uses a 4096-bit modulus `N` and `g = 2`; the full constant is in `src/srp.rs` and matches all three protocol implementations. The client generates 32 random bytes for `a`, computes `A = g^a mod N`, and sends minimal lower-case hex `A` as `randomA.value` to `POST .../{authenticatorSessionId}/init`. The response supplies `srpSalt.value` and `randomB.value`.[1][2][3]
+MitID uses a 4096-bit modulus `N` and `g = 2`; the full constant is in `src/srp.rs` and matches all three protocol implementations. The client generates 32 random bytes for `a`, computes `A = g^a mod N`, and sends minimal lower-case hex `A` as `randomA.value` to `POST .../{authenticatorSessionId}/init`. The capture confirms that `randomB` remains a `{ "value": ... }` wrapper, while `srpSalt` is a **plain string**, not `srpSalt.value`; `pbkdf2Salt` is present but unused by this SRP path.[1][2][3]
 
 For the app path:
 
@@ -122,14 +222,14 @@ base64(referenceTextBody),
 base64(serviceProviderName)
 ```
 
-The proof sent as `flowValueProof.value` is:
+The proof sent as the plain-string `flowValueProof` field is:
 
 ```text
 proofKey      = SHA256("flowValues" || hex(K))
 flowValueProof = hex(HMAC-SHA256(proofKey, proofData))
 ```
 
-`POST .../{authenticatorSessionId}/prove` sends `{"m1":{"value":M1},"flowValueProof":{"value":flowValueProof}}` and returns `m2.value`.[1][2][3]
+`POST .../{authenticatorSessionId}/prove` sends `{"m1":{"value":M1},"flowValueProof":flowValueProof,"riskdata":[...]}` and returns `m2.value`. The older `flowValueProof: {"value": ...}` wrapper disagrees with the capture and was removed.[1][2][3]
 
 ### 6. Encrypt the app signature, verify, and finalize
 
@@ -139,66 +239,101 @@ The older reference applies a PKCS#7-looking `pad` helper to the base64 **text**
 
 Finally:
 
-1. `POST /mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` with `{"combinationId":""}` returns `nextSessionId`.
-2. `PUT /mitid-core-client-backend/v1/authentication-sessions/{nextSessionId}/finalization` returns `authorizationCode`.
-3. `AuthResult` hands that secret to the broker boundary. Its `Debug` output is redacted.[1][2][3]
+1. `POST /mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` with `{"combinationId":""}` returns `nextSessionId` and `errors: null`.
+2. `PUT /mitid-core-client-backend/v1/authentication-sessions/{nextSessionId}/finalization` with JSON `{}` returns `authorizationCode`.
+3. `StudicaLogin` posts that code as `MitIDAuthCode` to NemLog-in, follows the three SAML forms, and extracts the OAuth `code`/`state` from KMD's final `Location` without requesting `app.studica.dk`. `AuthorizationResponse` redacts both values from `Debug`.[1][2][3]
+
+## Caller-driven Studica API
+
+`StudicaLogin<T: HttpTransport>` owns one transport for the entire chain. Its public entry points
+are:
+
+```text
+start(transport, authorize_url: Url, redirect_prefix: Url)
+    -> Future<Result<StudicaLogin<T>, MitIdError>>
+submit_username(&mut self, username: &str)
+    -> Future<Result<AppChallenge, MitIdError>>
+poll(&mut self)
+    -> Future<Result<PollOutcome, MitIdError>>
+finish(&mut self)
+    -> Future<Result<AuthorizationResponse, MitIdError>>
+```
+
+After `start`, `state()` is `NeedsUsername`; `submit_username` changes it to `AwaitingApp`. Poll
+continues to return `Pending`/`Approved`; rejection, cancellation, expiry, malformed pages and bot
+checks become typed `MitIdError` values with static hop names. `finish` is valid only after approval.
+`AuthorizationResponse::{code,state,into_parts}` gives the other lane the values it needs for state
+validation and code exchange. There are no UI callbacks or background timers.
+
+`ReqwestTransport::new` enables cookies and disables automatic redirects. HTML forms are parsed with
+the MIT-licensed `html5gum` tokenizer; only hidden values and explicit IdP button choices are
+retained, never password/text inputs. Redirects and form actions are restricted to the mapped HTTPS
+hosts, `security-check.stil.dk` maps to `BotChallenge`, and the Studica redirect is parsed without
+being followed.
 
 ## Confidence by protocol step
 
-Confidence means strength and independence of reference evidence, **not** live production validation.
+Confidence distinguishes structural capture evidence from mathematical/reference evidence; neither is
+a claim that Lectica has completed a live login.
 
-| Step | Confidence | Basis / remaining uncertainty |
+| Step | Status | Basis / remaining uncertainty |
 | --- | --- | --- |
-| Generic `aux` checksum/session extraction | High (reference-only) | Three clients agree. Studica’s location and exact fields are unmapped.[1][2][3] |
-| Session GET, identity PUT, `/next` | High (reference-only) | Consistent paths and fields across clients; current production headers/status variants still need capture.[1][2][3] |
-| APP selection (`S3`, fallback `S4`/`L2`) | Medium-high | `S3` is common; fallback IDs come from newer clients. Confirm against the user’s account.[1][3][5] |
-| App init and normal poll progression | High (reference-only) | Init, ticket, TQR/OTP/verified/OK progression agrees. Rejection/expiry strings remain low confidence.[1][3][5] |
-| `updateCount` long-poll behavior | Medium-high | Current Aula documents and tests it; older clients omit it. Confirm server hold/retry expectations.[5] |
-| Two QR payloads and alternation | High | Multiple clients construct the same payloads; matrix golden matches Python. Exact production animation timing is medium confidence.[1][3][5] |
-| SRP group and encodings | High | Three implementations and independent golden vectors agree.[1][2][3] |
-| App password and flow-value HMAC | High | Three implementations agree; HMAC has a golden vector.[1][2][3] |
-| AES-GCM layout | High for algorithm; medium for base64 edge cases | References agree on 16-byte IV/tag and layout; signature text padding differs.[1][3][5] |
-| `frontEndProcessingTime` | Medium | Newer code excludes network time; whether current server validates a particular range is unknown.[3][5] |
-| Final `/next` and finalization code | High (reference-only) | Consistent across clients; broker callback remains unmapped.[1][2][3] |
-| STIL `security-check.stil.dk` bot check | Low | The host comes from Lectica’s product spec, not the MitID references. Detection is implemented but only synthetic-tested. |
-| Studica → Unilogin → MitID and code exchange | Unverified | No authoritative Studica trace was available; no URLs are guessed. |
+| Full KMD → idpproxy → Unilogin → NemLog-in chain | Capture-verified | One successful account/client; institutions or changed broker pages can add hops. The aborted capture matches through initialize. |
+| `Aux` extraction and checksum selection | Capture-verified | Initialize `Aux` shape and base64 JSON confirmed; top-level bootstrapper checksum must not replace `Aux.coreClient.checksum`. |
+| Session GET, identity PUT, `/next` | Capture-verified | Methods, versions, paths, statuses and field shapes match. `errors: null` is now accepted. |
+| APP selection | Capture-verified for `L2`; reference-only for fallbacks | Captured account offers only `L2`, already APP. `S3`/`S4` preferences were not exercised. |
+| App init and successful poll progression | Capture-verified | `riskdata` shape, TQR count 1, verified count 2, OK count 3, `updateCount` starting at zero. Timeout/retry timing and failure statuses remain unverified. |
+| QR vs code-entry choice | Capture-verified for QR | TQR was used. OTP remains reference-only. |
+| `randomA`, `randomB`, `srpSalt`, `m1`, `flowValueProof`, `m2` | Capture-verified shapes | `srpSalt` and `flowValueProof` are plain strings; the other listed values use the documented wrappers. Redaction prevents independent live proof recomputation. |
+| SRP group, encodings, app password, flow HMAC | Reference + golden vectors | Multiple implementations and independent vectors agree; no live secrets were retained.[1][2][3] |
+| AES-GCM layout and signature base64 | Algorithm reference + golden vector; encoding assumed | Sanitizer redaction prevents checking real signature padding/length. Existing padded/unpadded decoder remains intentionally tolerant.[1][3][5] |
+| `frontEndProcessingTime` | Field presence capture-verified; semantics assumed | It is numeric and sent on `verify`; whether local-only timing is required is unknown. |
+| Verify response status/body | Assumed 2xx | Capture records the request but no completed status/body. The following `/next` and finalization succeeded in the browser. |
+| Final `/next` and finalization | Capture-verified | `nextSessionId`, `errors: null`, finalization path, JSON `{}` body and `authorizationCode` confirmed. |
+| Risk-data values | Shape capture-verified; values unknown | One bootstrap and two proof entries with `obs`/`pc`/`pt` strings. Empty defaults and optional platform-version metadata need live acceptance testing. |
+| Rejection, cancellation and expiry strings | Assumed + synthetic tests | Neither capture contains a terminal failure response. `expired`, `rejected`, `cancelled`, `canceled`, and `denied` still need confirmation. |
+| STIL `security-check.stil.dk` bot check | Synthetic only | The host was not observed in either capture. Detection stops before following the redirect; no challenge automation is attempted. |
+| Cookie/header necessity | Observed, not proven required | Cookie names, `Origin`, correlation and platform-version header presence are known. Only a live request can establish which omissions are accepted. |
 
-## Exact live-capture checklist for the human
+## Live-capture checklist: verified and outstanding
 
-Capture one successful login and, where safe, one cancellation/expiry with browser developer tools “Preserve log” enabled. Keep the raw HAR outside the repository. Record parameter names, types, lengths, and sanitised examples only; redact usernames, CPR, cookies, tickets, session IDs, client secrets, app responses/signatures, authorization codes, and tokens before sharing.
+The original checklist is retained below with its current status. Any new capture must keep raw HARs
+outside the repository and share only sanitized structure. Never retain usernames, CPR, cookies,
+tickets, session IDs, client secrets, app responses/signatures, authorization codes, or tokens.
 
-### A. Studica and Unilogin bootstrap
+| Item | Status after this mapping |
+| --- | --- |
+| 1. Initial OAuth request and parameters | **Verified structurally.** Host, path, methods and query names in hop 1. PKCE/client values are built by `studica-api`. |
+| 2. Ordered chain and cookie names | **Verified structurally.** All 28 hops and observed request cookie names are listed above. Cookie necessity remains open. |
+| 3. Institution/SSO/confirmation pages | **Verified for this route.** Unilogin IdP choice and post-broker confirmation are hops 4–5 and 24–25. No school-specific SSO appears; other institutions can still differ. |
+| 4. Exact `aux` location | **Verified.** NemLog-in `/login/mitid/initialize` returns `Aux`, a base64 JSON value. |
+| 5. `aux.parameters` and origins | **Verified.** Field names and production `apiUrl` are listed above; checksum/bootstrapper distinctions are confirmed. |
+| 6. Required bootstrap headers and cookie sharing | **Partially verified.** `Origin`, `Referer`, `X-Requested-With`, correlation and cookie names were observed. Which are mandatory still needs a live request. |
+| 7. Initial core requests and statuses | **Verified.** Session GET, identity PUT and `/next` match; additional response shapes are recorded. |
+| 8. Offered combinations and APP selection | **Partially verified.** This account offers/uses `L2` and immediately returns APP. `S3` selection was not exercised. |
+| 9. `init-auth` URL, headers and error encodings | **Partially verified.** `pollUrl`, ticket and request headers are known. Parallel-session, missing-session and rate-limit wire errors remain unknown. |
+| 10. `updateCount` and long-poll timing | **Partially verified.** Counts start at zero and advance 1/2/3. One timing sample is not enough to choose timeout/retry policy. |
+| 11. Normal/failure status order | **Partially verified.** TQR → verified → OK is confirmed. Code-app, cancellation, rejection, expiry and timeout failure shapes remain open. |
+| 12. TQR binding and presentation | **Partially verified.** Payload keys/types and count changes are known. Redaction prevents useful binding-length comparison; browser presentation timing was not measured. |
+| 13. Code-app variant | **Not verified.** No OTP response occurred in this capture. |
+| 14. SRP wrappers and encodings | **Verified shapes only.** Plain `srpSalt`/`flowValueProof` and the other wrappers are fixed. Live values remain redacted. |
+| 15. `responseSignature` base64 padding | **Not verified.** The sanitizer replaced the value, so encoded/decoded lengths and padding cannot be inferred. |
+| 16. `frontEndProcessingTime` | **Partially verified.** It is numeric on `verify`; necessity and timing semantics remain open. |
+| 17. Final `/next` and finalization | **Verified.** Includes `errors: null`, `nextSessionId`, finalization `{}` body and `authorizationCode`. |
+| 18. MitID callback and OAuth return | **Verified.** MitID code is a NemLog-in form field; OAuth code/state are final `Location` query values. State/nonce/PKCE validation belongs to the other lane. |
+| 19. Later Studica login/token behavior | **Chain verified to OAuth code.** Token exchange/refresh behavior is outside this lane and belongs to `studica-api`. |
+| 20. STIL challenge trigger/location | **Not observed.** Only synthetic redirect detection is tested. |
+| 21. STIL return/retry behavior | **Not observed.** No challenge automation or bypass should be attempted. |
 
-1. What is the exact initial Studica login request (method, host, path, query)? Record `client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, PKCE fields, and any school/tenant selector.
-2. What is the complete ordered redirect chain (each status and `Location`) through Unilogin and MitID? Which requests are navigations versus XHR/fetch? Which cookie **names** are set at each hop?
-3. Does the school insert Microsoft Entra ID, another SSO page, identity selection, or a Unilogin confirmation form? Capture method, action, and hidden-field names for that branch.
-4. Where exactly is `aux` found: inline script, HTML attribute, JSON response, form field, or a second endpoint? Which request produces it?
-5. Does `aux.parameters` include `apiUrl` or other required values? What are the exact `coreClient` and `parameters` field names? Is the origin production or pre-production?
-6. Which bootstrap headers are required: `Origin`, `Referer`, `User-Agent`, `Accept`, `x-correlation-id`, or a correlation/conversation ID? Must the broker and MitID share one cookie jar?
+### What still needs a live owner-app test
 
-### B. Current MitID core requests
-
-7. Confirm the three initial request methods/paths and success statuses (session GET, identity PUT, `/next` POST). Which optional/volatile response fields appear beyond those implemented?
-8. Which combinations are offered for the target account, and what is the initial `nextAuthenticator.authenticatorType`? Is selecting `S3` accepted? Record combination item names and error codes, not user data.
-9. What are the exact `init-auth` response `pollUrl` origin/path and required headers? How are parallel sessions, missing sessions, and rate limits encoded (HTTP status and `errorCode`)?
-10. Does the live poll request include `updateCount`, and does it start at zero? How long is a long poll held, and what client/read timeout is safe? What retry delay does the web client use when the count is unchanged?
-11. Capture the normal status order for both TQR and code-app variants. For user cancellation, rejection, expiry, and timeout, what are the exact HTTP statuses, `status`, `confirmation`, and `errorCode` values? In particular, confirm or replace Lectica’s assumed `expired` and rejection aliases.
-12. For TQR, record sanitised payload keys/types, binding length and split rule, and how `updateCount` changes. Measure first-frame and subsequent display durations in the official web client. Confirm when the QR disappears.
-13. For code-app, record only the code’s length/character set and when it changes. Does the app choose the variant, or can the user switch between QR and code entry?
-
-### C. SRP, signature, and finalization
-
-14. Confirm `randomA`, `randomB`, `srpSalt`, `m1`, `flowValueProof`, and `m2` wrappers and value encodings. Record lengths only for sanitised comparison; do not retain live secrets.
-15. Is `responseSignature` canonical padded base64, unpadded base64, or another encoding? Record its encoded and decoded lengths and whether the official client calls a padding helper. Do not share the signature.
-16. Which requests include `frontEndProcessingTime`, and is it required? Does the official client measure only local computation or include request latency?
-17. Confirm the final `/next` response (`nextSessionId`, errors), finalization method/path/status, and `authorizationCode` field.
-18. Where is the authorization code sent next: query parameter, hidden form, POST body, or `Location`? Record the exact callback request, parameter names, and how `state`, `nonce`, and PKCE are validated.
-19. What additional redirects/forms follow code exchange before Studica is logged in? Which Studica cookie/token names and expiry fields result? Is there a refresh token or only a session cookie?
-
-### D. STIL bot challenge
-
-20. On a VPN or another triggering environment, which request redirects to `security-check.stil.dk`? Is the host seen in `Location`, as the final navigation URL, or only in HTML/JavaScript? Record the status and chain.
-21. Does the challenge return to the original flow automatically, and which state/cookie names must be preserved? What user guidance and retry behavior are safe? Do not automate or bypass the challenge.
+1. Complete the real chain once with the MitID app, confirming QR display/approval and that no request is made to `app.studica.dk` before the other lane deliberately handles the callback.
+2. Confirm acceptance of the risk-data defaults. If empty values or a missing platform-version header are rejected, supply real non-secret client metadata through `RiskData`, then record only the resulting field shapes/error codes.
+3. Confirm that inline NemLog-in `uuid`/`challenge` values are accepted on both initialize and final postback, including a fresh session and a page reload/retry.
+4. Record the completed `verify` HTTP status and only padding/length metadata for `responseSignature`; do not retain the signature.
+5. Capture safe rejection, cancellation and expiry paths to replace the assumed status strings. Capture the STIL challenge only if it occurs naturally; never bypass it.
+6. Exercise code-app OTP separately if that variant is to be supported, and test another school/client if available for broker-page variation.
+7. Let the `studica-api` lane validate `state`, exchange the code with the original PKCE verifier, and complete one authenticated API call. This lane deliberately does not perform those steps.
 
 ## Offline verification included
 
@@ -207,7 +342,10 @@ Capture one successful login and, where safe, one cancellation/expiry with brows
 - Independent Node.js AES-256-GCM vector.
 - Python `qrcode` matrix hash, exact payload tests, odd-length split, frame timing, and redaction.
 - Fully mocked begin/poll/finish transitions with literal URL/method/body assertions, code-app and QR challenges, approval, rejection, expiry, malformed JSON, invalid state, and synthetic STIL bot-challenge detection.
-- Generic `aux` parsing and secret-redaction checks. No test requires network access.
+- Generic and NemLog-in `Aux` parsing, including JSON-string encoded initialize data and secret-redaction checks.
+- A scripted 29-request synthetic chain from the KMD authorize URL through app approval and all SAML posts to OAuth `code`/`state`, asserting request order, methods, URLs, fields, correlation headers and that neither Studica nor the STIL challenge host is requested.
+- Synthetic HTML fixtures for every auto-form plus tokenizer tests for attribute order, quoting and entities; password/text inputs are ignored.
+- Typed cancellation, rejection, expiry, NemLog-in error, unexpected-page and STIL bot-challenge paths, with response bodies and secret values excluded from error text. No test requires network access.
 
 ## Sources
 
