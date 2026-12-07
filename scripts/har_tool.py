@@ -188,7 +188,13 @@ HEX_CHARS = frozenset("0123456789abcdefABCDEF")
 TOKEN_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/_-")
 TOKEN_RUN_RE = re.compile(r"[A-Za-z0-9+/_-]{32,4096}")
 USERINFO_RE = re.compile(r"""(//)[^\s/?#@<>"']{1,4096}@""")
-FORM_START_RE = re.compile(r"\A[^=&\s]{1,512}=")
+FORM_BODY_RE = re.compile(
+    # The whole body must look like URL-encoded pairs. Anything else (HTML, script, JSON-ish
+    # text) goes through the embedded-secret cleaners instead: key=value alone is not enough,
+    # because HTML and JavaScript routinely start with a `word=` assignment too.
+    r"\A[^=&\s<>\"']{1,512}=[^&\s<>\"']{0,4096}"
+    r"(?:&[^=&\s<>\"']{1,512}=[^&\s<>\"']{0,4096})*\Z"
+)
 HTML_ENTITY_RE = re.compile(r"&(?:#[0-9]{1,10}|#[xX][0-9A-Fa-f]{1,8}|[A-Za-z][A-Za-z0-9]{0,31});?")
 
 # Secrets embedded in HTML/script bodies (bounded quantifiers: bodies can be megabytes of JS).
@@ -727,10 +733,13 @@ class Sanitizer:
             except (ValueError, RecursionError):
                 if is_json:
                     return REDACTED
-        if mime == "application/x-www-form-urlencoded" or (not mime and FORM_START_RE.match(text)):
+        stripped = text.strip()
+        if mime == "application/x-www-form-urlencoded" or (
+            not mime and FORM_BODY_RE.match(stripped)
+        ):
             return urlencode([
                 (self.clean_identifiers(name), self.named_value(value, name))
-                for name, value in parse_qsl(text, keep_blank_values=True)
+                for name, value in parse_qsl(stripped, keep_blank_values=True)
             ])
         cleaned = self.clean_free_text(self.clean_embedded_secrets(text))
         decoded = decode_entities(unquote(cleaned))
@@ -789,7 +798,7 @@ class Sanitizer:
             (self.clean_identifiers(name), self.named_value(value, name))
             for name, value in parse_qsl(parts.query, keep_blank_values=True)
         ])
-        if FORM_START_RE.match(unquote(parts.fragment)):
+        if FORM_BODY_RE.match(unquote(parts.fragment)):
             fragment = self.clean_text_body(parts.fragment, "application/x-www-form-urlencoded")
         else:
             fragment = clean_component(parts.fragment, safe="!$&'()*+,;=:@/?")
@@ -1079,8 +1088,11 @@ def verify_har(har: dict[str, Any], terms: Sequence[str] = ()) -> dict[str, Coun
             else:
                 walk(decoded, path, har_metadata=False)
                 return
-        if mime == "application/x-www-form-urlencoded" or (not mime and FORM_START_RE.match(text)):
-            for index, (name, value) in enumerate(parse_qsl(text, keep_blank_values=True)):
+        stripped = text.strip()
+        if mime == "application/x-www-form-urlencoded" or (
+            not mime and FORM_BODY_RE.match(stripped)
+        ):
+            for index, (name, value) in enumerate(parse_qsl(stripped, keep_blank_values=True)):
                 field_path = f"{path}[{index}]"
                 record(field_path, text_findings(name))
                 if is_secret_key(name) and not is_redacted(value):

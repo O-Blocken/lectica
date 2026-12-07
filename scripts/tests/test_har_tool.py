@@ -370,6 +370,38 @@ class SanitizeTests(TempDirTestCase):
         self.assertIn('action="https://idp.example/acs"', cleaned)
         self.assertEqual(sanitizer.counts["embedded secrets"], 3)
 
+    def test_html_with_ampersands_and_entities_still_redacts_secrets(self) -> None:
+        # `&` and `=` in HTML must never classify the body as URL-encoded form data: that
+        # path skips `clean_embedded_secrets` and would leak the SAMLResponse verbatim.
+        sanitizer = har_tool.Sanitizer()
+        html_body = (
+            '<form action="https://idp.example/?a=1&amp;b=2">'
+            '<input name="SAMLResponse" value="TOP_SECRET_ASSERTION"></form>'
+        )
+        cleaned = sanitizer.clean_text_body(html_body)
+        self.assertNotIn("TOP_SECRET_ASSERTION", cleaned)
+        self.assertEqual(sanitizer.counts["embedded secrets"], 1)
+
+    def test_html_starting_with_a_key_value_pair_is_not_form_data(self) -> None:
+        # A body whose first token is `word=` (no space before the `=`) is still not a form
+        # body; only the strict whole-body pair shape is.
+        sanitizer = har_tool.Sanitizer()
+        html_body = (
+            "<title>x=1</title>"
+            '<form action="https://idp.example/?a=1&amp;b=2">'
+            '<input name="SAMLResponse" value="TOP_SECRET_ASSERTION"></form>'
+        )
+        cleaned = sanitizer.clean_text_body(html_body)
+        self.assertNotIn("TOP_SECRET_ASSERTION", cleaned)
+
+    def test_real_form_bodies_are_still_parsed_as_pairs(self) -> None:
+        sanitizer = har_tool.Sanitizer()
+        cleaned = sanitizer.clean_text_body("username=alice&password=hunter2&flow=login")
+        self.assertNotIn("hunter2", cleaned)
+        self.assertIn("username=alice", cleaned)
+        self.assertIn("flow=login", cleaned)
+        self.assertEqual(sanitizer.counts["secret keys"], 1)
+
     def test_pii_terms_longest_first_and_too_short_rejected(self) -> None:
         counts: har_tool.Counter[str] = har_tool.Counter()
         scrubbed = har_tool.scrub_pii_terms(
