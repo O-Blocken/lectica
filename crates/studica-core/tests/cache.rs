@@ -56,6 +56,25 @@ fn snapshot_roundtrip_preserves_the_typed_model() {
 }
 
 #[test]
+fn snapshot_presence_tracks_saved_windows_even_when_empty() {
+    let cache = Cache::open_in_memory().unwrap();
+    let from = common::date("2026-12-07");
+    let to = common::date("2026-12-20");
+    assert!(!cache.has_snapshot(from, to).unwrap());
+
+    cache
+        .save_snapshot(&snapshot("2026-12-07", "2026-12-20", vec![]))
+        .unwrap();
+
+    assert!(cache.has_snapshot(from, to).unwrap());
+    assert!(
+        !cache
+            .has_snapshot(from, common::date("2026-12-27"))
+            .unwrap()
+    );
+}
+
+#[test]
 fn saving_replaces_only_the_saved_date_window() {
     let cache = Cache::open_in_memory().unwrap();
     let monday = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");

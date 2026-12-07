@@ -3,10 +3,11 @@
 //! in the app"); failures show an inline banner with Retry. No password is ever asked for or
 //! typed here. State lives in [`crate::ui::login_flow`].
 
-use super::login_flow::{Challenge, ChallengeKind, DemoStep, Login, LoginError};
+use super::login_flow::{ChallengeKind, DemoStep, Login, LoginError};
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{ButtonKind, Glyph, button, eyebrow, glyph};
 use crate::app::{App, LoginStep};
+use mitid_auth::AppChallenge;
 use mitid_auth::qr::QrFrame;
 use rune::tok::TextStyle;
 use rune::{Beat, El, Live, LoopSpec, Sequence, Shape, Tx, canvas, col, el, row, text, text_input};
@@ -163,12 +164,12 @@ fn username_step(s: &App, t: &Theme) -> El {
         )
 }
 
-fn challenge_step(l: &Login, t: &Theme, challenge: &Challenge) -> El {
+fn challenge_step(l: &Login, t: &Theme, challenge: &AppChallenge) -> El {
     let body = match challenge {
-        Challenge::OpenApp => open_app(t),
-        Challenge::Code(code) => code_app(t, code),
-        Challenge::Qr(_) => qr_step(l, t),
-        Challenge::AwaitingApproval => awaiting(t),
+        AppChallenge::OpenApp => open_app(t),
+        AppChallenge::CodeApp(code) => code_app(t, code.code()),
+        AppChallenge::Qr(_) => qr_step(l, t),
+        AppChallenge::AwaitingApproval => awaiting(t),
     };
     col().gap(space::S4).child(body).child(
         button(

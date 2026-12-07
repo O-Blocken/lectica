@@ -11,8 +11,8 @@ use jiff::civil::Date;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use studica_core::{
-    Cache, PollCommand, PollMessage, PollOutcome, Poller, ScheduleEvent, ScheduleSnapshot,
-    ScheduleSource, SourceError, base_interval, fetch_window, with_jitter,
+    Cache, PauseReason, PollCommand, PollMessage, PollOutcome, Poller, ScheduleEvent,
+    ScheduleSnapshot, ScheduleSource, SourceError, base_interval, fetch_window, with_jitter,
 };
 use tokio::sync::mpsc;
 
@@ -123,6 +123,36 @@ fn fetch_window_is_this_monday_through_next_sunday() {
 }
 
 #[tokio::test]
+async fn first_sync_stores_baseline_without_change_log_or_notifications() {
+    let now = datetime("2026-12-07T07:00:00");
+    let next = snapshot(
+        "2026-12-07",
+        "2026-12-20",
+        vec![lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+    );
+    let source = FakeSource::with_responses(vec![Ok(next.clone())]);
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(11);
+    let next_delay = with_jitter(base_interval(now), &mut StdRng::seed_from_u64(11));
+
+    let outcome = poller.sync(now, &mut rng).await.unwrap();
+
+    assert_eq!(outcome, PollOutcome::Baseline { next_delay });
+    assert_eq!(outcome.next_delay(), Some(next_delay));
+    assert_eq!(
+        poller
+            .cache()
+            .load_snapshot(date("2026-12-07"), date("2026-12-20"))
+            .unwrap(),
+        next
+    );
+    assert!(poller.cache().recent_events(10).unwrap().is_empty());
+    assert_eq!(poller.cache().last_successful_sync().unwrap(), Some(now));
+    assert!(message_rx.try_recv().is_err());
+}
+
+#[tokio::test]
 async fn successful_sync_updates_cache_change_log_metadata_and_notifications() {
     let now = datetime("2026-12-07T07:00:00");
     let before = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");
@@ -136,13 +166,16 @@ async fn successful_sync_updates_cache_change_log_metadata_and_notifications() {
     let source = FakeSource::with_responses(vec![Ok(next.clone())]);
     let (message_tx, mut message_rx) = mpsc::channel(8);
     let mut poller = Poller::new(source, cache, message_tx);
+    let mut rng = StdRng::seed_from_u64(12);
+    let next_delay = with_jitter(base_interval(now), &mut StdRng::seed_from_u64(12));
 
-    let outcome = poller.sync(now).await.unwrap();
+    let outcome = poller.sync(now, &mut rng).await.unwrap();
     assert_eq!(
         outcome,
         PollOutcome::Synced {
             events: 1,
             notifications: 1,
+            next_delay,
         }
     );
     assert_eq!(
@@ -171,42 +204,58 @@ async fn successful_sync_updates_cache_change_log_metadata_and_notifications() {
 #[tokio::test]
 async fn transient_failures_back_off_and_success_resets_the_backoff() {
     let now = datetime("2026-12-07T08:00:00");
+    let empty = ScheduleSnapshot {
+        from: date("2026-12-07"),
+        to: date("2026-12-20"),
+        lessons: Vec::new(),
+    };
     let source = FakeSource::with_responses(vec![
         Err(SourceError::Transient),
         Err(SourceError::RateLimited),
-        Ok(ScheduleSnapshot {
-            from: date("2026-12-07"),
-            to: date("2026-12-20"),
-            lessons: Vec::new(),
-        }),
+        Ok(empty.clone()),
         Err(SourceError::Transient),
     ]);
     let (message_tx, mut message_rx) = mpsc::channel(8);
-    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&empty).unwrap();
+    let mut poller = Poller::new(source, cache, message_tx);
+    let mut rng = StdRng::seed_from_u64(13);
+    let mut schedule_rng = StdRng::seed_from_u64(13);
+    let first_delay = with_jitter(Duration::from_secs(300), &mut schedule_rng);
+    let second_delay = with_jitter(Duration::from_secs(600), &mut schedule_rng);
+    let success_delay = with_jitter(base_interval(now), &mut schedule_rng);
+    let reset_delay = with_jitter(Duration::from_secs(300), &mut schedule_rng);
 
     assert_eq!(
-        poller.sync(now).await.unwrap(),
+        poller.sync(now, &mut rng).await.unwrap(),
         PollOutcome::Backoff {
             error: SourceError::Transient,
             retry_in: Duration::from_secs(300),
+            next_delay: first_delay,
         }
     );
     assert_eq!(
-        poller.sync(now).await.unwrap(),
+        poller.sync(now, &mut rng).await.unwrap(),
         PollOutcome::Backoff {
             error: SourceError::RateLimited,
             retry_in: Duration::from_secs(600),
+            next_delay: second_delay,
         }
     );
-    assert!(matches!(
-        poller.sync(now).await.unwrap(),
-        PollOutcome::Synced { .. }
-    ));
     assert_eq!(
-        poller.sync(now).await.unwrap(),
+        poller.sync(now, &mut rng).await.unwrap(),
+        PollOutcome::Synced {
+            events: 0,
+            notifications: 0,
+            next_delay: success_delay,
+        }
+    );
+    assert_eq!(
+        poller.sync(now, &mut rng).await.unwrap(),
         PollOutcome::Backoff {
             error: SourceError::Transient,
             retry_in: Duration::from_secs(300),
+            next_delay: reset_delay,
         }
     );
     assert_eq!(poller.cache().recent_events(10).unwrap().len(), 0);
@@ -220,6 +269,83 @@ async fn transient_failures_back_off_and_success_resets_the_backoff() {
             other => panic!("unexpected message: {other:?}"),
         }
     }
+}
+
+#[tokio::test]
+async fn explicit_pause_reports_its_reason_and_resume_restarts_syncing() {
+    let source = FakeSource::default();
+    let observer = source.clone();
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(14);
+
+    poller.pause(PauseReason::SignedOut);
+
+    assert!(poller.is_paused());
+    assert_eq!(poller.pause_reason(), Some(PauseReason::SignedOut));
+    let paused = poller
+        .sync(datetime("2026-12-07T08:00:00"), &mut rng)
+        .await
+        .unwrap();
+    assert_eq!(
+        paused,
+        PollOutcome::Paused {
+            reason: PauseReason::SignedOut,
+        }
+    );
+    assert_eq!(paused.next_delay(), None);
+    assert_eq!(observer.calls(), 0);
+    assert!(message_rx.try_recv().is_err());
+
+    poller.resume();
+
+    assert!(!poller.is_paused());
+    assert_eq!(poller.pause_reason(), None);
+    assert!(matches!(
+        poller
+            .sync(datetime("2026-12-07T08:00:00"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::Baseline { .. }
+    ));
+    assert_eq!(observer.calls(), 1);
+}
+
+#[tokio::test]
+async fn unauthorized_pause_emits_once_per_pause_and_reports_its_reason() {
+    let now = datetime("2026-12-07T08:00:00");
+    let source = FakeSource::with_responses(vec![
+        Err(SourceError::Unauthorized),
+        Err(SourceError::Unauthorized),
+    ]);
+    let observer = source.clone();
+    let (message_tx, mut message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(15);
+
+    assert_eq!(
+        poller.sync(now, &mut rng).await.unwrap(),
+        PollOutcome::SessionExpired
+    );
+    assert_eq!(poller.pause_reason(), Some(PauseReason::SessionExpired));
+    assert_eq!(message_rx.recv().await, Some(PollMessage::SessionExpired));
+
+    assert_eq!(
+        poller.sync(now, &mut rng).await.unwrap(),
+        PollOutcome::Paused {
+            reason: PauseReason::SessionExpired,
+        }
+    );
+    assert_eq!(observer.calls(), 1);
+    assert!(message_rx.try_recv().is_err());
+
+    poller.resume();
+    assert_eq!(
+        poller.sync(now, &mut rng).await.unwrap(),
+        PollOutcome::SessionExpired
+    );
+    assert_eq!(observer.calls(), 2);
+    assert_eq!(message_rx.recv().await, Some(PollMessage::SessionExpired));
 }
 
 #[tokio::test(start_paused = true)]

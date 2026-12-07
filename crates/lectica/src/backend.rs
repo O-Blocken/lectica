@@ -19,8 +19,7 @@ use studica_core::Notification;
 use studica_core::cache::{Cache, ChangeLogEntry, CoreError};
 use studica_core::model::{LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot};
 use studica_core::poller::{
-    PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, base_interval, fetch_window,
-    with_jitter,
+    PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, fetch_window,
 };
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -150,7 +149,6 @@ where
         interval_override: Option<Duration>,
     ) -> Result<(Self, BackendConnection, SnapshotData), CoreError> {
         let initial = read_snapshot(&cache, local_now()?)?;
-        let baseline_pending = initial.last_sync.is_none() && initial.snapshot.lessons.is_empty();
         let (poller_messages, message_receiver) = mpsc::channel(64);
         let poller = Poller::new(source, cache, poller_messages);
         let (commands, command_receiver) = mpsc::channel(64);
@@ -166,8 +164,6 @@ where
             token_store,
             interval_override,
             periodic: true,
-            signed_out: false,
-            baseline_pending,
         };
         Ok((
             Self { worker },
@@ -220,8 +216,6 @@ struct BackendWorker<S> {
     token_store: TokenStore,
     interval_override: Option<Duration>,
     periodic: bool,
-    signed_out: bool,
-    baseline_pending: bool,
 }
 
 enum WakeReason {
@@ -256,7 +250,7 @@ where
                     return;
                 }
                 WakeReason::Command(Some(BackendCommand::SyncNow)) => {
-                    if self.signed_out {
+                    if self.poller.pause_reason() == Some(PauseReason::SignedOut) {
                         tracing::debug!("manual sync ignored while signed out");
                         continue;
                     }
@@ -264,7 +258,6 @@ where
                     next_deadline = self.deadline(delay);
                 }
                 WakeReason::Command(Some(BackendCommand::Resume)) => {
-                    self.signed_out = false;
                     self.poller.resume();
                     let delay = self.sync(true).await;
                     next_deadline = self.deadline(delay);
@@ -308,7 +301,7 @@ where
                         )))
                         .await;
                     }
-                    self.signed_out = true;
+                    self.poller.pause(PauseReason::SignedOut);
                     next_deadline = None;
                     self.emit(BackendEvent::SignedOut).await;
                     tracing::info!("signed out; schedule polling paused");
@@ -318,7 +311,7 @@ where
     }
 
     fn deadline(&self, delay: Option<Duration>) -> Option<Instant> {
-        if !self.periodic || self.signed_out {
+        if !self.periodic {
             return None;
         }
         delay.map(|delay| Instant::now() + delay)
@@ -339,7 +332,8 @@ where
                 return None;
             }
         };
-        let outcome = match self.poller.sync(now).await {
+        let mut rng = rand::rng();
+        let outcome = match self.poller.sync(now, &mut rng).await {
             Ok(outcome) => outcome,
             Err(error) => {
                 self.emit(BackendEvent::Error(format!(
@@ -349,79 +343,50 @@ where
                 return None;
             }
         };
-        let delay = match &outcome {
+        match &outcome {
+            PollOutcome::Baseline { .. } => {
+                tracing::info!(manual, "initial schedule baseline stored without changes");
+            }
             PollOutcome::Synced {
                 events,
                 notifications,
+                ..
             } => {
                 tracing::info!(events, notifications, manual, "schedule sync completed");
-                match read_snapshot(self.poller.cache(), now) {
-                    Ok(data) => self.publish_snapshot(data).await,
-                    Err(error) => {
-                        self.emit(BackendEvent::Error(format!(
-                            "fresh schedule state could not be read: {error}"
-                        )))
-                        .await;
-                    }
-                }
-                let mut rng = rand::rng();
-                Some(with_jitter(base_interval(now), &mut rng))
             }
-            PollOutcome::Backoff { retry_in, .. } => {
-                let mut rng = rand::rng();
-                Some(with_jitter(*retry_in, &mut rng))
-            }
-            PollOutcome::SessionExpired | PollOutcome::Paused => None,
-        };
-        let delay = self
-            .interval_override
-            .filter(|_| {
-                matches!(
-                    outcome,
-                    PollOutcome::Synced { .. } | PollOutcome::Backoff { .. }
-                )
-            })
-            .or(delay);
-        let delay = self.forward_messages(delay).await;
-        if matches!(outcome, PollOutcome::Synced { .. }) {
-            self.baseline_pending = false;
+            PollOutcome::Backoff { .. }
+            | PollOutcome::SessionExpired
+            | PollOutcome::Paused { .. } => {}
         }
-        delay
-    }
-
-    async fn publish_snapshot(&mut self, mut data: SnapshotData) {
-        if self.baseline_pending {
-            let ids: Vec<i64> = data.changes.iter().map(|entry| entry.id).collect();
-            match self.poller.cache().mark_seen(&ids) {
-                Ok(()) => {
-                    for entry in &mut data.changes {
-                        entry.seen = true;
-                    }
-                    tracing::info!(count = ids.len(), "initial schedule baseline marked seen");
-                }
+        if matches!(
+            &outcome,
+            PollOutcome::Baseline { .. } | PollOutcome::Synced { .. }
+        ) {
+            match read_snapshot(self.poller.cache(), now) {
+                Ok(data) => self.publish_snapshot(data).await,
                 Err(error) => {
                     self.emit(BackendEvent::Error(format!(
-                        "initial schedule baseline could not be marked seen: {error}"
+                        "fresh schedule state could not be read: {error}"
                     )))
                     .await;
                 }
             }
         }
+        let delay = outcome.next_delay();
+        let delay = self.interval_override.filter(|_| delay.is_some()).or(delay);
+        self.forward_messages().await;
+        delay
+    }
+
+    async fn publish_snapshot(&self, data: SnapshotData) {
         self.emit(BackendEvent::Snapshot(data)).await;
     }
 
-    async fn forward_messages(&mut self, delay: Option<Duration>) -> Option<Duration> {
+    async fn forward_messages(&mut self) {
         while let Ok(message) = self.message_receiver.try_recv() {
             match message {
                 PollMessage::Notifications(notifications) => {
-                    if self.baseline_pending {
-                        tracing::info!(
-                            count = notifications.len(),
-                            "initial schedule notifications suppressed"
-                        );
-                    } else {
-                        self.emit(BackendEvent::Notifications(notifications)).await;
-                    }
+                    self.emit(BackendEvent::Notifications(notifications)).await;
                 }
                 PollMessage::SessionExpired => {
                     tracing::warn!("schedule source reported an expired session; polling paused");
@@ -438,7 +403,6 @@ where
                 }
             }
         }
-        delay
     }
 
     async fn save_settings(&mut self) {
@@ -720,12 +684,16 @@ mod tests {
         worker.periodic = false;
         let driver = async move {
             let first = next_snapshot(&mut connection.events).await;
-            assert!(!first.changes.is_empty(), "baseline additions are logged");
             assert!(
-                first.unseen_high_priority_ids().is_empty(),
-                "baseline additions are seen and do not alert"
+                first.changes.is_empty(),
+                "baseline additions are not logged as changes"
             );
+            assert!(first.unseen_high_priority_ids().is_empty());
             assert!(first.last_sync.is_some());
+            assert!(
+                connection.events.try_recv().is_err(),
+                "baseline emitted no notifications"
+            );
 
             connection.send(BackendCommand::SyncNow);
             let second = next_snapshot(&mut connection.events).await;

@@ -10,6 +10,7 @@
 //! pinned by the demo controls). It never performs a request and uses a made-up channel binding.
 
 use crate::app::{App, Screen, Session, View};
+use mitid_auth::flow::CodeAppChallenge;
 use mitid_auth::qr::QrFrames;
 use mitid_auth::{AppChallenge, MitIdError, PollOutcome};
 use rune::{Live, TextEdit, Tx, WakeKey};
@@ -37,47 +38,12 @@ pub enum LoginStep {
     Challenge,
 }
 
-/// What the MitID app needs from the user. Mirrors [`AppChallenge`]; kept local because
-/// `mitid_auth::flow::CodeAppChallenge` has no public constructor, so the demo could not build
-/// one.
-#[derive(Debug, Clone)]
-pub enum Challenge {
-    OpenApp,
-    /// A code shown here and typed into the MitID app.
-    Code(String),
-    /// Two QR frames that must both be shown, alternating.
-    Qr(QrFrames),
-    AwaitingApproval,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChallengeKind {
     OpenApp,
     Code,
     Qr,
     AwaitingApproval,
-}
-
-impl Challenge {
-    pub fn kind(&self) -> ChallengeKind {
-        match self {
-            Challenge::OpenApp => ChallengeKind::OpenApp,
-            Challenge::Code(_) => ChallengeKind::Code,
-            Challenge::Qr(_) => ChallengeKind::Qr,
-            Challenge::AwaitingApproval => ChallengeKind::AwaitingApproval,
-        }
-    }
-}
-
-impl From<&AppChallenge> for Challenge {
-    fn from(challenge: &AppChallenge) -> Self {
-        match challenge {
-            AppChallenge::OpenApp => Challenge::OpenApp,
-            AppChallenge::CodeApp(c) => Challenge::Code(c.code().to_owned()),
-            AppChallenge::Qr(frames) => Challenge::Qr(frames.clone()),
-            AppChallenge::AwaitingApproval => Challenge::AwaitingApproval,
-        }
-    }
 }
 
 /// Why sign-in stopped. Each variant is an inline banner with a retry.
@@ -208,7 +174,7 @@ pub struct Login {
     pub username: TextEdit,
     pub error: Option<LoginError>,
     /// `Some` exactly while `step` is [`LoginStep::Challenge`].
-    pub challenge: Option<Challenge>,
+    pub challenge: Option<AppChallenge>,
     pub qr: QrPlayer,
     /// The scripted demo flow advances on its own; a demo control or a scene pins it.
     pub auto: bool,
@@ -236,12 +202,17 @@ impl Login {
     }
 
     pub fn kind(&self) -> Option<ChallengeKind> {
-        self.challenge.as_ref().map(Challenge::kind)
+        self.challenge.as_ref().map(|challenge| match challenge {
+            AppChallenge::OpenApp => ChallengeKind::OpenApp,
+            AppChallenge::CodeApp(_) => ChallengeKind::Code,
+            AppChallenge::Qr(_) => ChallengeKind::Qr,
+            AppChallenge::AwaitingApproval => ChallengeKind::AwaitingApproval,
+        })
     }
 
     pub fn qr_frames(&self) -> Option<&QrFrames> {
         match &self.challenge {
-            Some(Challenge::Qr(frames)) => Some(frames),
+            Some(AppChallenge::Qr(frames)) => Some(frames),
             _ => None,
         }
     }
@@ -255,7 +226,7 @@ impl Login {
         self.error = None;
         self.step = LoginStep::Challenge;
         self.auto = true;
-        self.set_challenge(Challenge::OpenApp);
+        self.set_challenge(AppChallenge::OpenApp);
     }
 
     /// Back to the username step, dropping any challenge and error.
@@ -266,8 +237,8 @@ impl Login {
         self.entered = None;
     }
 
-    fn set_challenge(&mut self, challenge: Challenge) {
-        if matches!(challenge, Challenge::Qr(_)) {
+    fn set_challenge(&mut self, challenge: AppChallenge) {
+        if matches!(challenge, AppChallenge::Qr(_)) {
             self.qr.restart();
         }
         self.step = LoginStep::Challenge;
@@ -287,16 +258,15 @@ impl Login {
     pub fn apply_poll(&mut self, outcome: PollOutcome) -> bool {
         match outcome {
             PollOutcome::Pending(pending) => {
-                let next = Challenge::from(&pending.challenge);
                 // A repoll of the same QR pair (same `updateCount`) must not restart its
                 // animation; a new count means new frames.
                 let repoll = matches!(
-                    (&self.challenge, &next),
-                    (Some(Challenge::Qr(_)), Challenge::Qr(_))
+                    (&self.challenge, &pending.challenge),
+                    (Some(AppChallenge::Qr(_)), AppChallenge::Qr(_))
                 ) && pending.update_count == self.update_count;
                 self.update_count = pending.update_count;
                 if !repoll {
-                    self.set_challenge(next);
+                    self.set_challenge(pending.challenge);
                 }
                 false
             }
@@ -322,25 +292,27 @@ impl Login {
     pub fn show(&mut self, step: DemoStep) {
         self.auto = false;
         match step {
-            DemoStep::OpenApp => self.set_challenge(Challenge::OpenApp),
-            DemoStep::Code => self.set_challenge(Challenge::Code(FAKE_CODE.to_owned())),
+            DemoStep::OpenApp => self.set_challenge(AppChallenge::OpenApp),
+            DemoStep::Code => {
+                self.set_challenge(AppChallenge::CodeApp(CodeAppChallenge::new(FAKE_CODE)))
+            }
             DemoStep::Qr => {
                 let qr = self.fake_qr();
                 self.set_challenge(qr);
             }
-            DemoStep::Approving => self.set_challenge(Challenge::AwaitingApproval),
+            DemoStep::Approving => self.set_challenge(AppChallenge::AwaitingApproval),
             DemoStep::Approved | DemoStep::Rejected | DemoStep::Expired => {}
             DemoStep::BotCheck => self.apply_error(&MitIdError::BotChallenge),
             DemoStep::Offline => self.fail(LoginError::Network),
         }
     }
 
-    fn fake_qr(&mut self) -> Challenge {
+    fn fake_qr(&mut self) -> AppChallenge {
         self.update_count += 1;
         match QrFrames::new(FAKE_CHANNEL_BINDING, self.update_count) {
-            Ok(frames) => Challenge::Qr(frames),
+            Ok(frames) => AppChallenge::Qr(frames),
             // Cannot happen for the fixed ASCII binding; degrade to the code-app variant.
-            Err(_) => Challenge::Code(FAKE_CODE.to_owned()),
+            Err(_) => AppChallenge::CodeApp(CodeAppChallenge::new(FAKE_CODE)),
         }
     }
 
@@ -508,7 +480,9 @@ impl App {
                         let qr = self.login.fake_qr();
                         self.login.set_challenge(qr);
                     }
-                    ScriptNext::Approving => self.login.set_challenge(Challenge::AwaitingApproval),
+                    ScriptNext::Approving => {
+                        self.login.set_challenge(AppChallenge::AwaitingApproval);
+                    }
                     ScriptNext::SignIn => self.finish_login(),
                 }
                 self.login.entered = Some(t);
@@ -518,7 +492,7 @@ impl App {
             tx.wake_after_key(SCRIPT_WAKE, Duration::from_secs_f64(limit - elapsed));
         }
 
-        if let Some(Challenge::Qr(frames)) = &self.login.challenge
+        if let Some(AppChallenge::Qr(frames)) = &self.login.challenge
             && !self.login.qr.pinned
         {
             let started = *self.login.qr.started.get_or_insert(t);
@@ -538,7 +512,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitid_auth::flow::Pending;
+    use mitid_auth::flow::{CodeAppChallenge, Pending};
 
     fn pending(challenge: AppChallenge, update_count: u64) -> PollOutcome {
         PollOutcome::Pending(Pending {
@@ -577,6 +551,19 @@ mod tests {
         assert!(login.qr_frames().is_some());
         login.apply_poll(pending(AppChallenge::OpenApp, 3));
         assert_eq!(login.kind(), Some(ChallengeKind::OpenApp));
+    }
+
+    #[test]
+    fn code_app_pending_uses_the_mitid_auth_challenge_directly() {
+        let mut login = started();
+        login.apply_poll(pending(
+            AppChallenge::CodeApp(CodeAppChallenge::new(FAKE_CODE)),
+            0,
+        ));
+        assert!(matches!(
+            &login.challenge,
+            Some(AppChallenge::CodeApp(code)) if code.code() == FAKE_CODE
+        ));
     }
 
     #[test]

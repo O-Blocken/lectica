@@ -11,6 +11,7 @@ use crate::model::{ScheduleEvent, ScheduleSnapshot};
 
 const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("../migrations/0001_init.sql"))];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
+const SNAPSHOT_WINDOW_KEY_PREFIX: &str = "snapshot_window:";
 
 /// Errors produced by local persistence or civil-time conversion.
 #[derive(Debug, Error)]
@@ -86,8 +87,42 @@ impl Cache {
                 ])?;
             }
         }
+        transaction.execute(
+            "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![snapshot_window_key(snapshot.from, snapshot.to), "saved"],
+        )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Return whether this window was saved previously, including an empty snapshot.
+    ///
+    /// The lesson query also recognises non-empty snapshots written before window markers were
+    /// introduced, so upgrading an existing cache does not create a new baseline.
+    pub fn has_snapshot(&self, from: Date, to: Date) -> Result<bool, CoreError> {
+        validate_window(from, to)?;
+        let marked = self
+            .connection
+            .query_row(
+                "SELECT value FROM sync_metadata WHERE key = ?1",
+                params![snapshot_window_key(from, to)],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .is_some();
+        if marked {
+            return Ok(true);
+        }
+        self.connection
+            .query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM lessons WHERE lesson_date BETWEEN ?1 AND ?2
+                 )",
+                params![from.to_string(), to.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(CoreError::from)
     }
 
     /// Load a typed snapshot for an inclusive date window.
@@ -200,6 +235,10 @@ impl Cache {
         )?;
         Ok(())
     }
+}
+
+fn snapshot_window_key(from: Date, to: Date) -> String {
+    format!("{SNAPSHOT_WINDOW_KEY_PREFIX}{from}:{to}")
 }
 
 fn validate_window(from: Date, to: Date) -> Result<(), CoreError> {

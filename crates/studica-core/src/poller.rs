@@ -60,19 +60,46 @@ pub enum PollMessage {
     },
 }
 
+/// Why scheduled polling is stopped until [`Poller::resume`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseReason {
+    SessionExpired,
+    SignedOut,
+}
+
 /// The result of one explicit polling step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PollOutcome {
+    /// The first snapshot for a window was stored without generating changes or notifications.
+    Baseline {
+        next_delay: Duration,
+    },
     Synced {
         events: usize,
         notifications: usize,
+        next_delay: Duration,
     },
     Backoff {
         error: SourceError,
         retry_in: Duration,
+        next_delay: Duration,
     },
     SessionExpired,
-    Paused,
+    Paused {
+        reason: PauseReason,
+    },
+}
+
+impl PollOutcome {
+    /// The jittered delay before the next scheduled poll, or `None` while polling is paused.
+    pub fn next_delay(&self) -> Option<Duration> {
+        match self {
+            Self::Baseline { next_delay }
+            | Self::Synced { next_delay, .. }
+            | Self::Backoff { next_delay, .. } => Some(*next_delay),
+            Self::SessionExpired | Self::Paused { .. } => None,
+        }
+    }
 }
 
 /// Return the unjittered polling cadence for Danish wall-clock time.
@@ -140,7 +167,7 @@ pub struct Poller<S> {
     source: S,
     cache: Cache,
     messages: mpsc::Sender<PollMessage>,
-    paused: bool,
+    paused: Option<PauseReason>,
     session_expired_emitted: bool,
     consecutive_failures: u32,
 }
@@ -151,7 +178,7 @@ impl<S: ScheduleSource> Poller<S> {
             source,
             cache,
             messages,
-            paused: false,
+            paused: None,
             session_expired_emitted: false,
             consecutive_failures: 0,
         }
@@ -162,29 +189,47 @@ impl<S: ScheduleSource> Poller<S> {
     }
 
     pub fn is_paused(&self) -> bool {
+        self.paused.is_some()
+    }
+
+    pub fn pause_reason(&self) -> Option<PauseReason> {
         self.paused
     }
 
-    /// Clear the unauthorized pause. A later 401 is a new expiration and may signal once again.
+    /// Stop fetching and scheduling until [`Self::resume`].
+    pub fn pause(&mut self, reason: PauseReason) {
+        self.paused = Some(reason);
+        self.consecutive_failures = 0;
+    }
+
+    /// Clear the pause. A later 401 is a new expiration and may signal once again.
     pub fn resume(&mut self) {
-        self.paused = false;
+        self.paused = None;
         self.session_expired_emitted = false;
     }
 
     /// Perform one fetch/diff/persist/notify step at the supplied Danish wall-clock time.
-    pub async fn sync(&mut self, now: DateTime) -> Result<PollOutcome, CoreError> {
-        if self.paused {
-            return Ok(PollOutcome::Paused);
+    ///
+    /// Successful and retryable outcomes include their next adaptive, jittered delay. Supplying
+    /// the random generator keeps scheduling deterministic in tests and in [`Poller::run`].
+    pub async fn sync<R: Rng + ?Sized>(
+        &mut self,
+        now: DateTime,
+        rng: &mut R,
+    ) -> Result<PollOutcome, CoreError> {
+        if let Some(reason) = self.paused {
+            return Ok(PollOutcome::Paused { reason });
         }
 
         let (from, to) = fetch_window(now)?;
         let next = match self.source.fetch(from, to).await {
             Ok(snapshot) => snapshot,
             Err(SourceError::Unauthorized) => {
-                self.paused = true;
-                self.consecutive_failures = 0;
+                self.pause(PauseReason::SessionExpired);
                 if self.session_expired_emitted {
-                    return Ok(PollOutcome::Paused);
+                    return Ok(PollOutcome::Paused {
+                        reason: PauseReason::SessionExpired,
+                    });
                 }
                 self.session_expired_emitted = true;
                 Self::emit(self.messages.clone(), PollMessage::SessionExpired).await;
@@ -193,27 +238,47 @@ impl<S: ScheduleSource> Poller<S> {
             Err(error) => {
                 self.consecutive_failures = self.consecutive_failures.saturating_add(1);
                 let retry_in = backoff(base_interval(now), self.consecutive_failures);
+                let next_delay = with_jitter(retry_in, rng);
                 Self::emit(
                     self.messages.clone(),
                     PollMessage::SyncFailed { error, retry_in },
                 )
                 .await;
-                return Ok(PollOutcome::Backoff { error, retry_in });
+                return Ok(PollOutcome::Backoff {
+                    error,
+                    retry_in,
+                    next_delay,
+                });
             }
         };
 
+        let baseline = !self.cache.has_snapshot(from, to)?;
         let previous = self.cache.load_snapshot(from, to)?;
-        let events = diff(&previous, &next);
-        let notifications = coalesce(&events, now);
+        let events = if baseline {
+            Vec::new()
+        } else {
+            diff(&previous, &next)
+        };
+        let notifications = if baseline {
+            Vec::new()
+        } else {
+            coalesce(&events, now)
+        };
         self.cache.save_snapshot(&next)?;
         self.cache.append_events(&events, now)?;
         self.cache.set_last_successful_sync(now)?;
         self.consecutive_failures = 0;
         self.session_expired_emitted = false;
+        let next_delay = with_jitter(base_interval(now), rng);
 
-        let outcome = PollOutcome::Synced {
-            events: events.len(),
-            notifications: notifications.len(),
+        let outcome = if baseline {
+            PollOutcome::Baseline { next_delay }
+        } else {
+            PollOutcome::Synced {
+                events: events.len(),
+                notifications: notifications.len(),
+                next_delay,
+            }
         };
         if !notifications.is_empty() {
             Self::emit(
@@ -263,30 +328,31 @@ impl<S: ScheduleSource> Poller<S> {
                 Wake::Closed => return Ok(()),
                 Wake::Command(PollCommand::Shutdown) => return Ok(()),
                 Wake::Timer => {
-                    let (now, outcome) = self.sync_at_local_now().await?;
-                    next_poll = delay_after(&outcome, now, rng);
+                    let outcome = self.sync_at_local_now(rng).await?;
+                    next_poll = outcome.next_delay();
                 }
                 Wake::Command(PollCommand::Resume) => {
                     self.resume();
-                    let (now, outcome) = self.sync_at_local_now().await?;
-                    next_poll = delay_after(&outcome, now, rng);
+                    let outcome = self.sync_at_local_now(rng).await?;
+                    next_poll = outcome.next_delay();
                 }
                 Wake::Command(PollCommand::SyncNow | PollCommand::WokeFromSleep) => {
-                    if self.paused {
+                    if self.is_paused() {
                         next_poll = None;
                     } else {
-                        let (now, outcome) = self.sync_at_local_now().await?;
-                        next_poll = delay_after(&outcome, now, rng);
+                        let outcome = self.sync_at_local_now(rng).await?;
+                        next_poll = outcome.next_delay();
                     }
                 }
             }
         }
     }
 
-    async fn sync_at_local_now(&mut self) -> Result<(DateTime, PollOutcome), CoreError> {
-        let now = local_now()?;
-        let outcome = self.sync(now).await?;
-        Ok((now, outcome))
+    async fn sync_at_local_now<R: Rng + ?Sized>(
+        &mut self,
+        rng: &mut R,
+    ) -> Result<PollOutcome, CoreError> {
+        self.sync(local_now()?, rng).await
     }
 
     async fn emit(messages: mpsc::Sender<PollMessage>, message: PollMessage) {
@@ -305,18 +371,6 @@ fn backoff(base: Duration, consecutive_failures: u32) -> Duration {
     let shift = consecutive_failures.saturating_sub(1).min(4);
     let multiplier = 1_u32 << shift;
     base.saturating_mul(multiplier).min(MAX_BACKOFF)
-}
-
-fn delay_after<R: Rng + ?Sized>(
-    outcome: &PollOutcome,
-    now: DateTime,
-    rng: &mut R,
-) -> Option<Duration> {
-    match outcome {
-        PollOutcome::Synced { .. } => Some(with_jitter(base_interval(now), rng)),
-        PollOutcome::Backoff { retry_in, .. } => Some(with_jitter(*retry_in, rng)),
-        PollOutcome::SessionExpired | PollOutcome::Paused => None,
-    }
 }
 
 enum Wake {

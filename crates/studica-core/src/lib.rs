@@ -17,6 +17,6 @@ pub use model::{
 };
 pub use notify::{Notification, coalesce};
 pub use poller::{
-    PollCommand, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, base_interval,
-    fetch_window, with_jitter,
+    PauseReason, PollCommand, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError,
+    base_interval, fetch_window, with_jitter,
 };
