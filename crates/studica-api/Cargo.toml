@@ -11,6 +11,15 @@ license = "MIT"
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+reqwest = { workspace = true }
+url = { workspace = true }
+tracing = { workspace = true }
+httpdate = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+wiremock = { workspace = true }
+tokio = { workspace = true }
 
 [lints]
 workspace = true

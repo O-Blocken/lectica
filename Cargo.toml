@@ -50,7 +50,18 @@ base64 = "0.23"
 hex = "0.4"
 qrcode = { version = "0.15", default-features = false }
 
+# studica-api.
+httpdate = "1.0"
+zeroize = "1.9"
+
+# studica-api (dev).
+wiremock = "0.6"
+
 # lectica (desktop app).
+directories = "6.0"
+toml = "1.2"
+tempfile = "3.27"
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
 # Rune is pre-release: pinned to one `dev` revision. Every Rune line here and in
 # `[patch.crates-io]` must share this exact URL and rev. Do not bump unless asked.
 rune = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
