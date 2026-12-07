@@ -102,7 +102,9 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
     };
     let key_hint = view.shortcut().map(|c| c.to_string()).unwrap_or_default();
     let alerts = if view == View::Changes {
-        s.high_priority_count()
+        // Unread only: the dot matches the tray's alert state and clears when the Changes
+        // feed has been viewed.
+        s.unseen_high_priority_count()
     } else {
         0
     };

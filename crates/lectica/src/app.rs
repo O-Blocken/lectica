@@ -96,6 +96,8 @@ pub enum SyncStatus {
 pub struct ChangeEntry {
     pub detected_at: DateTime,
     pub event: ScheduleEvent,
+    /// Whether the user has seen it in the Changes feed; drives the sidebar dot.
+    pub seen: bool,
 }
 
 /// Where "now" comes from: a fixed demo instant (snapshots, tests) or the system clock.
@@ -361,6 +363,14 @@ impl App {
             .count()
     }
 
+    /// Unread high-priority changes: the sidebar dot and the tray's alert state agree on this.
+    pub fn unseen_high_priority_count(&self) -> usize {
+        self.changes
+            .iter()
+            .filter(|c| !c.seen && c.event.priority() == Priority::High)
+            .count()
+    }
+
     // --- Background sync and OS state ------------------------------------------------------
 
     /// Ask the worker for an immediate sync. Fixed demo scenes retain their local stand-in.
@@ -411,6 +421,7 @@ impl App {
             .map(|entry| ChangeEntry {
                 detected_at: entry.detected_at,
                 event: entry.event,
+                seen: entry.seen,
             })
             .collect();
         self.last_sync = data.last_sync;
@@ -567,16 +578,26 @@ impl App {
     }
 
     fn mark_visible_changes_seen(&mut self) {
-        if self.view != View::Changes || self.unseen_change_ids.is_empty() {
+        if self.view != View::Changes {
             return;
         }
         let ids = std::mem::take(&mut self.unseen_change_ids);
-        let sent = self
-            .backend
-            .as_ref()
-            .is_some_and(|backend| backend.send(BackendCommand::MarkSeen(ids.clone())));
-        if !sent && self.backend.is_some() {
-            self.unseen_change_ids = ids;
+        if !ids.is_empty() {
+            let sent = self
+                .backend
+                .as_ref()
+                .is_some_and(|backend| backend.send(BackendCommand::MarkSeen(ids.clone())));
+            if !sent && self.backend.is_some() {
+                self.unseen_change_ids = ids;
+                return;
+            }
+        }
+        // The viewed entries read as seen at once; the backend confirms on the next snapshot.
+        // Without a backend (demo scenes) the local flip is all there is.
+        for change in &mut self.changes {
+            if change.event.priority() == Priority::High {
+                change.seen = true;
+            }
         }
     }
 
@@ -700,7 +721,12 @@ pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn system_now() -> DateTime {
-    jiff::ZonedDateTime::now().datetime()
+    // Every schedule timestamp stored by `studica-core` and the backend is Danish wall-clock
+    // time; following the OS timezone instead would shift the UI's "now" against the schedule.
+    match jiff::tz::TimeZone::get("Europe/Copenhagen") {
+        Ok(zone) => jiff::ZonedDateTime::now().with_time_zone(zone).datetime(),
+        Err(_) => jiff::ZonedDateTime::now().datetime(),
+    }
 }
 
 #[cfg(test)]
@@ -887,5 +913,34 @@ mod tests {
         assert_eq!(app.screen, Screen::Login);
         assert_eq!(app.session, Session::Expired);
         assert_eq!(app.notifications.session_expired_post_count(), 1);
+    }
+
+    #[test]
+    fn system_now_follows_the_copenhagen_wall_clock() {
+        let expected = jiff::ZonedDateTime::now()
+            .with_time_zone(jiff::tz::TimeZone::get("Europe/Copenhagen").unwrap())
+            .datetime();
+        let now = system_now();
+        assert_eq!(
+            (now.year(), now.month(), now.day()),
+            (expected.year(), expected.month(), expected.day()),
+            "app time is Danish wall-clock time like every stored schedule timestamp"
+        );
+        let now_minutes = i64::from(now.hour()) * 60 + i64::from(now.minute());
+        let expected_minutes = i64::from(expected.hour()) * 60 + i64::from(expected.minute());
+        // The two clock reads can straddle a minute tick; a timezone mismatch is hours off.
+        assert!((now_minutes - expected_minutes).abs() <= 1);
+    }
+
+    #[test]
+    fn the_changes_dot_counts_unread_high_priority_changes_only() {
+        let mut app = App::fixed_demo();
+        assert_eq!(app.high_priority_count(), 4);
+        assert_eq!(app.unseen_high_priority_count(), 4);
+        // Reading the Changes feed clears the dot while the history keeps every entry.
+        app.view = View::Changes;
+        app.mark_visible_changes_seen();
+        assert_eq!(app.unseen_high_priority_count(), 0);
+        assert_eq!(app.high_priority_count(), 4);
     }
 }
