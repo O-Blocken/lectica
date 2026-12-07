@@ -8,6 +8,7 @@ here); no test reads a real capture. Run from the repository root with:
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -203,6 +204,52 @@ class SanitizeTests(TempDirTestCase):
         self.assertIn("cookie values:", stdout)
         self.assertRegex(stdout, r"names: \d+")
 
+    def test_pii_terms_are_replaced_everywhere_including_hosts(self) -> None:
+        out = self.tmp / "out.har"
+        code, stdout, stderr = run_tool(
+            ["sanitize", str(SYNTHETIC_HAR), str(out), "--pii", "unilogin", "--pii", "SCHOOL"]
+        )
+        self.assertEqual(code, 0, stderr)
+        dumped = out.read_text(encoding="utf-8")
+        self.assertNotIn("unilogin", dumped.lower())
+        self.assertNotRegex(dumped, r"(?i)\bschool\.studica")
+        self.assertIn("auth.pii1.example", dumped)
+        self.assertIn("pii2.studica.example", dumped)
+        self.assertRegex(stdout, r"pii terms: \d+")
+        self.assertNotIn("unilogin", stdout.lower())
+
+    def test_embedded_html_and_script_secrets_are_redacted(self) -> None:
+        sanitizer = har_tool.Sanitizer()
+        html_body = (
+            '<form method="post" action="https://idp.example/acs">'
+            '<input type="hidden" name="RelayState" value="SENTINEL-RELAY-0001" />'
+            "<input type=hidden value='SENTINEL-SAML-0002' name='SAMLResponse'>"
+            '<input type="hidden" name="flow" value="login" />'
+            "</form><script>var cfg = { challenge: \"SENTINEL-CHAL-0003\", uuid: 'ok', "
+            "mode: 'SENTINEL-MODE-NOT-SECRET' };</script>"
+        )
+        cleaned = sanitizer.clean_text_body(html_body)
+        for sentinel in ("SENTINEL-RELAY-0001", "SENTINEL-SAML-0002", "SENTINEL-CHAL-0003"):
+            self.assertNotIn(sentinel, cleaned)
+        self.assertIn('name="flow" value="login"', cleaned)
+        self.assertIn("SENTINEL-MODE-NOT-SECRET", cleaned)
+        self.assertIn('action="https://idp.example/acs"', cleaned)
+        self.assertEqual(sanitizer.counts["embedded secrets"], 3)
+
+    def test_pii_terms_longest_first_and_too_short_rejected(self) -> None:
+        counts: har_tool.Counter[str] = har_tool.Counter()
+        scrubbed = har_tool.scrub_pii_terms(
+            {"a": ["Jane Doe and doe"]}, ["Doe", "Jane Doe"], counts
+        )
+        self.assertEqual(scrubbed, {"a": ["pii2 and pii1"]})
+        self.assertEqual(counts["pii terms"], 2)
+        code, _stdout, stderr = run_tool(
+            ["sanitize", str(SYNTHETIC_HAR), str(self.tmp / "x.har"), "--pii", "ab"]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("shorter than", stderr)
+        self.assertNotIn("ab", stderr.replace("shorter", "").replace("than", ""))
+
 
 class InventoryTests(TempDirTestCase):
     def inventory_output(self) -> str:
@@ -296,16 +343,150 @@ class FixtureTests(TempDirTestCase):
         fixture, _stdout = self.fixture()
         self.assertEqual(fixture["lessons"][0]["room"], "A1.12")
 
-    def test_cpr_in_note_pseudonymised_keeps_format(self) -> None:
+    def test_free_text_note_is_replaced_by_neutral_text(self) -> None:
         fixture, _stdout = self.fixture()
         note = fixture["lessons"][0]["note"]
         self.assertNotIn("010190-1234", note)
-        self.assertRegex(note, r"\b\d{6}-\d{4}\b")
+        self.assertNotIn("har glemt bog", note)
+        self.assertNotIn("Søren", note)
+        self.assertTrue(note.startswith("Lorem ipsum"))
 
-    def test_title_and_note_survive_cleaning(self) -> None:
+    def test_title_uses_fake_subject_and_note_does_not_survive(self) -> None:
         fixture, _stdout = self.fixture()
-        self.assertEqual(fixture["lessons"][0]["title"], "Matematik")
-        self.assertIn("har glemt bog", fixture["lessons"][0]["note"])
+        self.assertIn(fixture["lessons"][0]["title"], har_tool.FAKE_SUBJECTS)
+        self.assertNotEqual(fixture["lessons"][0]["title"], "Matematik")
+        self.assertTrue(fixture["lessons"][0]["note"].startswith("Lorem ipsum"))
+
+    def test_redacted_schedule_ids_become_unique_and_enums_neutral(self) -> None:
+        sanitizer = har_tool.Sanitizer()
+        fixture = har_tool.anonymize_json(
+            {
+                "sessions": [
+                    {"sessionId": "REDACTED", "sessionEntityType": "REDACTED"},
+                    {"sessionId": "REDACTED", "sessionEntityType": "REDACTED"},
+                ]
+            },
+            None,
+            sanitizer,
+        )
+        first, second = fixture["sessions"]
+        self.assertNotEqual(first["sessionId"], "REDACTED")
+        self.assertNotEqual(second["sessionId"], "REDACTED")
+        self.assertNotEqual(first["sessionId"], second["sessionId"])
+        self.assertEqual(first["sessionEntityType"], "Session")
+
+    def test_school_fields_use_generic_placeholders(self) -> None:
+        sanitizer = har_tool.Sanitizer()
+        fixture = har_tool.anonymize_json(
+            [{"schoolCode": "REDACTED", "schoolName": "A real school"}],
+            None,
+            sanitizer,
+        )
+        self.assertEqual(fixture[0]["schoolCode"], "<school-code>")
+        self.assertEqual(fixture[0]["schoolName"], "School Example")
+
+    def write_relation_har(self) -> Path:
+        def entry(path: str, body: dict | list) -> dict:
+            return {
+                "request": {"method": "GET", "url": f"https://app.studica.dk{path}"},
+                "response": {
+                    "status": 200,
+                    "content": {"mimeType": "application/json", "text": json.dumps(body)},
+                },
+            }
+
+        def uuid(number: int) -> str:
+            return f"00000000-0000-0000-0000-{number:012d}"
+
+        sessions = [
+            {
+                "sessionId": uuid(100 + index),
+                "title": f"Private title {index}",
+                "teacherIds": [uuid(200 + index)],
+                "subjectCourseIds": [uuid(300 + index)],
+            }
+            for index in range(3)
+        ]
+        courses = [
+            {"id": uuid(300 + index), "name": f"Private course {index}"}
+            for index in range(3)
+        ]
+        employees = [
+            {
+                "id": uuid(200 + index),
+                "givenName": "Private",
+                "surname": "Teacher",
+                "initials": "PT",
+            }
+            for index in reversed(range(3))
+        ]
+        har = {
+            "log": {
+                "entries": [
+                    entry(
+                        "/api-programmes/SessionPlan",
+                        {"sessions": [], "subjectCourses": [], "educationalProgrammes": []},
+                    ),
+                    entry(
+                        "/api-programmes/SessionPlan",
+                        {"sessions": sessions, "subjectCourses": courses, "educationalProgrammes": []},
+                    ),
+                    entry("/api-school-administration/EmployeeNames", employees[:1]),
+                    entry("/api-school-administration/EmployeeNames", employees[1:]),
+                ]
+            }
+        }
+        path = self.tmp / "relations.har"
+        path.write_text(json.dumps(har), encoding="utf-8")
+        return path
+
+    def run_fixture_options(self, source: Path, match: str, output: Path, **options) -> None:
+        args = argparse.Namespace(
+            input=source,
+            output=output,
+            allow_repo=False,
+            match=match,
+            pii=[],
+            index=options.get("index", 0),
+            max_records=options.get("max_records"),
+            related_to=options.get("related_to", []),
+            all_matching=options.get("all_matching", False),
+        )
+        self.assertEqual(har_tool.cmd_fixture(args), 0)
+
+    def test_fixture_index_and_record_limit_preserve_course_joins(self) -> None:
+        source = self.write_relation_har()
+        output = self.tmp / "sessions.json"
+        self.run_fixture_options(source, "SessionPlan", output, index=1, max_records=2)
+        fixture = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(len(fixture["sessions"]), 2)
+        self.assertEqual(len(fixture["subjectCourses"]), 2)
+        session_course_ids = {
+            course_id
+            for session in fixture["sessions"]
+            for course_id in session["subjectCourseIds"]
+        }
+        self.assertEqual({course["id"] for course in fixture["subjectCourses"]}, session_course_ids)
+
+    def test_fixture_related_filter_keeps_only_joining_lookup_records(self) -> None:
+        source = self.write_relation_har()
+        sessions_output = self.tmp / "sessions.json"
+        employees_output = self.tmp / "employees.json"
+        self.run_fixture_options(source, "SessionPlan", sessions_output, index=1, max_records=2)
+        self.run_fixture_options(
+            source,
+            "EmployeeNames",
+            employees_output,
+            related_to=[sessions_output],
+            max_records=10,
+            all_matching=True,
+        )
+        sessions = json.loads(sessions_output.read_text(encoding="utf-8"))
+        employees = json.loads(employees_output.read_text(encoding="utf-8"))
+        teacher_ids = {
+            teacher_id for session in sessions["sessions"] for teacher_id in session["teacherIds"]
+        }
+        self.assertEqual({employee["id"] for employee in employees}, teacher_ids)
 
     def test_fixture_with_uuid_ids(self) -> None:
         fixture, _stdout = self.fixture("lessons")
