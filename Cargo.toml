@@ -6,6 +6,7 @@ members = [
     "crates/studica-core",
     "crates/lectica",
     "tools/fake-studica",
+    "tools/mitid-pp-probe",
 ]
 # `cargo check` / `cargo test` without `-p` skip the Rune-based app so the library crates stay
 # fast to iterate on; `--workspace` (as in AGENTS.md) still builds everything.
