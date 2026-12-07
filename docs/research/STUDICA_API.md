@@ -31,14 +31,29 @@ python -I scripts/har_tool.py sanitize \
   --pii '<your surname>' --pii '<your first name>' \
   --pii '<school-domain-label>' --pii '<school-IdP-name>' \
   HAR/browse.har HAR/har-sanitized/browse.har
+python -I scripts/har_tool.py verify \
+  --pii '<your surname>' --pii '<your first name>' \
+  --pii '<school-domain-label>' --pii '<school-IdP-name>' \
+  HAR/har-sanitized/login.har
+python -I scripts/har_tool.py verify \
+  --pii '<your surname>' --pii '<your first name>' \
+  --pii '<school-domain-label>' --pii '<school-IdP-name>' \
+  HAR/har-sanitized/browse.har
 python -I scripts/har_tool.py inventory HAR/har-sanitized/login.har
 python -I scripts/har_tool.py inventory HAR/har-sanitized/browse.har
 ```
 
-`sanitize` redacts cookies, authorization headers, tokens, codes, state/nonce/verifier/challenge
-values, JWT-shaped values and credential forms, and pseudonymises names, emails and CPR-shaped
-values. `inventory` prints endpoint tables, type-only JSON shapes and redirect parameter names.
-Review sanitized output with count-only checks before inspecting shapes. Never fixture a raw HAR.
+`sanitize` redacts cookie names and values, URL credentials, secret form fields, uploads,
+emails and CPR-like values. It strips page titles, comments, connection metadata and browser
+extensions from the HAR itself. JSON bodies retain container shape and record the original
+scalar type at redacted leaves. For example, `inventory` shows `"<redacted object{value}>"`
+when a secret field held an object with a string field named `value`.
+
+Run `verify` with the same `--pii` terms before opening sanitized output, running `inventory`
+or extracting fixtures. A nonzero exit means the tool found a possible leak or could not verify
+the file. The report gives counts and key paths. Use it to update the sanitization and rerun
+both commands on the private copies. Verification is heuristic. Keep raw HARs private and use
+only verified, sanitized HARs as fixture inputs.
 
 ## OAuth2 and session mapping
 

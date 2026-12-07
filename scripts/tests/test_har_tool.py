@@ -13,6 +13,7 @@ import contextlib
 import io
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -150,16 +151,15 @@ class SanitizeTests(TempDirTestCase):
         self.assertNotIn("Søren", lesson["note"])
         self.assertNotIn("Møller", lesson["note"])
 
-    def test_pseudonymises_initials_email_and_cpr(self) -> None:
+    def test_pseudonymises_initials_and_redacts_email_and_cpr(self) -> None:
         har, _stdout = self.sanitize()
         me = json.loads(entries(har)[2]["response"]["content"]["text"])
         self.assertNotEqual(me["initials"], "AH")
         self.assertTrue(me["initials"].isupper())
-        self.assertTrue(me["email"].endswith("@example.dk"))
-        self.assertNotEqual(me["email"], "anders.hansen@example.dk")
+        self.assertEqual(me["email"], "REDACTED")
         note = json.loads(entries(har)[0]["response"]["content"]["text"])["lessons"][0]["note"]
         self.assertNotIn("010190-1234", note)
-        self.assertRegex(note, r"\b\d{6}[- ]\d{4}\b")  # CPR-like number keeps its shape
+        self.assertIn("REDACTED", note)
 
     def test_preserves_structure(self) -> None:
         har, _stdout = self.sanitize()
@@ -196,6 +196,125 @@ class SanitizeTests(TempDirTestCase):
         ):
             self.assertNotIn(original, dumped)
             self.assertNotIn(original, stdout)
+
+    def test_removes_private_har_metadata_and_cookie_names(self) -> None:
+        raw = {
+            "log": {
+                "comment": "CANARY LOG",
+                "_browser": "CANARY BROWSER",
+                "creator": {"name": "Browser", "comment": "CANARY CREATOR"},
+                "pages": [{
+                    "id": "page1",
+                    "title": "CANARY PAGE",
+                    "comment": "CANARY PAGE COMMENT",
+                    "pageTimings": {"onLoad": 34, "comment": "CANARY PAGE TIMINGS"},
+                }],
+                "entries": [{
+                    "comment": "CANARY ENTRY",
+                    "serverIPAddress": "192.0.2.1",
+                    "connection": "CANARY CONNECTION",
+                    "_initiator": {"stack": "CANARY STACK"},
+                    "_securityDetails": {"subjectName": "CANARY SUBJECT"},
+                    "_webSocketMessages": [{"type": "send", "data": "CANARY WS"}],
+                    "timings": {"wait": 1, "comment": "CANARY TIMINGS"},
+                    "request": {
+                        "url": "https://fake-user:fake-pass@example.invalid/path?week=4",
+                        "headers": [{
+                            "name": "Referer",
+                            "value": "//second-user:second-pass@example.invalid/source",
+                            "comment": "CANARY HEADER",
+                        }],
+                        "queryString": [{"name": "week", "value": "4", "comment": "CANARY QUERY"}],
+                        "cookies": [{"name": "cookie_for_34567", "value": "CANARY COOKIE"}],
+                        "postData": {"comment": "CANARY POST"},
+                    },
+                    "response": {
+                        "cookies": [{"name": "session_for_89012", "value": "CANARY SET COOKIE"}],
+                        "redirectURL": "https://third-user:third-pass@example.invalid/next",
+                        "content": {
+                            "mimeType": "application/json",
+                            "text": '{"nested":[{"comment":"CANARY JSON","_wireField":"kept"}]}',
+                            "comment": "CANARY CONTENT",
+                        },
+                    },
+                    "cache": {"afterRequest": {"comment": "CANARY CACHE"}},
+                }],
+            },
+        }
+        raw_findings = har_tool.verify_har(raw)
+        raw_paths = " ".join(raw_findings)
+        for key in ("title", "serverIPAddress", "connection", "_webSocketMessages", "cookies"):
+            self.assertIn(f'["{key}"]', raw_paths)
+        self.assertNotIn("CANARY", raw_paths)
+
+        cleaned, _ = har_tool.sanitize_har(raw)
+        dumped = json.dumps(cleaned)
+        for value in ("CANARY", "192.0.2.1", "34567", "89012", "-pass", "-user"):
+            self.assertNotIn(value, dumped)
+        entry = entries(cleaned)[0]
+        self.assertEqual(entry["request"]["url"], "https://example.invalid/path?week=4")
+        self.assertEqual(entry["request"]["headers"][0]["value"], "//example.invalid/source")
+        self.assertEqual(entry["response"]["redirectURL"], "https://example.invalid/next")
+        self.assertEqual(entry["request"]["cookies"][0]["name"], "REDACTED")
+        self.assertEqual(entry["response"]["cookies"][0]["name"], "REDACTED")
+        self.assertEqual(cleaned["log"]["pages"][0], {"id": "page1", "pageTimings": {"onLoad": 34}})
+        self.assertEqual(entry["timings"], {"wait": 1})
+        self.assertIn("_wireField", entry["response"]["content"]["text"])
+        self.assertEqual(har_tool.verify_har(cleaned), {})
+
+    def test_multipart_redacts_secrets_files_and_capture_metadata(self) -> None:
+        boundary = "RAW-BOUNDARY-CANARY"
+        content_type = f'multipart/form-data; boundary="{boundary}"'
+        body = (
+            "CANARY PREAMBLE\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="csrfToken"\r\n\r\n'
+            "CANARY SHORT TOKEN\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="document"; filename="CANARY-FILE.txt"\r\n'
+            "X-Private: CANARY PART HEADER\r\n\r\n"
+            "CANARY FILE CONTENT\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="mode"\r\n\r\n'
+            "profile\r\n"
+            f"--{boundary}--\r\n"
+            "CANARY EPILOGUE"
+        )
+        for mime in ("multipart/form-data", content_type):
+            with self.subTest(mime=mime):
+                raw = {"log": {"entries": [{"request": {
+                    "headers": [{"name": "Content-Type", "value": content_type}],
+                    "postData": {
+                        "mimeType": mime,
+                        "text": body,
+                        "params": [
+                            {"name": "csrfToken", "value": "CANARY DUPLICATE TOKEN"},
+                            {"name": "document", "fileName": "CANARY PARAM FILE",
+                             "value": "CANARY PARAM CONTENT"},
+                        ],
+                    },
+                }}]}}
+                cleaned, _ = har_tool.sanitize_har(raw)
+                self.assertNotIn("CANARY", json.dumps(cleaned))
+                request = entries(cleaned)[0]["request"]
+                post = request["postData"]
+                self.assertEqual(request["headers"][0]["value"], post["mimeType"])
+                parts = list(har_tool.multipart_parts(post["text"], [post["mimeType"]]))
+                self.assertEqual(
+                    [part.get_param("name", header="Content-Disposition") for part in parts],
+                    ["csrfToken", "document", "mode"],
+                )
+                self.assertEqual(
+                    [har_tool.part_text(part) for part in parts],
+                    ["REDACTED", "REDACTED", "profile"],
+                )
+                self.assertEqual(parts[1].get_filename(), "REDACTED")
+                self.assertEqual(har_tool.verify_har(cleaned), {})
+        truncated = body.split(f"--{boundary}--", 1)[0]
+        self.assertEqual(
+            har_tool.Sanitizer().clean_multipart(truncated, [content_type]),
+            ("REDACTED", "multipart/form-data"),
+        )
 
     def test_summary_prints_counts_never_values(self) -> None:
         _har, stdout = self.sanitize()
@@ -315,6 +434,38 @@ class InventoryTests(TempDirTestCase):
         self.assertIn("2 response(s) with this shape.", rendered)
         self.assertIn("| GET | h.example | `/x` | 200 | application/json | 2 | 20 |", rendered)
 
+    def test_sanitized_inventory_retains_secret_wire_shape_and_leaf_types(self) -> None:
+        body = {
+            "srpSalt": {"value": "CANARY SALT"},
+            "proof": [{"value": 44}, True, None, [], {}, "CANARY PROOF"],
+            "key": {},
+            "nonce": "CANARY NONCE",
+            "nested": {"cpr": 101901234, "ordinary": "keep"},
+        }
+        raw = {"log": {"entries": [{
+            "request": {"method": "POST", "url": "https://example.invalid/synthetic"},
+            "response": {"status": 200, "content": {
+                "mimeType": "application/json", "text": json.dumps(body),
+            }},
+        }]}}
+        sanitized, _ = har_tool.sanitize_har(raw)
+        content = json.loads(entries(sanitized)[0]["response"]["content"]["text"])
+        self.assertEqual(content["srpSalt"], {"value": "REDACTED"})
+        self.assertEqual(content["proof"], [
+            {"value": "REDACTED:number"}, "REDACTED:bool", "REDACTED:null", [], {}, "REDACTED",
+        ])
+        self.assertEqual(har_tool.sanitize_har(sanitized)[0], sanitized)
+        output = har_tool.render_inventory(har_tool.build_inventory(sanitized))
+        self.assertIn('"srpSalt": "<redacted object{value}>"', output)
+        self.assertIn(
+            '"proof": "<redacted array[object{value:number}, bool, null, array[], object{}, string]>"',
+            output,
+        )
+        self.assertIn('"key": "<redacted object{}>"', output)
+        self.assertIn('"nonce": "<redacted string>"', output)
+        self.assertNotIn("CANARY", output)
+        self.assertEqual(har_tool.verify_har(sanitized), {})
+
     def test_redirect_chain_shows_param_names_only(self) -> None:
         output = self.inventory_output()
         self.assertIn("## Redirect chain", output)
@@ -322,6 +473,66 @@ class InventoryTests(TempDirTestCase):
         self.assertIn("code&state", output)
         self.assertIn("--(302)-->", output)
         self.assertNotIn("SENTINEL", output)
+
+
+class VerifyTests(TempDirTestCase):
+    def test_sanitized_synthetic_capture_passes(self) -> None:
+        self.sanitize()
+        code, stdout, stderr = run_tool(["verify", str(self.tmp / "out.har"), "--pii", "canary"])
+        self.assertEqual((code, stdout, stderr), (0, "findings: 0\n", ""))
+
+    def test_reports_paths_and_counts_without_echoing_secrets_or_sensitive_keys(self) -> None:
+        values = {
+            "jwtText": "prefix abcdefgh.ijklmnop.qrstuv suffix",
+            "hexText": "hex=abcdef0123456789abcdef0123456789",
+            "baseText": "data " + "Ab1_" * 12,
+            "mailText": "Contact example%40example.invalid",
+            "cprText": "Number 010190-0000",
+            "privateText": "My CANARY TERM",
+            "CANARY TERM in a key": "present",
+            "key@example.invalid": "present",
+            "escaped": "nested@example.invalid",
+        }
+        text = json.dumps(values).replace("nested@", r"nested\u0040")
+        path = self.tmp / "scan.har"
+        path.write_text(json.dumps({"log": {"entries": [{
+            "response": {"content": {"mimeType": "application/json", "text": text}}
+        }]}}), encoding="utf-8")
+        code, stdout, stderr = run_tool(["verify", str(path), "--pii", "canary term"])
+        self.assertEqual(code, 1)
+        self.assertEqual(stderr, "")
+        expected = {
+            "jwtText": "JWTs", "hexText": "long token-like strings",
+            "baseText": "long token-like strings", "mailText": "emails",
+            "cprText": "CPR-like numbers", "privateText": "PII terms", "escaped": "emails",
+        }
+        for key, category in expected.items():
+            self.assertIn(f'["{key}"]: {category}: 1', stdout)
+        self.assertIn("[<key 6>]", stdout)
+        self.assertIn("[<key 7>]", stdout)
+        for value in (*values.values(), "CANARY TERM", "example.invalid", "010190-0000"):
+            self.assertNotIn(value, stdout)
+        self.assertNotIn(str(path), stdout)
+
+    def test_malformed_capture_reports_only_error_count(self) -> None:
+        path = self.tmp / "private-name.har"
+        path.write_text('{"CANARY":', encoding="utf-8")
+        code, stdout, stderr = run_tool(["verify", str(path)])
+        self.assertEqual((code, stdout, stderr), (2, "", "verification errors: 1\n"))
+
+    def test_megabyte_body_with_no_at_sign_prefix_completes(self) -> None:
+        path = self.tmp / "large.har"
+        path.write_text(json.dumps({"log": {"entries": [{
+            "response": {"content": {"mimeType": "text/javascript",
+                                     "text": "a" * 2_000_000 + " contact example@example.invalid"}}
+        }]}}), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-I", str(SYNTHETIC_HAR.parents[1] / "har_tool.py"), "verify", str(path)],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("emails: 1", result.stdout)
+        self.assertNotIn("example.invalid", result.stdout)
 
 
 class FixtureTests(TempDirTestCase):
@@ -554,15 +765,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 0)
         self.assertIn("sanitize", stdout.getvalue())
         self.assertIn("inventory", stdout.getvalue())
+        self.assertIn("verify", stdout.getvalue())
         self.assertIn("fixture", stdout.getvalue())
 
     def test_subcommand_help(self) -> None:
-        for subcommand in ("sanitize", "inventory", "fixture"):
+        for subcommand in ("sanitize", "inventory", "fixture", "verify"):
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout), self.assertRaises(SystemExit) as raised:
                 har_tool.main([subcommand, "--help"])
             self.assertEqual(raised.exception.code, 0)
-            if subcommand != "inventory":
+            if subcommand in ("sanitize", "fixture"):
                 self.assertIn("--allow-repo", stdout.getvalue())
 
     def test_invalid_har_is_reported(self) -> None:
