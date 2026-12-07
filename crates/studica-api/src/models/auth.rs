@@ -1,6 +1,7 @@
 //! Wire constants and DTOs for KMD's OAuth2 authorization-code + PKCE flow.
 
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use url::Url;
 
 use super::null_default;
@@ -34,7 +35,7 @@ pub(crate) fn build_authorize_url(base: &Url, parameters: AuthorizeParameters<'_
     url
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub(crate) struct TokenResponse {
     pub access_token: String,
     pub expires_in: u64,
@@ -42,6 +43,21 @@ pub(crate) struct TokenResponse {
     pub refresh_token: Option<String>,
     #[serde(default)]
     pub refresh_token_expires_in: Option<ExpirySeconds>,
+}
+
+impl fmt::Debug for TokenResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TokenResponse")
+            .field("access_token", &"<redacted>")
+            .field("expires_in", &self.expires_in)
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "<redacted>"),
+            )
+            .field("refresh_token_expires_in", &self.refresh_token_expires_in)
+            .finish()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,5 +148,17 @@ mod tests {
         )
         .expect("extra unknown keys");
         assert_eq!(extra.error, "invalid_grant");
+    }
+
+    #[test]
+    fn token_response_debug_redacts_access_and_refresh_tokens() {
+        let response: TokenResponse = serde_json::from_str(
+            r#"{"access_token":"SENTINEL-ACCESS","expires_in":3600,"refresh_token":"SENTINEL-REFRESH"}"#,
+        )
+        .expect("valid token response");
+        let debug = format!("{response:?}");
+        assert!(debug.contains("redacted"));
+        assert!(!debug.contains("SENTINEL-ACCESS"));
+        assert!(!debug.contains("SENTINEL-REFRESH"));
     }
 }

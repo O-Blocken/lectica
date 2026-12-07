@@ -20,6 +20,8 @@ use crate::{
 };
 
 const REPOLL_UNCHANGED: Duration = Duration::from_millis(500);
+const POLL_RETRY_DELAY: Duration = Duration::from_millis(250);
+const MAX_POLL_RETRIES: u8 = 2;
 const APP_COMBINATION_PREFERENCE: [&str; 3] = ["S3", "S4", "L2"];
 
 /// Service text retrieved from MitID. The same text is shown by the app so the
@@ -167,6 +169,7 @@ struct AwaitingState {
     ticket: String,
     update_count: u64,
     challenge: AppChallenge,
+    poll_retries: u8,
 }
 
 #[derive(Clone)]
@@ -212,7 +215,7 @@ impl<T: HttpTransport> MitIdClient<T> {
         let endpoints = parameters
             .api_base_url()
             .cloned()
-            .map(MitIdEndpoints::new)
+            .map(MitIdEndpoints::from_broker)
             .unwrap_or_else(MitIdEndpoints::production);
         Self::with_endpoints(transport, parameters, endpoints)
     }
@@ -263,7 +266,7 @@ impl<T: HttpTransport> MitIdClient<T> {
         let endpoints = parameters
             .api_base_url()
             .cloned()
-            .map(MitIdEndpoints::new)
+            .map(MitIdEndpoints::from_broker)
             .unwrap_or_else(MitIdEndpoints::production);
         Self::with_endpoints_and_random(transport, parameters, endpoints, random_source)
     }
@@ -383,6 +386,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             ticket,
             update_count: 0,
             challenge: challenge.clone(),
+            poll_retries: 0,
         });
         Ok(challenge)
     }
@@ -405,14 +409,19 @@ impl<T: HttpTransport> MitIdClient<T> {
             "polling app authentication",
             api::poll_request(&ticket, previous_count),
         )?;
-        let response = self
+        let response = match self
             .send(
                 "polling app authentication",
                 HttpMethod::Post,
                 poll_url,
                 Some(body),
             )
-            .await?;
+            .await
+        {
+            Ok(response) => response,
+            Err(error) if retryable_poll_error(&error) => return self.retry_poll(error),
+            Err(error) => return Err(error),
+        };
         let poll: api::PollResponse = parse_response("polling app authentication", &response)?;
         let update_count = poll.update_count.unwrap_or(previous_count);
         let repoll_after = if update_count == previous_count {
@@ -637,6 +646,26 @@ impl<T: HttpTransport> MitIdClient<T> {
         })
     }
 
+    fn retry_poll(&mut self, error: MitIdError) -> Result<PollOutcome, MitIdError> {
+        let awaiting = match &mut self.state {
+            State::Awaiting(awaiting) => awaiting,
+            _ => return Err(MitIdError::InvalidState("app state changed while polling")),
+        };
+        if awaiting.poll_retries >= MAX_POLL_RETRIES {
+            return Err(error);
+        }
+        awaiting.poll_retries += 1;
+        tracing::debug!(
+            attempt = awaiting.poll_retries,
+            "retrying transient MitID app poll"
+        );
+        Ok(PollOutcome::Pending(Pending {
+            challenge: awaiting.challenge.clone(),
+            update_count: awaiting.update_count,
+            repoll_after: POLL_RETRY_DELAY,
+        }))
+    }
+
     fn update_pending(
         &mut self,
         update_count: u64,
@@ -648,6 +677,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             _ => return Err(MitIdError::InvalidState("app state changed while polling")),
         };
         awaiting.update_count = update_count;
+        awaiting.poll_retries = 0;
         if let Some(challenge) = challenge {
             awaiting.challenge = challenge;
         }
@@ -687,6 +717,9 @@ impl<T: HttpTransport> MitIdClient<T> {
         body: Option<Value>,
     ) -> Result<HttpResponse, MitIdError> {
         let mut request = HttpRequest::new(step, method, url);
+        if step == "polling app authentication" {
+            request = request.with_long_poll_timeout();
+        }
         request.body = body;
         if let Some(origin) = self.parameters.request_origin() {
             request = request.with_header("Origin", origin.origin().ascii_serialization());
@@ -725,6 +758,19 @@ impl<T: HttpTransport> MitIdClient<T> {
             });
         }
         Ok(response)
+    }
+}
+
+fn retryable_poll_error(error: &MitIdError) -> bool {
+    match error {
+        MitIdError::Transport(error) => matches!(
+            error.kind(),
+            crate::transport::TransportErrorKind::Timeout
+                | crate::transport::TransportErrorKind::Connect
+                | crate::transport::TransportErrorKind::Other
+        ),
+        MitIdError::HttpStatus { status, .. } => (500..=599).contains(status),
+        _ => false,
     }
 }
 

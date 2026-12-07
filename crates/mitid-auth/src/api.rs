@@ -14,6 +14,7 @@ const PRODUCTION_BASE_URL: &str = "https://www.mitid.dk/";
 #[derive(Clone)]
 enum BaseUrl {
     Production,
+    Broker(Url),
     Custom(Url),
 }
 
@@ -37,20 +38,38 @@ impl MitIdEndpoints {
         }
     }
 
+    /// Explicit custom origin for an offline simulator or a compatible deployment.
+    /// Broker-supplied origins use [`Self::from_broker`] and are allowlisted instead.
     pub fn new(base_url: Url) -> Self {
         Self {
             base: BaseUrl::Custom(base_url),
         }
     }
 
+    pub(crate) fn from_broker(base_url: Url) -> Self {
+        Self {
+            base: BaseUrl::Broker(base_url),
+        }
+    }
+
     fn base_url(&self) -> Result<Url, MitIdError> {
-        let url = match &self.base {
-            BaseUrl::Production => Url::parse(PRODUCTION_BASE_URL)?,
-            BaseUrl::Custom(url) => url.clone(),
+        let (url, broker_supplied) = match &self.base {
+            BaseUrl::Production => (Url::parse(PRODUCTION_BASE_URL)?, true),
+            BaseUrl::Broker(url) => (url.clone(), true),
+            BaseUrl::Custom(url) => (url.clone(), false),
         };
-        if !matches!(url.scheme(), "https" | "http")
+        let valid_scheme = matches!(url.scheme(), "https" | "http")
+            && (!broker_supplied || url.scheme() == "https");
+        let valid_host = url.host_str().is_some()
+            && (!broker_supplied
+                || (url.host_str().is_some_and(is_mitid_host)
+                    && matches!(url.port_or_known_default(), Some(443))));
+        if !valid_scheme
+            || !valid_host
             || !url.username().is_empty()
             || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
         {
             return Err(MitIdError::InvalidEndpoint);
         }
@@ -99,13 +118,31 @@ impl MitIdEndpoints {
     pub(crate) fn validate_poll_url(&self, poll_url: &str) -> Result<Url, MitIdError> {
         let url = Url::parse(poll_url).map_err(|_| MitIdError::InvalidPollUrl)?;
         let base = self.base_url()?;
-        let scheme_allowed =
-            url.scheme() == "https" || (base.scheme() == "http" && url.scheme() == "http");
-        if !scheme_allowed || !url.username().is_empty() || url.password().is_some() {
+        let production = matches!(&self.base, BaseUrl::Production | BaseUrl::Broker(_));
+        let valid_origin = if production {
+            url.scheme() == "https"
+                && url.host_str().is_some_and(is_mitid_host)
+                && url.port_or_known_default() == Some(443)
+        } else {
+            url.scheme() == base.scheme()
+                && url.host_str() == base.host_str()
+                && url.port_or_known_default() == base.port_or_known_default()
+        };
+        if !valid_origin
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.fragment().is_some()
+        {
             return Err(MitIdError::InvalidPollUrl);
         }
         Ok(url)
     }
+}
+
+fn is_mitid_host(host: &str) -> bool {
+    !host.starts_with('.')
+        && !host.ends_with('.')
+        && (host == "mitid.dk" || host.ends_with(".mitid.dk"))
 }
 
 pub(crate) fn is_bot_challenge(url: &Url) -> bool {

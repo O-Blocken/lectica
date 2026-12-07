@@ -212,6 +212,93 @@ fn last_successful_sync_can_be_set_read_and_updated() {
 }
 
 #[test]
+fn purge_removes_schedule_history_lookups_and_sync_metadata() {
+    let cache = Cache::open_in_memory().unwrap();
+    let day = common::date("2026-12-07");
+    let stored = lesson(
+        "private-lesson",
+        "2026-12-07T08:15:00",
+        "2026-12-07T09:45:00",
+    );
+    cache
+        .save_snapshot(&ScheduleSnapshot {
+            from: day,
+            to: day,
+            lessons: vec![stored.clone()],
+        })
+        .unwrap();
+    cache
+        .append_events(
+            &[ScheduleEvent::LessonCancelled { lesson: stored }],
+            datetime("2026-12-07T06:00:00"),
+        )
+        .unwrap();
+    cache
+        .set_last_successful_sync(datetime("2026-12-07T06:00:00"))
+        .unwrap();
+    cache
+        .run_daily_maintenance(datetime("2026-12-07T06:00:00"))
+        .unwrap();
+    cache
+        .store_employees(
+            &[("employee".to_owned(), "ABC".to_owned())],
+            datetime("2026-12-07T06:00:00"),
+        )
+        .unwrap();
+    cache
+        .store_rooms(
+            &[("room".to_owned(), "214".to_owned())],
+            datetime("2026-12-07T06:00:00"),
+        )
+        .unwrap();
+    cache
+        .store_school_hours(
+            &[("hour".to_owned(), time(8, 15), time(9, 45))],
+            datetime("2026-12-07T06:00:00"),
+        )
+        .unwrap();
+
+    cache.purge().unwrap();
+
+    assert!(cache.load_snapshot(day, day).unwrap().lessons.is_empty());
+    assert!(!cache.has_snapshot(day, day).unwrap());
+    assert!(cache.recent_events(10).unwrap().is_empty());
+    assert_eq!(cache.last_successful_sync().unwrap(), None);
+    assert_eq!(cache.last_prune().unwrap(), None);
+    assert_eq!(cache.rooms_fetched_at().unwrap(), None);
+    assert!(
+        cache
+            .load_employees(&[], datetime("2026-12-07T06:00:00"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        cache
+            .load_rooms(&[], datetime("2026-12-07T06:00:00"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        cache
+            .load_school_hours(&[], datetime("2026-12-07T06:00:00"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn file_cache_is_current_user_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let database = TestDb::new();
+    let _cache = Cache::open(database.path()).unwrap();
+    assert_eq!(
+        fs::metadata(database.path()).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
 fn lessons_outside_the_snapshot_window_are_not_persisted() {
     let cache = Cache::open_in_memory().unwrap();
     let inside = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");

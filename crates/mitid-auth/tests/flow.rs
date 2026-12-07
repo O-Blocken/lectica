@@ -3,6 +3,7 @@
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use mitid_auth::{
@@ -24,6 +25,7 @@ use url::Url;
 struct MockTransport {
     responses: Arc<Mutex<VecDeque<HttpResponse>>>,
     requests: Arc<Mutex<Vec<HttpRequest>>>,
+    errors: Arc<Mutex<VecDeque<TransportErrorKind>>>,
 }
 
 impl MockTransport {
@@ -31,7 +33,13 @@ impl MockTransport {
         Self {
             responses: Arc::new(Mutex::new(responses.into_iter().collect())),
             requests: Arc::new(Mutex::new(Vec::new())),
+            errors: Arc::new(Mutex::new(VecDeque::new())),
         }
+    }
+
+    fn with_errors(mut self, errors: impl IntoIterator<Item = TransportErrorKind>) -> Self {
+        self.errors = Arc::new(Mutex::new(errors.into_iter().collect()));
+        self
     }
 
     fn requests(&self) -> Vec<HttpRequest> {
@@ -45,6 +53,11 @@ impl HttpTransport for MockTransport {
         request: HttpRequest,
     ) -> impl Future<Output = Result<HttpResponse, TransportError>> + Send {
         self.requests.lock().unwrap().push(request.clone());
+        if request.step == "polling app authentication"
+            && let Some(kind) = self.errors.lock().unwrap().pop_front()
+        {
+            return std::future::ready(Err(TransportError::new(request.step, kind)));
+        }
         let response = self.responses.lock().unwrap().pop_front().ok_or_else(|| {
             TransportError::new("mock response queue exhausted", TransportErrorKind::Other)
         });
@@ -91,7 +104,7 @@ fn next_app_response() -> HttpResponse {
 fn init_auth_response() -> HttpResponse {
     json_response(
         200,
-        json!({"pollUrl": "https://poll.example.test/poll", "ticket": "ticket-secret"}),
+        json!({"pollUrl": "https://mitid.example.test/poll", "ticket": "ticket-secret"}),
     )
 }
 
@@ -432,4 +445,117 @@ async fn invalid_state_and_schema_errors_do_not_leak_response_bodies() {
     let error = malformed.begin("synthetic-user").await.unwrap_err();
     let rendered = format!("{error:?} {error}");
     assert!(!rendered.contains("not-json-sensitive-body"));
+}
+
+#[tokio::test]
+async fn broker_supplied_api_urls_require_the_production_https_host() {
+    for url in [
+        "http://www.mitid.dk/",
+        "https://mitid.example.test/",
+        "https://www.mitid.dk.evil.test/",
+        "https://evilmitid.dk/",
+        "https://www.mitid.dk:444/",
+    ] {
+        let transport = MockTransport::new(Vec::new());
+        let parameters = parameters().with_api_base_url(Url::parse(url).unwrap());
+        let mut client = MitIdClient::new(transport.clone(), parameters);
+        assert!(matches!(
+            client.begin("synthetic-user").await,
+            Err(MitIdError::InvalidEndpoint)
+        ));
+        assert!(transport.requests().is_empty(), "rejected URL: {url}");
+    }
+}
+
+#[tokio::test]
+async fn production_accepts_other_hosts_within_the_mitid_domain() {
+    let transport = MockTransport::new(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        json_response(
+            200,
+            json!({"pollUrl": "https://poll.mitid.dk/poll", "ticket": "ticket-secret"}),
+        ),
+        json_response(200, json!({"status": "timeout"})),
+    ]);
+    let parameters = parameters().with_api_base_url(Url::parse("https://pp.mitid.dk/").unwrap());
+    let mut client = MitIdClient::new(transport.clone(), parameters);
+    assert!(matches!(
+        client.begin("synthetic-user").await,
+        Ok(AppChallenge::OpenApp)
+    ));
+    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
+    let requests = transport.requests();
+    assert_eq!(requests[3].url.host_str(), Some("pp.mitid.dk"));
+    assert_eq!(requests[4].url.host_str(), Some("poll.mitid.dk"));
+}
+
+#[tokio::test]
+async fn transient_poll_failure_retries_with_the_same_ticket_and_update_count() {
+    let transport = MockTransport::new(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(200, json!({"status": "timeout"})),
+    ])
+    .with_errors([TransportErrorKind::Timeout]);
+    let mut client = MitIdClient::with_endpoints(transport.clone(), parameters(), endpoints());
+    begin(&mut client).await;
+
+    let PollOutcome::Pending(retry) = client.poll().await.unwrap() else {
+        panic!("expected a retry, not a terminal error");
+    };
+    assert_eq!(retry.update_count, 0);
+    assert_eq!(retry.repoll_after, Duration::from_millis(250));
+    let PollOutcome::Pending(pending) = client.poll().await.unwrap() else {
+        panic!("expected the retried poll to remain pending");
+    };
+    assert_eq!(pending.update_count, 0);
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 6);
+    assert_eq!(requests[4].body, requests[5].body);
+}
+
+#[tokio::test]
+async fn poll_client_errors_are_not_retried() {
+    let (mut client, transport) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(400, json!({"errorCode": "synthetic-client-error"})),
+    ]);
+    begin(&mut client).await;
+    assert!(matches!(
+        client.poll().await,
+        Err(MitIdError::HttpStatus { status: 400, .. })
+    ));
+    assert_eq!(transport.requests().len(), 5);
+}
+
+#[tokio::test]
+async fn poll_urls_must_share_the_configured_origin() {
+    for poll_url in [
+        "http://mitid.example.test/poll",
+        "https://poll.example.test/poll",
+        "https://user@mitid.example.test/poll",
+    ] {
+        let (mut client, transport) = client_with(vec![
+            session_response(),
+            json_response(200, json!({})),
+            next_app_response(),
+            json_response(200, json!({"pollUrl": poll_url, "ticket": "ticket-secret"})),
+        ]);
+        assert!(matches!(
+            client.begin("synthetic-user").await,
+            Err(MitIdError::InvalidPollUrl)
+        ));
+        assert_eq!(
+            transport.requests().len(),
+            4,
+            "rejected poll URL: {poll_url}"
+        );
+    }
 }

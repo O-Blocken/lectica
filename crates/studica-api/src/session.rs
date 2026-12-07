@@ -6,7 +6,55 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
+
+/// A small owned secret for cross-crate credential persistence. Clones are independently
+/// zeroized on drop, `Debug` is redacted, and serialization is explicit for the versioned
+/// credential envelope. There is deliberately no `Display` implementation.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SecretString(String);
+
+impl SecretString {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// Explicit escape hatch for a credential form or OS credential write. Never log it.
+    pub fn expose_secret(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretString {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("SecretString(<redacted>)")
+    }
+}
+
+impl Drop for SecretString {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+/// Zeroizes a temporary serialization buffer after the OS credential API has consumed it.
+pub fn scrub_bytes(bytes: &mut [u8]) {
+    bytes.zeroize();
+}
+
+/// SHA-256 used only to detect incomplete or mixed credential chunks during reassembly.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut encoded = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(encoded, "{byte:02x}");
+    }
+    encoded
+}
 
 /// Credentials sent with every request: HTTP cookies and/or a bearer token.
 ///
@@ -150,5 +198,12 @@ mod tests {
             format!("{session:?}"),
             "Session { cookies: [], bearer: None }"
         );
+    }
+
+    #[test]
+    fn owned_secret_debug_is_redacted() {
+        let secret = SecretString::new("SENTINEL-REFRESH");
+        assert_eq!(secret.expose_secret(), "SENTINEL-REFRESH");
+        assert!(!format!("{secret:?}").contains("SENTINEL-REFRESH"));
     }
 }

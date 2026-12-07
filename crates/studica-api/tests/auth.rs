@@ -230,3 +230,22 @@ async fn malformed_token_response_is_a_redacted_schema_error() {
     assert!(matches!(error, AuthError::SchemaChanged));
     assert!(!format!("{error} / {error:?}").contains("SENTINEL-NOT-A-STRING"));
 }
+
+#[tokio::test]
+async fn oversized_token_response_is_a_typed_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/adfs/oauth2/token/"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(vec![b' '; 8 * 1024 * 1024 + 1], "application/json"),
+        )
+        .mount(&server)
+        .await;
+    let client = OAuthClient::new(config(&server)).expect("client builds");
+    let error = client
+        .refresh("old-refresh")
+        .await
+        .expect_err("oversized response fails");
+    assert!(matches!(error, AuthError::ResponseTooLarge));
+}

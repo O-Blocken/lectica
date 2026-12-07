@@ -469,6 +469,8 @@ fn map_api_error(error: ApiError) -> SourceError {
         ApiError::Http {
             status: 500..=599, ..
         } => SourceError::Transient,
-        ApiError::SchemaChanged { .. } | ApiError::Http { .. } => SourceError::Other,
+        ApiError::SchemaChanged { .. }
+        | ApiError::ResponseTooLarge { .. }
+        | ApiError::Http { .. } => SourceError::Other,
     }
 }

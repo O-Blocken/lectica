@@ -86,6 +86,8 @@ pub enum CoreError {
     Json(#[from] serde_json::Error),
     #[error("civil date/time error: {0}")]
     Time(#[from] jiff::Error),
+    #[error("local cache I/O error: {0}")]
+    Io(#[from] std::io::Error),
     #[error("invalid snapshot window: {from} is after {to}")]
     InvalidWindow { from: Date, to: Date },
     #[error("database schema version {found} is newer than supported version {supported}")]
@@ -131,8 +133,18 @@ pub struct Cache {
 
 impl Cache {
     /// Open or create a file-backed cache and apply all pending migrations.
+    /// On Unix the database is restricted to the current user; the app also
+    /// restricts its data directory before opening the cache. Windows uses the
+    /// inherited per-user `%LOCALAPPDATA%` ACL rather than POSIX modes.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, CoreError> {
-        Self::from_connection(Connection::open(path)?)
+        let path = path.as_ref();
+        let connection = Connection::open(path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        }
+        Self::from_connection(connection)
     }
 
     /// Open an isolated in-memory cache and apply all migrations.
@@ -303,6 +315,30 @@ impl Cache {
     /// Record or replace the last fully successful schedule sync.
     pub fn set_last_successful_sync(&self, detected_at: DateTime) -> Result<(), CoreError> {
         self.set_metadata_time(LAST_SUCCESSFUL_SYNC_KEY, detected_at)
+    }
+
+    /// Remove every schedule, change-log, lookup and sync-metadata row for sign-out.
+    /// `secure_delete` overwrites freed SQLite content where the filesystem supports it,
+    /// and truncating the WAL keeps a second copy from lingering there. This is a local
+    /// best-effort data purge, not a guarantee about wear-leveling on the physical drive.
+    pub fn purge(&self) -> Result<(), CoreError> {
+        self.connection.execute_batch("PRAGMA secure_delete = ON")?;
+        let transaction = self.connection.unchecked_transaction()?;
+        for table in [
+            "lessons",
+            "change_events",
+            "lookup_employees",
+            "lookup_rooms",
+            "lookup_school_hours",
+            "sync_metadata",
+        ] {
+            transaction.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        transaction.execute("DELETE FROM sqlite_sequence", [])?;
+        transaction.commit()?;
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum")?;
+        Ok(())
     }
 
     /// Remove rows outside the retention windows and return what was removed.

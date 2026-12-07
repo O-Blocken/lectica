@@ -601,7 +601,9 @@ pub(crate) fn parse_initialize(body: &[u8]) -> Result<BrokerParameters, MitIdErr
 }
 
 fn html_request(step: &'static str, method: HttpMethod, url: Url) -> HttpRequest {
-    HttpRequest::new(step, method, url).with_header("Accept", ACCEPT_HTML)
+    HttpRequest::new(step, method, url)
+        .with_header("Accept", ACCEPT_HTML)
+        .with_html_response()
 }
 
 fn form_action(form: &HtmlForm, base: &Url, step: &'static str) -> Result<Url, MitIdError> {

@@ -309,7 +309,7 @@ async fn synthetic_chain_returns_code_without_calling_studica() {
 
     assert_eq!(
         requests[10].url.as_str(),
-        "https://mitid.example.test/mitid-core-client-backend/v1/authentication-sessions/synthetic-authentication-session"
+        "https://www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/synthetic-authentication-session"
     );
     assert_eq!(
         header(&requests[10], "Origin"),

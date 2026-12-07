@@ -33,6 +33,14 @@ pub enum ApiError {
         #[source]
         source: DecodeError,
     },
+    /// A success response exceeded the client's bounded body buffer.
+    #[error("response from {endpoint} exceeded the {limit}-byte limit")]
+    ResponseTooLarge {
+        /// Path template of the endpoint (see [`models`](crate::models)).
+        endpoint: &'static str,
+        /// Maximum accepted body size in bytes.
+        limit: usize,
+    },
     /// Any other non-success HTTP status (including redirects without a `Location` header).
     #[error("Studica returned HTTP {status} for {endpoint}")]
     Http {

@@ -71,11 +71,11 @@ reproduced.
 | 12 | GET | `www.mitid.dk/mitid-core-client-backend/v2/help/areas?language` | Optional help content. Observed in the browser but intentionally not called by Lectica. |
 | 13 | PUT | `www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/{authenticationSessionId}` | Body `identityClaim`; 200 empty response. |
 | 14 | POST | `www.mitid.dk/mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` | Body `combinationId` (empty). Response includes `errors`, `combinations`, `defaultCombinationId`, `nextAuthenticator`, `nextSessionId`, `selectCombination`, `flowCancelled`. |
-| 15 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` | Body has one `riskdata` entry. Response: `pollUrl`, `ticket`, `channelBindingValueAppSwitch`. |
+| 15 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` | Body `{}` when no caller risk data is supplied (empty `riskdata` is omitted). Response: `pollUrl`, `ticket`, `channelBindingValueAppSwitch`. |
 | 16 | POST | `www.mitid.dk/mitid-code-app-state-notifier/poll` | Body `ticket`, `updateCount`. Captured sequence: `channel_validation_tqr` (`channelBindingType=TQR`, `channelBindingValue`, count 1), `channel_verified` (count 2), `OK` with `confirmation=true` and `payload.response`/`payload.responseSignature` (count 3). |
-| 17 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init` | Body `randomA.value` plus two `riskdata` entries. Response: `pbkdf2Salt`, plain-string `srpSalt`, `randomB.value`. |
-| 18 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/prove` | Body `m1.value`, plain-string `flowValueProof`, two `riskdata` entries. Response `m2.value`. |
-| 19 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/verify` | Body `encAuth`, `frontEndProcessingTime`, two `riskdata` entries. The capture has no final HTTP status for this request; see remaining unknowns. |
+| 17 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init` | Body `randomA.value`; optional `riskdata` is omitted by default. Response: `pbkdf2Salt`, `srpSalt.value`, `randomB.value`. |
+| 18 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/prove` | Body `m1.value`, `flowValueProof.value`; optional `riskdata` is omitted by default. Response `m2.value`. |
+| 19 | POST | `www.mitid.dk/mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/verify` | Body `encAuth`, `frontEndProcessingTime`; optional `riskdata` is omitted by default. The capture has no final HTTP status for this request; see remaining unknowns. |
 | 20 | POST | `www.mitid.dk/mitid-core-client-backend/v2/authentication-sessions/{authenticationSessionId}/next` | Empty `combinationId`; `nextAuthenticator=null`, `errors=null`, and a finalization `nextSessionId`. |
 | 21 | PUT | `www.mitid.dk/mitid-core-client-backend/v1/authentication-sessions/{nextSessionId}/finalization` | JSON body `{}` (not a bodyless PUT). Response `authorizationCode`. |
 | 22 | POST | `nemlog-in.mitid.dk/login/mitid` | Form: verification token, empty `NewCulture`, `MitIDUseConfirmed=True`, `MitIDAuthCode`, empty `MitIDAuthenticationCancelled`, empty `MitIDCoreClientError`, and the two session-storage values. 200 auto-form with `SAMLResponse`, `RelayState`. |
@@ -151,7 +151,7 @@ If the initial authenticator is not APP, the client POSTs `/next` with the selec
 
 ### 3. Start and poll app authentication
 
-`POST /mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` returns `pollUrl`, `ticket`, and `channelBindingValueAppSwitch`. The captured request body is `{"riskdata":[{"obs":"<string>","pc":"<string>","pt":"<string>"}]}`; the older `{}` body is no longer used. The SRP `init`, `prove`, and `verify` bodies each contain two entries with the same three string fields. The capture establishes the array cardinality and field shapes, not the values' semantics. Lectica's default preserves that shape with empty strings rather than inventing a device fingerprint; `RiskData` allows caller-supplied values, and live validation is still required. `auth.codeapp.authentication.parallel_sessions_detected` remains a reference-only typed error.[1][2][3]
+`POST /mitid-code-app-auth/v1/authenticator-sessions/web/{authenticatorSessionId}/init-auth` returns `pollUrl`, `ticket`, and `channelBindingValueAppSwitch`. Lectica's default request body is `{}`: `riskdata` is omitted when empty, matching the public clients, and the first live attempt confirmed that entries with empty values were rejected with HTTP 400. `RiskData` still allows a caller to supply real, non-secret client metadata. `auth.codeapp.authentication.parallel_sessions_detected` remains a reference-only typed error.[1][2][3]
 
 The client POSTs the returned `pollUrl` with:
 
@@ -182,7 +182,7 @@ The caller receives a 500 ms suggested delay when `updateCount` did not change a
 
 ### 4. MitID SRP-6a
 
-MitID uses a 4096-bit modulus `N` and `g = 2`; the full constant is in `src/srp.rs` and matches all three protocol implementations. The client generates 32 random bytes for `a`, computes `A = g^a mod N`, and sends minimal lower-case hex `A` as `randomA.value` to `POST .../{authenticatorSessionId}/init`. The capture confirms that `randomB` remains a `{ "value": ... }` wrapper, while `srpSalt` is a **plain string**, not `srpSalt.value`; `pbkdf2Salt` is present but unused by this SRP path.[1][2][3]
+MitID uses a 4096-bit modulus `N` and `g = 2`; the full constant is in `src/srp.rs` and matches all three protocol implementations. The client generates 32 random bytes for `a`, computes `A = g^a mod N`, and sends minimal lower-case hex `A` as `randomA.value` to `POST .../{authenticatorSessionId}/init`. The reference-authoritative response shape keeps `srpSalt` wrapped as `{ "value": ... }`, like `randomB`; the deserializer also tolerates a bare string for compatibility. `pbkdf2Salt` is present but unused by this SRP path. Sanitized HAR inventory cannot override these object shapes because redaction collapses objects to strings.[1][2][3]
 
 For the app path:
 
@@ -222,14 +222,14 @@ base64(referenceTextBody),
 base64(serviceProviderName)
 ```
 
-The proof sent as the plain-string `flowValueProof` field is:
+The proof sent in the `flowValueProof: { "value": ... }` wrapper is:
 
 ```text
 proofKey      = SHA256("flowValues" || hex(K))
 flowValueProof = hex(HMAC-SHA256(proofKey, proofData))
 ```
 
-`POST .../{authenticatorSessionId}/prove` sends `{"m1":{"value":M1},"flowValueProof":flowValueProof,"riskdata":[...]}` and returns `m2.value`. The older `flowValueProof: {"value": ...}` wrapper disagrees with the capture and was removed.[1][2][3]
+`POST .../{authenticatorSessionId}/prove` sends `{"m1":{"value":M1},"flowValueProof":{"value":flowValueProof}}` with `riskdata` omitted when empty, and returns `m2.value`. The wrapper shape follows the public MitID reference clients; sanitized captures cannot be used to infer a different shape for redacted objects.[1][2][3]
 
 ### 6. Encrypt the app signature, verify, and finalize
 
@@ -265,16 +265,25 @@ checks become typed `MitIdError` values with static hop names. `finish` is valid
 `AuthorizationResponse::{code,state,into_parts}` gives the other lane the values it needs for state
 validation and code exchange. There are no UI callbacks or background timers.
 
-`ReqwestTransport::new` enables cookies and disables automatic redirects. HTML forms are parsed with
-the MIT-licensed `html5gum` tokenizer; only hidden values and explicit IdP button choices are
-retained, never password/text inputs. Redirects and form actions are restricted to the mapped HTTPS
-hosts, `security-check.stil.dk` maps to `BotChallenge`, and the Studica redirect is parsed without
-being followed.
+`ReqwestTransport::new` enables cookies, disables automatic redirects, and applies 10-second connect
+and 30-second request timeouts. App polls override only the whole-request timeout to 60 seconds,
+covering MitID's roughly 25-second long-poll with margin; the desktop driver also has a ten-minute
+overall deadline. A dropped poll or HTTP 5xx yields up to two caller-delayed retries with the same
+ticket and `updateCount`; 4xx responses are never retried. The transport sends a configurable
+Chrome-on-Windows User-Agent (the maintained Aula client's shape) because STIL fingerprints
+non-browser clients. Responses are streamed into bounded buffers (8 MiB JSON, 2 MiB HTML). HTML
+forms are parsed with the MIT-licensed `html5gum` tokenizer; only hidden values and explicit IdP
+button choices are retained, never password/text inputs. Redirects and form actions are restricted
+to the mapped HTTPS hosts, `security-check.stil.dk` maps to `BotChallenge`, and the Studica redirect
+is parsed without being followed. Broker-supplied `apiUrl` and `pollUrl` values must use HTTPS on
+`mitid.dk` or a subdomain (proper domain-label boundary and default port only), so alternate MitID
+poll hosts remain valid. Explicit endpoint injection remains available for offline simulators and
+loopback tests.[5]
 
 ## Confidence by protocol step
 
-Confidence distinguishes structural capture evidence from mathematical/reference evidence; neither is
-a claim that Lectica has completed a live login.
+Confidence distinguishes structural capture evidence from mathematical/reference evidence. A live owner
+run reached a successful KMD OAuth token exchange; post-exchange session bootstrap remains unverified.
 
 | Step | Status | Basis / remaining uncertainty |
 | --- | --- | --- |
@@ -282,15 +291,15 @@ a claim that Lectica has completed a live login.
 | `Aux` extraction and checksum selection | Capture-verified | Initialize `Aux` shape and base64 JSON confirmed; top-level bootstrapper checksum must not replace `Aux.coreClient.checksum`. |
 | Session GET, identity PUT, `/next` | Capture-verified | Methods, versions, paths, statuses and field shapes match. `errors: null` is now accepted. |
 | APP selection | Capture-verified for `L2`; reference-only for fallbacks | Captured account offers only `L2`, already APP. `S3`/`S4` preferences were not exercised. |
-| App init and successful poll progression | Capture-verified | `riskdata` shape, TQR count 1, verified count 2, OK count 3, `updateCount` starting at zero. Timeout/retry timing and failure statuses remain unverified. |
+| App init and successful poll progression | Capture-verified for poll progression; request fix live-observed | TQR count 1, verified count 2, OK count 3, `updateCount` starting at zero. Empty risk-data entries produced HTTP 400; the default is now `{}` with the field omitted. Timeout/retry timing and failure statuses remain unverified. |
 | QR vs code-entry choice | Capture-verified for QR | TQR was used. OTP remains reference-only. |
-| `randomA`, `randomB`, `srpSalt`, `m1`, `flowValueProof`, `m2` | Capture-verified shapes | `srpSalt` and `flowValueProof` are plain strings; the other listed values use the documented wrappers. Redaction prevents independent live proof recomputation. |
+| `randomA`, `randomB`, `srpSalt`, `m1`, `flowValueProof`, `m2` | Reference-authoritative shapes | These values use `{ "value": ... }` wrappers; bare `srpSalt` is accepted only as a compatibility fallback. Redaction prevents independent live proof recomputation. |
 | SRP group, encodings, app password, flow HMAC | Reference + golden vectors | Multiple implementations and independent vectors agree; no live secrets were retained.[1][2][3] |
 | AES-GCM layout and signature base64 | Algorithm reference + golden vector; encoding assumed | Sanitizer redaction prevents checking real signature padding/length. Existing padded/unpadded decoder remains intentionally tolerant.[1][3][5] |
 | `frontEndProcessingTime` | Field presence capture-verified; semantics assumed | It is numeric and sent on `verify`; whether local-only timing is required is unknown. |
 | Verify response status/body | Assumed 2xx | Capture records the request but no completed status/body. The following `/next` and finalization succeeded in the browser. |
 | Final `/next` and finalization | Capture-verified | `nextSessionId`, `errors: null`, finalization path, JSON `{}` body and `authorizationCode` confirmed. |
-| Risk-data values | Shape capture-verified; values unknown | One bootstrap and two proof entries with `obs`/`pc`/`pt` strings. Empty defaults and optional platform-version metadata need live acceptance testing. |
+| Risk-data values | Empty-entry rejection live-observed; optional values unknown | Empty entries produced HTTP 400. Lectica omits `riskdata` by default; caller-supplied metadata and optional platform-version metadata still need live acceptance testing. |
 | Rejection, cancellation and expiry strings | Assumed + synthetic tests | Neither capture contains a terminal failure response. `expired`, `rejected`, `cancelled`, `canceled`, and `denied` still need confirmation. |
 | STIL `security-check.stil.dk` bot check | Synthetic only | The host was not observed in either capture. Detection stops before following the redirect; no challenge automation is attempted. |
 | Cookie/header necessity | Observed, not proven required | Cookie names, `Origin`, correlation and platform-version header presence are known. Only a live request can establish which omissions are accepted. |
@@ -316,7 +325,7 @@ tickets, session IDs, client secrets, app responses/signatures, authorization co
 | 11. Normal/failure status order | **Partially verified.** TQR → verified → OK is confirmed. Code-app, cancellation, rejection, expiry and timeout failure shapes remain open. |
 | 12. TQR binding and presentation | **Partially verified.** Payload keys/types and count changes are known. Redaction prevents useful binding-length comparison; browser presentation timing was not measured. |
 | 13. Code-app variant | **Not verified.** No OTP response occurred in this capture. |
-| 14. SRP wrappers and encodings | **Verified shapes only.** Plain `srpSalt`/`flowValueProof` and the other wrappers are fixed. Live values remain redacted. |
+| 14. SRP wrappers and encodings | **Reference-authoritative shapes.** `srpSalt` and `flowValueProof` use the documented `{ "value": ... }` wrappers, as do the other listed values. Live values remain redacted. |
 | 15. `responseSignature` base64 padding | **Not verified.** The sanitizer replaced the value, so encoded/decoded lengths and padding cannot be inferred. |
 | 16. `frontEndProcessingTime` | **Partially verified.** It is numeric on `verify`; necessity and timing semantics remain open. |
 | 17. Final `/next` and finalization | **Verified.** Includes `errors: null`, `nextSessionId`, finalization `{}` body and `authorizationCode`. |
@@ -328,7 +337,7 @@ tickets, session IDs, client secrets, app responses/signatures, authorization co
 ### What still needs a live owner-app test
 
 1. Complete the real chain once with the MitID app, confirming QR display/approval and that no request is made to `app.studica.dk` before the other lane deliberately handles the callback.
-2. Confirm acceptance of the risk-data defaults. If empty values or a missing platform-version header are rejected, supply real non-secret client metadata through `RiskData`, then record only the resulting field shapes/error codes.
+2. Confirm acceptance of the default empty-object `init-auth` body and omitted `riskdata` fields. Empty-valued entries were rejected with HTTP 400 on the first attempt. If real metadata is ever required, supply non-secret client values through `RiskData`, then record only the resulting field shapes/error codes.
 3. Confirm that inline NemLog-in `uuid`/`challenge` values are accepted on both initialize and final postback, including a fresh session and a page reload/retry.
 4. Record the completed `verify` HTTP status and only padding/length metadata for `responseSignature`; do not retain the signature.
 5. Capture safe rejection, cancellation and expiry paths to replace the assumed status strings. Capture the STIL challenge only if it occurs naturally; never bypass it.

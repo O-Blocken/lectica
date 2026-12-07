@@ -1,10 +1,21 @@
 //! Async HTTP abstraction and the production reqwest/cookie-store transport.
 
 use serde_json::Value;
+use std::time::Duration;
 use thiserror::Error;
 use url::Url;
 
 pub use crate::api::MitIdEndpoints;
+
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const LONG_POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const JSON_RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
+const HTML_RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
+// The same desktop Chrome-on-Windows shape used by the maintained public Aula client.
+// STIL's security check fingerprints non-browser clients, so the login chain must not use
+// Studica API's identifying `Lectica/<version>` agent or reqwest's absent-agent default.
+const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HttpMethod {
@@ -40,6 +51,8 @@ pub struct HttpRequest {
     pub body: Option<Value>,
     pub form: Option<Vec<(String, String)>>,
     pub headers: Vec<HttpHeader>,
+    response_limit: usize,
+    request_timeout: Option<Duration>,
 }
 
 impl HttpRequest {
@@ -51,6 +64,8 @@ impl HttpRequest {
             body: None,
             form: None,
             headers: Vec::new(),
+            response_limit: JSON_RESPONSE_LIMIT,
+            request_timeout: None,
         }
     }
 
@@ -66,6 +81,25 @@ impl HttpRequest {
 
     pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         self.headers.push(HttpHeader::new(name, value));
+        self
+    }
+
+    /// Applies the smaller limit used for broker HTML pages.
+    pub(crate) fn with_html_response(mut self) -> Self {
+        self.response_limit = HTML_RESPONSE_LIMIT;
+        self
+    }
+
+    /// MitID holds app polls open until their state changes. The public Aula
+    /// reference uses a 60-second read timeout for the same long-poll.
+    pub(crate) fn with_long_poll_timeout(mut self) -> Self {
+        self.request_timeout = Some(LONG_POLL_REQUEST_TIMEOUT);
+        self
+    }
+
+    #[cfg(test)]
+    fn with_response_limit(mut self, response_limit: usize) -> Self {
+        self.response_limit = response_limit;
         self
     }
 }
@@ -111,6 +145,7 @@ impl HttpResponse {
 pub enum TransportErrorKind {
     Timeout,
     Connect,
+    ResponseTooLarge,
     Other,
 }
 
@@ -147,24 +182,40 @@ pub trait HttpTransport {
 #[derive(Clone)]
 pub struct ReqwestTransport {
     client: reqwest::Client,
+    user_agent: String,
 }
 
 impl ReqwestTransport {
     pub fn new() -> Result<Self, TransportError> {
         let client = reqwest::Client::builder()
             .cookie_store(true)
+            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
+            .timeout(DEFAULT_REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| {
                 TransportError::new("building the HTTP client", TransportErrorKind::Other)
             })?;
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            user_agent: DEFAULT_USER_AGENT.to_owned(),
+        })
     }
 
     /// Uses an existing client. Enable its cookie store and disable automatic
     /// redirects; use [`Self::new`] for the default cookie-enabled client.
     pub fn from_client(client: reqwest::Client) -> Self {
-        Self { client }
+        Self {
+            client,
+            user_agent: DEFAULT_USER_AGENT.to_owned(),
+        }
+    }
+
+    /// Overrides the browser-shaped agent for a simulator or compatible deployment.
+    /// A request's explicit `User-Agent` header still takes precedence.
+    pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
+        self.user_agent = user_agent.into();
+        self
     }
 }
 
@@ -177,6 +228,8 @@ impl HttpTransport for ReqwestTransport {
             body,
             form,
             headers,
+            response_limit,
+            request_timeout,
         } = request;
         let method = match method {
             HttpMethod::Get => reqwest::Method::GET,
@@ -186,9 +239,15 @@ impl HttpTransport for ReqwestTransport {
         let has_accept = headers
             .iter()
             .any(|header| header.name.eq_ignore_ascii_case("accept"));
+        let has_user_agent = headers
+            .iter()
+            .any(|header| header.name.eq_ignore_ascii_case("user-agent"));
         let mut builder = self.client.request(method, url);
         if !has_accept {
             builder = builder.header(reqwest::header::ACCEPT, "application/json");
+        }
+        if !has_user_agent {
+            builder = builder.header(reqwest::header::USER_AGENT, &self.user_agent);
         }
         for header in headers {
             builder = builder.header(header.name.as_str(), header.value.as_str());
@@ -198,6 +257,9 @@ impl HttpTransport for ReqwestTransport {
         }
         if let Some(fields) = form {
             builder = builder.form(&fields);
+        }
+        if let Some(timeout) = request_timeout {
+            builder = builder.timeout(timeout);
         }
         let response = builder.send().await.map_err(|error| {
             let kind = if error.is_timeout() {
@@ -209,6 +271,7 @@ impl HttpTransport for ReqwestTransport {
             };
             TransportError::new(step, kind)
         })?;
+        let mut response = response;
         let status = response.status().as_u16();
         let final_url = Some(response.url().clone());
         let headers = response
@@ -221,19 +284,162 @@ impl HttpTransport for ReqwestTransport {
                     .map(|value| HttpHeader::new(name.as_str(), value))
             })
             .collect();
-        let body = response.bytes().await.map_err(|error| {
+        if response
+            .content_length()
+            .is_some_and(|length| length > response_limit as u64)
+        {
+            return Err(TransportError::new(
+                step,
+                TransportErrorKind::ResponseTooLarge,
+            ));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|error| {
             let kind = if error.is_timeout() {
                 TransportErrorKind::Timeout
             } else {
                 TransportErrorKind::Other
             };
             TransportError::new(step, kind)
-        })?;
+        })? {
+            if chunk.len() > response_limit.saturating_sub(body.len()) {
+                return Err(TransportError::new(
+                    step,
+                    TransportErrorKind::ResponseTooLarge,
+                ));
+            }
+            body.extend_from_slice(&chunk);
+        }
         Ok(HttpResponse {
             status,
-            body: body.to_vec(),
+            body,
             final_url,
             headers,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+
+    fn server(
+        status_and_headers: &'static str,
+        body: &'static [u8],
+        delay: Duration,
+    ) -> (Url, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).unwrap();
+            thread::sleep(delay);
+            let _ = stream.write_all(status_and_headers.as_bytes());
+            let _ = stream.write_all(body);
+        });
+        (url, handle)
+    }
+
+    #[tokio::test]
+    async fn a_stalled_loopback_peer_returns_a_typed_timeout() {
+        let (url, handle) = server(
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n",
+            b"{}",
+            Duration::from_millis(200),
+        );
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_millis(25))
+            .timeout(Duration::from_millis(25))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let transport = ReqwestTransport::from_client(client);
+        let error = match transport
+            .execute(HttpRequest::new("stalled test", HttpMethod::Get, url))
+            .await
+        {
+            Err(error) => error,
+            Ok(_) => panic!("stalled peer unexpectedly returned a response"),
+        };
+        assert_eq!(error.kind(), TransportErrorKind::Timeout);
+        handle.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn streamed_bodies_stop_at_the_response_limit() {
+        let (url, handle) = server(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n",
+            b"12345",
+            Duration::ZERO,
+        );
+        let transport = ReqwestTransport::from_client(reqwest::Client::new());
+        let error = match transport
+            .execute(HttpRequest::new("limited test", HttpMethod::Get, url).with_response_limit(4))
+            .await
+        {
+            Err(error) => error,
+            Ok(_) => panic!("oversized body unexpectedly succeeded"),
+        };
+        assert_eq!(error.kind(), TransportErrorKind::ResponseTooLarge);
+        handle.join().unwrap();
+    }
+
+    fn user_agent_server() -> (Url, thread::JoinHandle<()>, Arc<Mutex<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let captured = Arc::new(Mutex::new(String::new()));
+        let request_text = captured.clone();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 2048];
+            let count = stream.read(&mut request).unwrap();
+            *request_text.lock().unwrap() = String::from_utf8_lossy(&request[..count]).into_owned();
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        });
+        (url, handle, captured)
+    }
+
+    #[tokio::test]
+    async fn desktop_user_agent_is_default_and_configurable() {
+        let (url, handle, captured) = user_agent_server();
+        ReqwestTransport::new()
+            .unwrap()
+            .execute(HttpRequest::new("UA default", HttpMethod::Get, url))
+            .await
+            .unwrap();
+        handle.join().unwrap();
+        assert!(captured.lock().unwrap().contains(DEFAULT_USER_AGENT));
+
+        let (url, handle, captured) = user_agent_server();
+        ReqwestTransport::new()
+            .unwrap()
+            .with_user_agent("Lectica-Test-Agent")
+            .execute(HttpRequest::new("UA override", HttpMethod::Get, url))
+            .await
+            .unwrap();
+        handle.join().unwrap();
+        let request = captured.lock().unwrap().to_ascii_lowercase();
+        assert!(request.contains("user-agent: lectica-test-agent"));
+        assert!(!request.contains(&DEFAULT_USER_AGENT.to_ascii_lowercase()));
+    }
+
+    #[test]
+    fn html_and_long_poll_limits_are_explicit() {
+        let url = Url::parse("http://127.0.0.1/").unwrap();
+        let html = HttpRequest::new("html", HttpMethod::Get, url.clone()).with_html_response();
+        let poll = HttpRequest::new("poll", HttpMethod::Post, url).with_long_poll_timeout();
+        assert_eq!(html.response_limit, HTML_RESPONSE_LIMIT);
+        assert_eq!(poll.request_timeout, Some(LONG_POLL_REQUEST_TIMEOUT));
+        assert_eq!(DEFAULT_REQUEST_TIMEOUT, Duration::from_secs(30));
+        assert_eq!(DEFAULT_CONNECT_TIMEOUT, Duration::from_secs(10));
     }
 }

@@ -16,11 +16,12 @@ use thiserror::Error;
 use url::Url;
 use zeroize::Zeroize;
 
-use crate::Session;
+use crate::client::read_bounded_body;
 use crate::models::auth::{
     AUTHORIZE_ENDPOINT, AuthorizationCodeForm, AuthorizeParameters, OAuthErrorResponse,
     RefreshForm, TOKEN_ENDPOINT, TokenResponse, build_authorize_url,
 };
+use crate::{ApiError, Session};
 
 pub use crate::models::auth::{STUDICA_CLIENT_ID, STUDICA_SCOPE};
 
@@ -37,6 +38,8 @@ pub enum AuthError {
     Http { status: u16 },
     #[error("identity provider response no longer matches the expected schema")]
     SchemaChanged,
+    #[error("identity provider response exceeded the 8 MiB limit")]
+    ResponseTooLarge,
     #[error("network failure during Studica authentication")]
     Network,
     #[error("could not build the Studica authentication client")]
@@ -130,6 +133,10 @@ impl AuthorizeRequest {
         &self.state
     }
 
+    /// OIDC nonce sent on the authorize request. Lectica does not parse or rely on the
+    /// returned ID token: API claims establish identity, while PKCE and state protect this
+    /// code exchange. If an ID token is ever consumed, its `nonce`, `iss`, `aud` and `exp`
+    /// claims must be validated first; this accessor alone does not perform that validation.
     pub fn nonce(&self) -> &str {
         &self.nonce
     }
@@ -252,6 +259,7 @@ impl OAuthClient {
         let token_url = Url::parse(&config.token_url).map_err(|_| AuthError::Build)?;
         let http = reqwest::Client::builder()
             .user_agent(format!("Lectica/{}", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
             .redirect(Policy::none())
             .build()
@@ -330,11 +338,12 @@ impl OAuthClient {
             .await
             .map_err(|_| AuthError::Network)?;
         let status = response.status();
-        let body = response
-            .bytes()
+        let body = read_bounded_body(response, "(OAuth token)", 8 * 1024 * 1024)
             .await
-            .map_err(|_| AuthError::Network)?
-            .to_vec();
+            .map_err(|error| match error {
+                ApiError::ResponseTooLarge { .. } => AuthError::ResponseTooLarge,
+                _ => AuthError::Network,
+            })?;
         Ok((status, body))
     }
 }

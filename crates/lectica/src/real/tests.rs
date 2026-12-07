@@ -257,8 +257,26 @@ fn control_for(
     settings: Settings,
     store: TokenStore,
 ) -> (RealControl, SharedSettings) {
+    control_for_with_paths(server, settings, store, None, None)
+}
+
+fn control_for_with_paths(
+    server: &MockServer,
+    settings: Settings,
+    store: TokenStore,
+    lookup_cache_path: Option<PathBuf>,
+    sign_out_marker: Option<PathBuf>,
+) -> (RealControl, SharedSettings) {
     let settings = settings::shared(settings);
-    let (control, _) = RealControl::new(endpoints(server), settings.clone(), None, store).unwrap();
+    let (control, _) = RealControl::new(
+        endpoints(server),
+        settings.clone(),
+        None,
+        store,
+        lookup_cache_path,
+        sign_out_marker,
+    )
+    .unwrap();
     (control, settings)
 }
 
@@ -640,4 +658,174 @@ async fn multiple_schools_require_a_choice_before_identity_verification() {
     assert_eq!(settings.school_code.as_deref(), Some("school-two"));
     assert_eq!(settings.student_entity_id.as_deref(), Some(STUDENT_ID));
     server.verify().await;
+}
+
+#[test]
+fn oauth_state_comparison_handles_equal_different_and_different_length_values() {
+    assert!(constant_time_eq("same-state", "same-state"));
+    assert!(!constant_time_eq("same-state", "other-state"));
+    assert!(!constant_time_eq("short", "much-longer-state"));
+    assert!(!constant_time_eq("", "nonempty"));
+    assert!(constant_time_eq("", ""));
+}
+
+#[test]
+fn protocol_and_callback_failures_have_distinct_login_categories() {
+    let protocol = login_error(&LoginDriveError::from(MitIdError::HttpStatus {
+        step: "starting app authentication",
+        status: 400,
+        error_code: Some("synthetic-error-code".to_owned()),
+    }));
+    match protocol {
+        LoginError::Protocol {
+            step,
+            status,
+            mitid_error_code,
+        } => {
+            assert_eq!(step, "starting app authentication");
+            assert_eq!(status, Some(400));
+            assert_eq!(mitid_error_code.as_deref(), Some("synthetic-error-code"));
+        }
+        other => panic!("expected protocol category, got {other:?}"),
+    }
+    let state = login_error(&LoginDriveError::StateMismatch);
+    assert_eq!(state, LoginError::StateMismatch);
+    assert_eq!(
+        state.to_string(),
+        "Sign-in could not be verified. Try again."
+    );
+    assert_eq!(login_error(&LoginDriveError::Timeout), LoginError::Timeout);
+
+    let persistence = LoginDriveError::from(RealError::TokenStore(
+        rune::credentials::CredentialError::Invalid.into(),
+    ));
+    assert_eq!(login_error(&persistence), LoginError::TokenPersistence);
+    assert_eq!(
+        persistence.diagnostic(),
+        "step=token persistence; error=token-store/credential-invalid"
+    );
+
+    let schools = LoginDriveError::from(RealError::AvailableSchools(ApiError::Http {
+        endpoint: "/api-permission-management/AvailableSchools",
+        status: 503,
+    }));
+    assert_eq!(login_error(&schools), LoginError::AvailableSchools);
+    assert_eq!(
+        schools.diagnostic(),
+        "step=available schools; error=http; status=503; endpoint=/api-permission-management/AvailableSchools"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn login_driver_has_an_overall_timeout() {
+    let server = MockServer::start().await;
+    let store = TokenStore::in_memory();
+    let (control, _) = control_for(&server, Settings::default(), store);
+    let core = core();
+    let mut responses = start_responses(&core);
+    responses.extend(begin_responses(&core));
+    responses.extend((0..1_205).map(|_| json_response(200, json!({"status": "timeout"}))));
+    let (events, _event_receiver) = mpsc::channel(2_048);
+    let (_cancel_sender, mut cancel_receiver) = mpsc::channel(1);
+    let error = drive_login(
+        control,
+        ReplayTransport::new(responses, true),
+        deterministic_random(),
+        12,
+        "synthetic-user",
+        &mut cancel_receiver,
+        LoginSink {
+            events,
+            wake: Arc::new(|| {}),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, LoginDriveError::Timeout));
+}
+
+#[tokio::test]
+async fn failed_credential_deletion_leaves_a_marker_that_blocks_silent_refresh() {
+    let server = MockServer::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let marker = directory.path().join("signed-out");
+    let store = TokenStore::in_memory();
+    store.save(&SessionToken::new("surviving-refresh")).unwrap();
+    store.fail_deletes();
+    let (control, _) = control_for_with_paths(
+        &server,
+        cached_settings(),
+        store.clone(),
+        None,
+        Some(marker.clone()),
+    );
+    let error = control.sign_out().await.unwrap_err();
+    assert!(matches!(error, RealError::TokenStore(_)));
+    assert!(marker.is_file());
+    assert_eq!(
+        store.load().unwrap().unwrap().expose_secret(),
+        "surviving-refresh"
+    );
+
+    let (restarted, startup) = RealControl::new(
+        endpoints(&server),
+        settings::shared(cached_settings()),
+        None,
+        store,
+        None,
+        Some(marker),
+    )
+    .unwrap();
+    assert_eq!(startup, AppSession::SignedOut);
+    assert_eq!(restarted.prepare().await.unwrap(), Prepare::SignedOut);
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn real_source_reuses_persisted_lookups_after_a_restart() {
+    let server = MockServer::start().await;
+    let directory = tempfile::tempdir().unwrap();
+    let cache_path = directory.path().join("cache.db");
+    let store = TokenStore::in_memory();
+    let (control, _) = control_for_with_paths(
+        &server,
+        cached_settings(),
+        store.clone(),
+        Some(cache_path.clone()),
+        None,
+    );
+    exchange_tokens(&server, &control, "first-access", "first-refresh", 3600).await;
+    mount_schedule(&server, "first-access").await;
+    let first = RealSource::new(control.clone())
+        .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(first.lessons.len(), 3);
+    server.verify().await;
+    drop(control);
+    server.reset().await;
+
+    let (restarted, _) =
+        control_for_with_paths(&server, cached_settings(), store, Some(cache_path), None);
+    mount_token(
+        &server,
+        token_response("second-access", "second-refresh", 3600),
+    )
+    .await;
+    mount_plan(&server, "second-access", 200).await;
+    let second = RealSource::new(restarted)
+        .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(second.lessons, first.lessons);
+    server.verify().await;
+    let requests = server.received_requests().await.unwrap();
+    assert!(requests.iter().all(|request| {
+        !matches!(
+            request.url.path(),
+            "/api-school-administration/EmployeeNames"
+                | "/api-school-administration/RoomDesignations"
+                | "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes"
+        )
+    }));
 }

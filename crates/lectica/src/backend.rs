@@ -69,7 +69,9 @@ impl ScheduleSource for AppSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
     pub cache_db: PathBuf,
+    pub demo_cache_db: PathBuf,
     pub settings_toml: PathBuf,
+    pub signed_out_marker: PathBuf,
 }
 
 impl AppPaths {
@@ -84,10 +86,21 @@ impl AppPaths {
         };
         #[cfg(not(target_os = "windows"))]
         let config_dir = project.config_dir().to_path_buf();
+        let data_dir = project.data_local_dir();
         Ok(Self {
-            cache_db: project.data_local_dir().join("cache.db"),
+            cache_db: data_dir.join("cache.db"),
+            demo_cache_db: data_dir.join("cache-demo.db"),
             settings_toml: config_dir.join("settings.toml"),
+            signed_out_marker: data_dir.join("signed-out"),
         })
+    }
+
+    pub fn cache_path(&self, demo_mode: bool) -> &Path {
+        if demo_mode {
+            &self.demo_cache_db
+        } else {
+            &self.cache_db
+        }
     }
 }
 
@@ -482,10 +495,25 @@ where
                     }
                     settings::lock(&self.settings).clear_session_identity();
                     self.save_settings().await;
+                    if let Err(error) = self.poller.cache().purge() {
+                        self.emit(BackendEvent::Error(format!(
+                            "cached schedule could not be cleared: {error}"
+                        )))
+                        .await;
+                    }
+                    match empty_snapshot_data() {
+                        Ok(data) => self.publish_snapshot(data).await,
+                        Err(error) => {
+                            self.emit(BackendEvent::Error(format!(
+                                "cleared schedule state could not be prepared: {error}"
+                            )))
+                            .await;
+                        }
+                    }
                     self.poller.pause(PauseReason::SignedOut);
                     next_deadline = None;
                     self.emit(BackendEvent::SignedOut).await;
-                    tracing::info!("signed out; schedule polling paused");
+                    tracing::info!("signed out; cached schedule purged and polling paused");
                 }
             }
         }
@@ -537,15 +565,10 @@ where
                 None
             }
             Err(error) => {
+                let category = real::login_error(&error);
                 let login_error = login_error(&error);
-                // MitID HTTP failures carry only the step name, status and MitID's own error code.
-                let detail = match &error {
-                    LoginDriveError::MitId(source @ mitid_auth::MitIdError::HttpStatus { .. }) => {
-                        Some(source.to_string())
-                    }
-                    _ => None,
-                };
-                tracing::debug!(attempt, category = ?login_error, detail, "login driver failed");
+                let detail = error.diagnostic();
+                tracing::debug!(attempt, category = ?category, detail = %detail, "login driver failed");
                 self.emit(BackendEvent::LoginFailed {
                     attempt,
                     error: login_error,
@@ -755,6 +778,7 @@ fn login_error(error: &LoginDriveError) -> LoginError {
         LoginDriveError::MitId(error) => LoginError::from(error),
         LoginDriveError::Rejected => LoginError::Rejected,
         LoginDriveError::Expired => LoginError::Expired,
+        LoginDriveError::Timeout => LoginError::Network,
         LoginDriveError::Cancelled
         | LoginDriveError::Auth(_)
         | LoginDriveError::Real(_)
@@ -787,6 +811,20 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
         snapshot,
         changes,
         last_sync: cache.last_successful_sync()?,
+    })
+}
+
+fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
+    let (from, _) = fetch_window(local_now()?)?;
+    let to = from.checked_add(Span::new().days(4))?;
+    Ok(SnapshotData {
+        snapshot: ScheduleSnapshot {
+            from,
+            to,
+            lessons: Vec::new(),
+        },
+        changes: Vec::new(),
+        last_sync: None,
     })
 }
 
@@ -931,6 +969,8 @@ pub fn real(
     cache: Cache,
     settings: Settings,
     settings_path: PathBuf,
+    cache_path: PathBuf,
+    signed_out_marker: PathBuf,
 ) -> Result<(PendingBackend<AppSource>, BackendConnection, SnapshotData), BackendError> {
     let settings = settings::shared(settings);
     let token_store = TokenStore::system();
@@ -939,6 +979,8 @@ pub fn real(
         settings.clone(),
         Some(settings_path.clone()),
         token_store.clone(),
+        Some(cache_path),
+        Some(signed_out_marker),
     )?;
     PendingBackend::assemble(
         AppSource::Real(Box::new(RealSource::new(control.clone()))),
@@ -958,6 +1000,17 @@ pub fn demo_requested() -> bool {
 
 pub fn demo_changes_requested() -> bool {
     std::env::var(DEMO_CHANGES_ENV).is_ok_and(|value| value == "1")
+}
+
+pub fn prepare_cache_directory(path: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+    }
+    // Windows: `%LOCALAPPDATA%` already has a per-user ACL, which the app inherits.
+    Ok(())
 }
 
 pub fn cache_file_existed(path: &Path) -> bool {
@@ -1114,13 +1167,21 @@ mod tests {
             ));
 
             connection.send(BackendCommand::SignOut);
+            let cleared = next_snapshot(&mut connection.events).await;
+            assert!(cleared.snapshot.lessons.is_empty());
+            assert!(cleared.changes.is_empty());
+            assert_eq!(cleared.last_sync, None);
             next_matching(&mut connection.events, |event| {
                 matches!(event, BackendEvent::SignedOut)
             })
             .await;
             assert!(token_store.load().unwrap().is_none());
             connection.send(BackendCommand::Resume);
-            next_snapshot(&mut connection.events).await;
+            let restarted = next_snapshot(&mut connection.events).await;
+            assert!(
+                restarted.changes.is_empty(),
+                "the purged cache starts a fresh baseline without bogus changes"
+            );
             connection.send(BackendCommand::Shutdown);
         };
         tokio::time::timeout(Duration::from_secs(1), async {
@@ -1128,6 +1189,43 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[test]
+    fn demo_and_real_modes_use_independent_cache_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let paths = AppPaths {
+            cache_db: root.join("cache.db"),
+            demo_cache_db: root.join("cache-demo.db"),
+            settings_toml: root.join("settings.toml"),
+            signed_out_marker: root.join("signed-out"),
+        };
+        assert_ne!(paths.cache_path(true), paths.cache_path(false));
+        let (from, to) = window();
+        let demo = Cache::open(paths.cache_path(true)).unwrap();
+        demo.save_snapshot(&ScheduleSnapshot {
+            from,
+            to,
+            lessons: Vec::new(),
+        })
+        .unwrap();
+        let real = Cache::open(paths.cache_path(false)).unwrap();
+        assert!(demo.has_snapshot(from, to).unwrap());
+        assert!(!real.has_snapshot(from, to).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_directory_is_current_user_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let cache_dir = directory.path().join("data");
+        prepare_cache_directory(&cache_dir).unwrap();
+        assert_eq!(
+            std::fs::metadata(cache_dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -1140,5 +1238,6 @@ mod tests {
             base.config_dir().join("lectica").join("settings.toml")
         );
         assert_eq!(paths.cache_db.file_name().unwrap(), "cache.db");
+        assert_eq!(paths.demo_cache_db.file_name().unwrap(), "cache-demo.db");
     }
 }

@@ -7,40 +7,53 @@
 use rune::credentials::{CredentialError, Credentials};
 use serde::{Deserialize, Serialize};
 use std::fmt;
+#[cfg(test)]
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use studica_api::session::{SecretString, scrub_bytes, sha256_hex};
 
 const SERVICE: &str = "lectica";
+const HEADER_SERVICE: &str = "lectica/session";
+const CHUNK_PREFIX: &str = "lectica/session/chunk/";
 const ACCOUNT: &str = "session";
 const STORAGE_VERSION: u8 = 1;
+const CHUNK_STORAGE_VERSION: u8 = 2;
+const CHUNK_SIZE: usize = 2048;
+const MAX_CHUNKS: u8 = 16;
+#[cfg(test)]
+const WINDOWS_CREDENTIAL_BLOB_LIMIT: usize = 2560;
 
 /// An opaque refresh secret and its optional absolute expiry. Debug never discloses either value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SessionToken {
-    secret: String,
+    secret: SecretString,
     refresh_expires_at: Option<SystemTime>,
 }
 
 impl SessionToken {
     pub fn new(secret: impl Into<String>) -> Self {
-        Self {
-            secret: secret.into(),
-            refresh_expires_at: None,
-        }
+        Self::from_secret(SecretString::new(secret), None)
     }
 
     pub fn with_refresh_expiry(
         secret: impl Into<String>,
         refresh_expires_at: Option<SystemTime>,
     ) -> Self {
+        Self::from_secret(SecretString::new(secret), refresh_expires_at)
+    }
+
+    fn from_secret(secret: SecretString, refresh_expires_at: Option<SystemTime>) -> Self {
         Self {
-            secret: secret.into(),
+            secret,
             refresh_expires_at,
         }
     }
 
     /// Explicit escape hatch for the OAuth refresh form. Never log this value.
     pub fn expose_secret(&self) -> &str {
-        &self.secret
+        self.secret.expose_secret()
     }
 
     pub fn refresh_expires_at(&self) -> Option<SystemTime> {
@@ -65,10 +78,21 @@ impl fmt::Debug for SessionToken {
     }
 }
 
+/// Legacy single-record envelope, still accepted so existing installs migrate on their next save.
 #[derive(Serialize, Deserialize)]
 struct StoredSession {
     version: u8,
-    refresh_token: String,
+    refresh_token: SecretString,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refresh_token_expires_at: Option<u64>,
+}
+
+/// Non-secret commit record for the raw UTF-8 token chunks. It is written after every chunk.
+#[derive(Serialize, Deserialize)]
+struct ChunkHeader {
+    version: u8,
+    chunks: u8,
+    checksum: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     refresh_token_expires_at: Option<u64>,
 }
@@ -78,6 +102,28 @@ pub enum TokenStoreError {
     Credential(CredentialError),
     InvalidEncoding,
     InvalidFormat,
+    TokenTooLarge,
+    #[cfg(test)]
+    DeleteFailedForTest,
+}
+
+impl TokenStoreError {
+    /// Value-free category suitable for diagnostics: no token, OS error text or credential path.
+    pub fn diagnostic(&self) -> String {
+        let kind = match self {
+            Self::Credential(CredentialError::Empty) => "credential-empty",
+            Self::Credential(CredentialError::Invalid) => "credential-invalid",
+            Self::Credential(CredentialError::Unsupported) => "credential-unsupported",
+            Self::Credential(CredentialError::Denied) => "credential-denied",
+            Self::Credential(CredentialError::Failed(_)) => "credential-store-failed",
+            Self::InvalidEncoding => "invalid-encoding",
+            Self::InvalidFormat => "invalid-or-incomplete-record",
+            Self::TokenTooLarge => "token-too-large",
+            #[cfg(test)]
+            Self::DeleteFailedForTest => "delete-failed-for-test",
+        };
+        format!("token-store/{kind}")
+    }
 }
 
 impl fmt::Display for TokenStoreError {
@@ -86,6 +132,9 @@ impl fmt::Display for TokenStoreError {
             Self::Credential(error) => write!(f, "{error}"),
             Self::InvalidEncoding => f.write_str("stored session token is not valid UTF-8"),
             Self::InvalidFormat => f.write_str("stored session token has an invalid format"),
+            Self::TokenTooLarge => f.write_str("refresh token exceeds the chunked storage limit"),
+            #[cfg(test)]
+            Self::DeleteFailedForTest => f.write_str("injected credential deletion failure"),
         }
     }
 }
@@ -98,16 +147,20 @@ impl From<CredentialError> for TokenStoreError {
     }
 }
 
-/// The one credential Lectica persists. No token is ever written to SQLite or settings.toml.
+/// Chunked refresh-token persistence. No token bytes are written to SQLite or settings.toml.
 #[derive(Clone, Debug)]
 pub struct TokenStore {
     credentials: Credentials,
+    #[cfg(test)]
+    fail_delete: Arc<AtomicBool>,
 }
 
 impl TokenStore {
     pub fn system() -> Self {
         Self {
             credentials: Credentials::system(),
+            #[cfg(test)]
+            fail_delete: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -115,57 +168,177 @@ impl TokenStore {
     pub fn in_memory() -> Self {
         Self {
             credentials: Credentials::memory(),
+            fail_delete: Arc::new(AtomicBool::new(false)),
         }
     }
 
+    #[cfg(test)]
+    pub fn fail_deletes(&self) {
+        self.fail_delete.store(true, Ordering::Relaxed);
+    }
+
     pub fn save(&self, token: &SessionToken) -> Result<(), TokenStoreError> {
+        let secret = token.secret.expose_secret().as_bytes();
+        if secret.is_empty() {
+            return Err(TokenStoreError::InvalidFormat);
+        }
+        let max_bytes = usize::from(MAX_CHUNKS) * CHUNK_SIZE;
+        if secret.len() > max_bytes {
+            return Err(TokenStoreError::TokenTooLarge);
+        }
+        let chunks = secret.chunks(CHUNK_SIZE);
+        let chunk_count = u8::try_from(chunks.len()).map_err(|_| TokenStoreError::TokenTooLarge)?;
         let expires_at = token
             .refresh_expires_at
             .and_then(|expiry| expiry.duration_since(UNIX_EPOCH).ok())
             .map(|duration| duration.as_secs());
-        let stored = StoredSession {
-            version: STORAGE_VERSION,
-            refresh_token: token.secret.clone(),
+
+        // Chunks go first, so a crash cannot expose a valid header for an incomplete new record.
+        for (index, chunk) in chunks.enumerate() {
+            let index = u8::try_from(index).map_err(|_| TokenStoreError::TokenTooLarge)?;
+            self.credentials
+                .write(&chunk_service(index), ACCOUNT, chunk)?;
+        }
+        // Remove every stale chunk, including entries above the new count from an older/larger
+        // token. The fixed bound also covers a previously corrupt header.
+        for index in chunk_count..MAX_CHUNKS {
+            self.credentials.delete(&chunk_service(index))?;
+        }
+        let header = ChunkHeader {
+            version: CHUNK_STORAGE_VERSION,
+            chunks: chunk_count,
+            checksum: sha256_hex(secret),
             refresh_token_expires_at: expires_at,
         };
-        let encoded = serde_json::to_vec(&stored).map_err(|_| TokenStoreError::InvalidFormat)?;
-        self.credentials.write(SERVICE, ACCOUNT, &encoded)?;
+        let encoded = serde_json::to_vec(&header).map_err(|_| TokenStoreError::InvalidFormat)?;
+        // The small header is the commit point: readers accept the chunks only after verifying
+        // this count and checksum. It contains no refresh-token material.
+        self.credentials.write(HEADER_SERVICE, ACCOUNT, &encoded)?;
+        // Remove the legacy oversized/single record only after the new record is complete.
+        self.credentials.delete(SERVICE)?;
         Ok(())
     }
 
     pub fn load(&self) -> Result<Option<SessionToken>, TokenStoreError> {
+        if let Some(credential) = self.credentials.read(HEADER_SERVICE)? {
+            let header: ChunkHeader = serde_json::from_slice(credential.secret())
+                .map_err(|_| TokenStoreError::InvalidFormat)?;
+            if header.version != CHUNK_STORAGE_VERSION
+                || header.chunks == 0
+                || header.chunks > MAX_CHUNKS
+            {
+                return Err(TokenStoreError::InvalidFormat);
+            }
+            let mut encoded = Vec::new();
+            for index in 0..header.chunks {
+                let chunk = self
+                    .credentials
+                    .read(&chunk_service(index))?
+                    .ok_or(TokenStoreError::InvalidFormat)?;
+                if chunk.secret().len() > CHUNK_SIZE {
+                    return Err(TokenStoreError::InvalidFormat);
+                }
+                encoded.extend_from_slice(chunk.secret());
+            }
+            if sha256_hex(&encoded) != header.checksum {
+                scrub_bytes(&mut encoded);
+                return Err(TokenStoreError::InvalidFormat);
+            }
+            let refresh_expires_at = header
+                .refresh_token_expires_at
+                .and_then(|seconds| UNIX_EPOCH.checked_add(Duration::from_secs(seconds)));
+            return match String::from_utf8(encoded) {
+                Ok(secret) if !secret.is_empty() => Ok(Some(SessionToken::from_secret(
+                    SecretString::new(secret),
+                    refresh_expires_at,
+                ))),
+                Ok(_) => Err(TokenStoreError::InvalidFormat),
+                Err(error) => {
+                    let mut bytes = error.into_bytes();
+                    scrub_bytes(&mut bytes);
+                    Err(TokenStoreError::InvalidEncoding)
+                }
+            };
+        }
+
         let Some(credential) = self.credentials.read(SERVICE)? else {
             return Ok(None);
         };
-        let secret = String::from_utf8(credential.secret().to_vec())
-            .map_err(|_| TokenStoreError::InvalidEncoding)?;
-        if !secret.trim_start().starts_with('{') {
+        let secret = match String::from_utf8(credential.secret().to_vec()) {
+            Ok(secret) => SecretString::new(secret),
+            Err(error) => {
+                let mut bytes = error.into_bytes();
+                scrub_bytes(&mut bytes);
+                return Err(TokenStoreError::InvalidEncoding);
+            }
+        };
+        if !secret.expose_secret().trim_start().starts_with('{') {
             // Compatibility with the opaque token seam used before refresh expiry was persisted.
-            return Ok(Some(SessionToken::new(secret)));
+            return Ok(Some(SessionToken::from_secret(secret, None)));
         }
-        let stored: StoredSession =
-            serde_json::from_str(&secret).map_err(|_| TokenStoreError::InvalidFormat)?;
-        if stored.version != STORAGE_VERSION || stored.refresh_token.is_empty() {
+        let stored: StoredSession = serde_json::from_str(secret.expose_secret())
+            .map_err(|_| TokenStoreError::InvalidFormat)?;
+        if stored.version != STORAGE_VERSION || stored.refresh_token.expose_secret().is_empty() {
             return Err(TokenStoreError::InvalidFormat);
         }
         let refresh_expires_at = stored
             .refresh_token_expires_at
             .and_then(|seconds| UNIX_EPOCH.checked_add(Duration::from_secs(seconds)));
-        Ok(Some(SessionToken::with_refresh_expiry(
+        Ok(Some(SessionToken::from_secret(
             stored.refresh_token,
             refresh_expires_at,
         )))
     }
 
     pub fn delete(&self) -> Result<(), TokenStoreError> {
-        self.credentials.delete(SERVICE)?;
+        #[cfg(test)]
+        if self.fail_delete.load(Ordering::Relaxed) {
+            return Err(TokenStoreError::DeleteFailedForTest);
+        }
+        let mut first_error = None;
+        for index in 0..MAX_CHUNKS {
+            if let Err(error) = self.credentials.delete(&chunk_service(index))
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
+        }
+        for service in [HEADER_SERVICE, SERVICE] {
+            if let Err(error) = self.credentials.delete(service)
+                && first_error.is_none()
+            {
+                first_error = Some(error);
+            }
+        }
+        if let Some(error) = first_error {
+            return Err(error.into());
+        }
         Ok(())
     }
+}
+
+fn chunk_service(index: u8) -> String {
+    format!("{CHUNK_PREFIX}{index}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn assert_store_is_empty(store: &TokenStore) {
+        assert!(store.credentials.read(HEADER_SERVICE).unwrap().is_none());
+        assert!(store.credentials.read(SERVICE).unwrap().is_none());
+        for index in 0..MAX_CHUNKS {
+            assert!(
+                store
+                    .credentials
+                    .read(&chunk_service(index))
+                    .unwrap()
+                    .is_none(),
+                "chunk {index} survived deletion"
+            );
+        }
+    }
 
     #[test]
     fn memory_store_roundtrips_and_deletes_without_touching_the_os() {
@@ -176,7 +349,7 @@ mod tests {
         store.save(&token).unwrap();
         assert_eq!(store.load().unwrap(), Some(token));
         store.delete().unwrap();
-        assert!(store.load().unwrap().is_none());
+        assert_store_is_empty(&store);
     }
 
     #[test]
@@ -202,5 +375,90 @@ mod tests {
         assert_eq!(loaded.refresh_expires_at(), Some(expiry));
         assert!(!loaded.is_expired());
         assert!(SessionToken::with_refresh_expiry("old", Some(UNIX_EPOCH)).is_expired());
+    }
+
+    #[test]
+    fn six_kilobyte_token_roundtrips_in_bounded_chunks_and_cleans_up_overwrites() {
+        let store = TokenStore::in_memory();
+        let long_secret = "x".repeat(6_000);
+        let token = SessionToken::new(long_secret.clone());
+        let legacy_single = serde_json::to_vec(&StoredSession {
+            version: STORAGE_VERSION,
+            refresh_token: SecretString::new(long_secret),
+            refresh_token_expires_at: None,
+        })
+        .unwrap();
+        assert!(legacy_single.len() > WINDOWS_CREDENTIAL_BLOB_LIMIT);
+        assert_eq!(2_561, WINDOWS_CREDENTIAL_BLOB_LIMIT + 1);
+
+        store.save(&token).unwrap();
+        for index in 0..3 {
+            let chunk = store
+                .credentials
+                .read(&chunk_service(index))
+                .unwrap()
+                .unwrap();
+            assert!(chunk.secret().len() <= WINDOWS_CREDENTIAL_BLOB_LIMIT);
+        }
+        assert_eq!(store.load().unwrap(), Some(token));
+
+        let shorter = SessionToken::new("short-refresh");
+        store.save(&shorter).unwrap();
+        assert_eq!(store.load().unwrap(), Some(shorter));
+        for index in 1..MAX_CHUNKS {
+            assert!(
+                store
+                    .credentials
+                    .read(&chunk_service(index))
+                    .unwrap()
+                    .is_none(),
+                "stale chunk {index} survived overwrite"
+            );
+        }
+        store.delete().unwrap();
+        assert_store_is_empty(&store);
+    }
+
+    #[test]
+    fn mixed_or_corrupt_chunks_fail_checksum_verification() {
+        let store = TokenStore::in_memory();
+        store.save(&SessionToken::new("y".repeat(6_000))).unwrap();
+        store
+            .credentials
+            .write(&chunk_service(0), ACCOUNT, b"mixed-generation")
+            .unwrap();
+        assert!(matches!(store.load(), Err(TokenStoreError::InvalidFormat)));
+        store.delete().unwrap();
+        assert_store_is_empty(&store);
+    }
+
+    #[test]
+    fn legacy_single_record_still_loads() {
+        let store = TokenStore::in_memory();
+        let expiry = UNIX_EPOCH + Duration::from_secs(2_000_000_000);
+        let stored = StoredSession {
+            version: STORAGE_VERSION,
+            refresh_token: SecretString::new("legacy-refresh"),
+            refresh_token_expires_at: Some(2_000_000_000),
+        };
+        store
+            .credentials
+            .write(SERVICE, ACCOUNT, &serde_json::to_vec(&stored).unwrap())
+            .unwrap();
+        assert_eq!(
+            store.load().unwrap(),
+            Some(SessionToken::with_refresh_expiry(
+                "legacy-refresh",
+                Some(expiry)
+            ))
+        );
+    }
+
+    #[test]
+    fn diagnostics_contain_a_kind_but_no_secret_or_os_detail() {
+        let error =
+            TokenStoreError::Credential(CredentialError::Failed("SENTINEL-OS-DETAIL".to_owned()));
+        assert_eq!(error.diagnostic(), "token-store/credential-store-failed");
+        assert!(!error.diagnostic().contains("SENTINEL-OS-DETAIL"));
     }
 }

@@ -64,7 +64,14 @@ The caller retains `AuthorizeRequest::state()` and `nonce()` and validates callb
 `TokenSet::session()` creates the `Session` bearer used by `StudicaClient`. Refresh retains the old
 refresh token if the provider omits a replacement. Refresh `invalid_grant` maps to
 `AuthError::RefreshTokenExpired`, telling the app to run MitID again. Provider descriptions,
-tokens and verifier/state/nonce values are absent from errors and `Debug` output.
+tokens and verifier/state/nonce values are absent from errors and `Debug` output. Raw token-response
+`Debug` output redacts both token fields as well.
+
+Lectica does not parse or rely on the returned ID token, so there is no nonce verification to
+perform: API `AuthorizationClaims` plus `StudentProfileForStudent` establish application identity,
+and PKCE + constant-time callback-state validation protect the code exchange. If an ID token is ever
+consumed, its `nonce`, `iss`, `aud` and `exp` claims must be validated before any identity decision.
+The nonce remains in the authorize request to preserve the observed OIDC wire shape.
 
 ### API request headers
 
@@ -162,7 +169,16 @@ prove the student has no homework.
 `ApiError::Unauthorized` -> `SourceError::Unauthorized`; `RateLimited` -> `RateLimited`; network
 and HTTP 5xx -> `Transient`; `SchemaChanged` and other HTTP statuses -> `Other`. Teacher, room and
 school-hour lookups are cached across polls and only missing IDs are requested again. Unresolved
-teacher/room display values are omitted rather than exposing IDs.
+teacher/room display values are omitted rather than exposing IDs. Studica and OAuth JSON responses
+are streamed into an 8 MiB buffer; exceeding it is a typed error, never an unbounded allocation.
+
+The real source opens a second SQLite connection for those persisted lookups (WAL permits the
+poller's writer and the lookup reader). Sign-out drops that source and purges lessons, change-log
+entries, lookups and sync metadata before an empty snapshot replaces the UI's in-memory schedule.
+Demo mode uses `cache-demo.db`, never the real `cache.db`, so demo fixtures cannot become a real
+baseline. On Unix the data directory is mode 0700 and the database 0600. On Windows the files stay
+under the per-user `%LOCALAPPDATA%` ACL; POSIX modes and extra ACL manipulation are neither needed
+nor meaningful there.
 
 ## Fixtures and anonymisation
 

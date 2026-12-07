@@ -490,3 +490,28 @@ async fn network_error_classifies_connect_failures() {
         other => panic!("unexpected error: {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn oversized_json_is_rejected_before_decoding() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/test-double/20"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(vec![b' '; 8 * 1024 * 1024 + 1], "application/json"),
+        )
+        .mount(&server)
+        .await;
+    let client = client(&server, Session::new()).await;
+    let error = client
+        .send_json::<_, TestDouble>(&test_double::endpoint_no_query(20))
+        .await
+        .expect_err("oversized response fails");
+    assert!(matches!(
+        error,
+        ApiError::ResponseTooLarge {
+            endpoint: "test-double/{id}",
+            limit: 8_388_608
+        }
+    ));
+}

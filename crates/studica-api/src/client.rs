@@ -34,6 +34,7 @@ const CORRELATION_ID: &str = "X-Correlation-Id";
 
 /// Endpoint identifier used in errors raised while constructing the HTTP client itself.
 const CLIENT_BUILD: &str = "(client build)";
+const MAX_JSON_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 
 /// Configuration for [`StudicaClient`].
 #[derive(Clone)]
@@ -347,10 +348,7 @@ async fn decode_response<T: DeserializeOwned>(
             status: status.as_u16(),
         });
     }
-    let body = response
-        .bytes()
-        .await
-        .map_err(|err| network_error(&err, endpoint))?;
+    let body = read_bounded_body(response, endpoint, MAX_JSON_RESPONSE_BYTES).await?;
     if looks_like_html_document(&body) {
         // A login page where JSON was expected: the session is gone.
         return Err(ApiError::Unauthorized);
@@ -359,6 +357,32 @@ async fn decode_response<T: DeserializeOwned>(
         endpoint,
         source: DecodeError::from_json(&err),
     })
+}
+
+/// Reads a JSON response without trusting `Content-Length` or allocating an unbounded buffer.
+pub(crate) async fn read_bounded_body(
+    mut response: reqwest::Response,
+    endpoint: &'static str,
+    limit: usize,
+) -> Result<Vec<u8>, ApiError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(ApiError::ResponseTooLarge { endpoint, limit });
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| network_error(&err, endpoint))?
+    {
+        if chunk.len() > limit.saturating_sub(body.len()) {
+            return Err(ApiError::ResponseTooLarge { endpoint, limit });
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Parses `Retry-After` as delta-seconds or as an HTTP-date relative to now.

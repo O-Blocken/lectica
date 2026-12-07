@@ -24,7 +24,7 @@
   },
   "initAuth": {
     "channelBindingValueAppSwitch": "synthetic-app-switch",
-    "pollUrl": "https://mitid.example.test/mitid-code-app-state-notifier/poll",
+    "pollUrl": "https://www.mitid.dk/mitid-code-app-state-notifier/poll",
     "ticket": "synthetic-ticket"
   },
   "pollTqr": {

@@ -15,13 +15,14 @@ use mitid_auth::transport::{
 };
 use mitid_auth::{MitIdError, StudicaLogin};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use studica_api::auth::{AuthError, OAuthClient, OAuthConfig, PkceVerifier, TokenSet};
 use studica_api::models::permission::AvailableSchool;
 use studica_api::{ApiError, ClientConfig, StudicaClient};
 use studica_core::StudicaSource;
+use studica_core::cache::Cache;
 use studica_core::model::ScheduleSnapshot;
 use studica_core::poller::{ScheduleSource, SourceError};
 use thiserror::Error;
@@ -31,6 +32,8 @@ use url::Url;
 const REDIRECT_URI: &str = "https://app.studica.dk/";
 const STUDICA_BASE_URL: &str = "https://app.studica.dk/";
 const ACCESS_TOKEN_REFRESH_SKEW: Duration = Duration::from_secs(60);
+const LOGIN_OVERALL_DEADLINE: Duration = Duration::from_secs(10 * 60);
+const SIGNED_OUT_MARKER_CONTENTS: &[u8] = b"signed-out\n";
 
 #[derive(Clone)]
 pub struct RealEndpoints {
@@ -70,8 +73,16 @@ pub enum RealError {
     Auth(#[from] AuthError),
     #[error(transparent)]
     Api(#[from] ApiError),
+    #[error("available schools request failed: {0}")]
+    AvailableSchools(ApiError),
+    #[error("authorization claims request failed: {0}")]
+    AuthorizationClaims(ApiError),
+    #[error("student profile request failed: {0}")]
+    StudentProfile(ApiError),
     #[error("session identity settings could not be saved: {0}")]
     Settings(#[from] io::Error),
+    #[error("the sign-out marker could not be updated: {0}")]
+    SignOutMarker(io::Error),
     #[error("the Studica account has no available school")]
     NoSchool,
     #[error("no Studica student schedule could be verified for this account")]
@@ -87,21 +98,101 @@ pub enum RealError {
 impl RealError {
     pub fn source_error(&self) -> SourceError {
         match self {
-            Self::Auth(AuthError::RefreshTokenExpired) | Self::Api(ApiError::Unauthorized) => {
-                SourceError::Unauthorized
-            }
-            Self::Api(ApiError::RateLimited { .. }) => SourceError::RateLimited,
-            Self::Auth(AuthError::Network)
-            | Self::Api(ApiError::Network { .. })
-            | Self::Api(ApiError::Http {
-                status: 500..=599, ..
-            }) => SourceError::Transient,
+            Self::Auth(AuthError::RefreshTokenExpired) => SourceError::Unauthorized,
+            Self::Auth(AuthError::Network) => SourceError::Transient,
+            Self::Auth(_) => SourceError::Other,
+            Self::Api(error)
+            | Self::AvailableSchools(error)
+            | Self::AuthorizationClaims(error)
+            | Self::StudentProfile(error) => api_source_error(error),
             _ => SourceError::Other,
         }
     }
 
     pub fn is_session_expired(&self) -> bool {
         self.source_error() == SourceError::Unauthorized
+    }
+
+    /// Value-free stage, variant, endpoint and status for live diagnostics.
+    pub fn diagnostic(&self) -> String {
+        match self {
+            Self::TokenStore(error) => {
+                format!("step=token persistence; error={}", error.diagnostic())
+            }
+            Self::Auth(error) => {
+                format!(
+                    "step=OAuth token exchange; error={}",
+                    auth_diagnostic(error)
+                )
+            }
+            Self::Api(error) => {
+                format!("step=schedule bootstrap; {}", api_diagnostic(error))
+            }
+            Self::AvailableSchools(error) => {
+                format!("step=available schools; {}", api_diagnostic(error))
+            }
+            Self::AuthorizationClaims(error) => {
+                format!("step=authorization claims; {}", api_diagnostic(error))
+            }
+            Self::StudentProfile(error) => {
+                format!("step=student profile; {}", api_diagnostic(error))
+            }
+            Self::Settings(_) => "step=settings persistence; error=io".to_owned(),
+            Self::SignOutMarker(_) => "step=sign-out marker; error=io".to_owned(),
+            Self::NoSchool => "step=available schools; error=no-school".to_owned(),
+            Self::NoStudent => "step=student profile; error=no-student".to_owned(),
+            Self::InvalidSchool => "step=school selection; error=invalid-school".to_owned(),
+            Self::MissingRefreshToken => {
+                "step=token persistence; error=missing-refresh-token".to_owned()
+            }
+            Self::SchoolSelectionRequired => {
+                "step=schedule bootstrap; error=school-selection-required".to_owned()
+            }
+        }
+    }
+}
+
+fn api_source_error(error: &ApiError) -> SourceError {
+    match error {
+        ApiError::Unauthorized => SourceError::Unauthorized,
+        ApiError::RateLimited { .. } => SourceError::RateLimited,
+        ApiError::Network { .. }
+        | ApiError::Http {
+            status: 500..=599, ..
+        } => SourceError::Transient,
+        _ => SourceError::Other,
+    }
+}
+
+fn api_diagnostic(error: &ApiError) -> String {
+    match error {
+        ApiError::Unauthorized => "error=unauthorized".to_owned(),
+        ApiError::RateLimited { .. } => "error=rate-limited".to_owned(),
+        ApiError::SchemaChanged { endpoint, .. } => {
+            format!("error=schema-changed; endpoint={endpoint}")
+        }
+        ApiError::ResponseTooLarge { endpoint, .. } => {
+            format!("error=response-too-large; endpoint={endpoint}")
+        }
+        ApiError::Http { endpoint, status } => {
+            format!("error=http; status={status}; endpoint={endpoint}")
+        }
+        ApiError::Network { endpoint, kind } => {
+            format!("error=network/{kind}; endpoint={endpoint}")
+        }
+    }
+}
+
+fn auth_diagnostic(error: &AuthError) -> String {
+    match error {
+        AuthError::RefreshTokenExpired => "refresh-token-expired".to_owned(),
+        AuthError::AuthorizationCodeRejected => "authorization-code-rejected".to_owned(),
+        AuthError::InvalidVerifier => "invalid-verifier".to_owned(),
+        AuthError::Http { status } => format!("http-{status}"),
+        AuthError::SchemaChanged => "schema-changed".to_owned(),
+        AuthError::ResponseTooLarge => "response-too-large".to_owned(),
+        AuthError::Network => "network".to_owned(),
+        AuthError::Build => "client-build".to_owned(),
     }
 }
 
@@ -143,6 +234,8 @@ pub struct RealControl {
     settings: SharedSettings,
     settings_path: Option<PathBuf>,
     token_store: TokenStore,
+    lookup_cache_path: Option<PathBuf>,
+    sign_out_marker: Option<PathBuf>,
 }
 
 impl RealControl {
@@ -151,15 +244,21 @@ impl RealControl {
         settings: SharedSettings,
         settings_path: Option<PathBuf>,
         token_store: TokenStore,
+        lookup_cache_path: Option<PathBuf>,
+        sign_out_marker: Option<PathBuf>,
     ) -> Result<(Self, AppSession), RealError> {
         let oauth = OAuthClient::new(endpoints.oauth.clone())?;
-        let (stored_refresh, startup) = match token_store.load() {
-            Ok(None) => (None, AppSession::SignedOut),
-            Ok(Some(token)) if token.is_expired() => (Some(token), AppSession::Expired),
-            Ok(Some(token)) => (Some(token), AppSession::Active),
-            Err(_) => {
-                tracing::warn!("stored refresh token could not be read; login is required");
-                (None, AppSession::Expired)
+        let (stored_refresh, startup) = if signed_out_marker_is_set(sign_out_marker.as_deref())? {
+            (None, AppSession::SignedOut)
+        } else {
+            match token_store.load() {
+                Ok(None) => (None, AppSession::SignedOut),
+                Ok(Some(token)) if token.is_expired() => (Some(token), AppSession::Expired),
+                Ok(Some(token)) => (Some(token), AppSession::Active),
+                Err(_) => {
+                    tracing::warn!("stored refresh token could not be read; login is required");
+                    (None, AppSession::Expired)
+                }
             }
         };
         let control = Self {
@@ -175,6 +274,8 @@ impl RealControl {
             settings,
             settings_path,
             token_store,
+            lookup_cache_path,
+            sign_out_marker,
         };
         Ok((control, startup))
     }
@@ -182,6 +283,7 @@ impl RealControl {
     pub async fn install_tokens(&self, tokens: TokenSet) -> Result<(), RealError> {
         let mut state = self.inner.lock().await;
         let stored = session_token(&tokens, None)?;
+        clear_signed_out_marker(self.sign_out_marker.as_deref())?;
         self.token_store.save(&stored)?;
         state.stored_refresh = Some(stored);
         state.tokens = Some(tokens);
@@ -228,6 +330,9 @@ impl RealControl {
     }
 
     pub async fn sign_out(&self) -> Result<(), RealError> {
+        // Write the non-secret marker before attempting deletion. If the OS store refuses
+        // deletion, the next launch still cannot silently reuse the surviving credential.
+        let marker_result = write_signed_out_marker(self.sign_out_marker.as_deref());
         let delete_result = self.token_store.delete();
         {
             let mut state = self.inner.lock().await;
@@ -242,6 +347,7 @@ impl RealControl {
             settings.clear_session_identity();
             self.save_settings(&settings)
         };
+        marker_result?;
         delete_result?;
         settings_result?;
         Ok(())
@@ -263,17 +369,13 @@ impl RealControl {
             .stored_refresh
             .as_ref()
             .and_then(SessionToken::refresh_expires_at);
-        let refresh_token = state
-            .tokens
-            .as_ref()
-            .and_then(TokenSet::refresh_token)
-            .map(str::to_owned)
-            .or_else(|| {
-                state
-                    .stored_refresh
-                    .as_ref()
-                    .map(|token| token.expose_secret().to_owned())
-            });
+        let refresh_token = state.stored_refresh.clone().or_else(|| {
+            state
+                .tokens
+                .as_ref()
+                .and_then(TokenSet::refresh_token)
+                .map(SessionToken::new)
+        });
         let Some(refresh_token) = refresh_token else {
             return Err(RealError::MissingRefreshToken);
         };
@@ -286,7 +388,7 @@ impl RealControl {
             return Err(AuthError::RefreshTokenExpired.into());
         }
         tracing::debug!(forced = force, "oauth refresh started");
-        let tokens = match self.oauth.refresh(&refresh_token).await {
+        let tokens = match self.oauth.refresh(refresh_token.expose_secret()).await {
             Ok(tokens) => tokens,
             Err(AuthError::RefreshTokenExpired) => {
                 self.expire_locked(state);
@@ -311,6 +413,9 @@ impl RealControl {
         state.tokens = None;
         state.stored_refresh = None;
         state.source = None;
+        if let Err(error) = write_signed_out_marker(self.sign_out_marker.as_deref()) {
+            tracing::warn!(%error, "sign-out marker could not be written after session expiry");
+        }
         if self.token_store.delete().is_err() {
             tracing::warn!("expired refresh token could not be deleted from the credential store");
         }
@@ -340,7 +445,10 @@ impl RealControl {
                     ClientConfig::new(self.endpoints.api_base.clone()),
                     session.clone(),
                 )?;
-                let schools = discovery.available_schools().await?;
+                let schools = discovery
+                    .available_schools()
+                    .await
+                    .map_err(RealError::AvailableSchools)?;
                 let choices: Vec<SchoolChoice> =
                     schools.into_iter().map(SchoolChoice::from).collect();
                 match choices.as_slice() {
@@ -361,7 +469,10 @@ impl RealControl {
         let entity = match cached_entity {
             Some(entity) => entity,
             None => {
-                let claims = client.authorization_claims().await?;
+                let claims = client
+                    .authorization_claims()
+                    .await
+                    .map_err(RealError::AuthorizationClaims)?;
                 if !claims.school_code.is_empty() && claims.school_code != school {
                     return Err(RealError::NoStudent);
                 }
@@ -386,7 +497,7 @@ impl RealControl {
                         Err(ApiError::Http {
                             status: 400..=499, ..
                         }) => {}
-                        Err(error) => return Err(error.into()),
+                        Err(error) => return Err(RealError::StudentProfile(error)),
                     }
                 }
                 verified.ok_or(RealError::NoStudent)?
@@ -399,7 +510,16 @@ impl RealControl {
             settings.student_entity_id = Some(entity.clone());
             self.save_settings(&settings)?;
         }
-        state.source = Some(StudicaSource::new(client, entity));
+        state.source = Some(match self.lookup_cache_path.as_deref() {
+            Some(path) => match Cache::open(path) {
+                Ok(cache) => StudicaSource::with_cache(client, entity, cache),
+                Err(error) => {
+                    tracing::warn!(%error, "persisted lookup cache unavailable; using memory");
+                    StudicaSource::new(client, entity)
+                }
+            },
+            None => StudicaSource::new(client, entity),
+        });
         tracing::debug!("studica school and student schedule identity verified");
         Ok(Prepare::Ready)
     }
@@ -430,6 +550,40 @@ impl RealControl {
     #[cfg(test)]
     async fn has_access_token(&self) -> bool {
         self.inner.lock().await.tokens.is_some()
+    }
+}
+
+fn signed_out_marker_is_set(path: Option<&Path>) -> Result<bool, RealError> {
+    let Some(path) = path else {
+        return Ok(false);
+    };
+    match std::fs::metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(RealError::SignOutMarker(error)),
+    }
+}
+
+fn write_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
+    let Some(path) = path else {
+        return Ok(());
+    };
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(RealError::SignOutMarker)?;
+    }
+    std::fs::write(path, SIGNED_OUT_MARKER_CONTENTS).map_err(RealError::SignOutMarker)
+}
+
+fn clear_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
+    let Some(path) = path else {
+        return Ok(());
+    };
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(RealError::SignOutMarker(error)),
     }
 }
 
@@ -504,6 +658,68 @@ impl ScheduleSource for RealSource {
     }
 }
 
+/// Detailed, UI-independent sign-in failure categories. Display text is deliberately safe
+/// to show directly; protocol diagnostics stay in the structured variant for debug logs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginError {
+    Network,
+    Timeout,
+    Protocol {
+        step: &'static str,
+        status: Option<u16>,
+        mitid_error_code: Option<String>,
+    },
+    StateMismatch,
+    Authentication,
+    TokenPersistence,
+    AvailableSchools,
+    AuthorizationClaims,
+    StudentProfile,
+    ScheduleBootstrap,
+    Cancelled,
+    Rejected,
+    Expired,
+    BotCheck,
+    UnknownUser,
+    ParallelSessions,
+    NoApp,
+}
+
+impl std::fmt::Display for LoginError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::Network => {
+                "MitID or Studica could not be reached. Check your connection and try again."
+            }
+            Self::Timeout => "MitID did not respond in time. Check your connection and try again.",
+            Self::Protocol { .. } => "MitID rejected the request. Try again.",
+            Self::StateMismatch => "Sign-in could not be verified. Try again.",
+            Self::Authentication => "Studica could not complete sign-in. Try again.",
+            Self::TokenPersistence => {
+                "Sign-in succeeded, but the session could not be saved. Check OS credential storage and try again."
+            }
+            Self::AvailableSchools => {
+                "Studica could not list your schools. Check your connection and try again."
+            }
+            Self::AuthorizationClaims => {
+                "Studica could not read your account permissions. Try again."
+            }
+            Self::StudentProfile => "Studica could not verify your student profile. Try again.",
+            Self::ScheduleBootstrap => "Studica could not prepare your schedule. Try again.",
+            Self::Cancelled => "Sign-in was cancelled.",
+            Self::Rejected => "The request was declined in the MitID app. Try again.",
+            Self::Expired => "The MitID request expired. Start a new one and try again.",
+            Self::BotCheck => {
+                "A security check stopped sign-in. Disable any VPN or proxy and try again."
+            }
+            Self::UnknownUser => "Check the MitID username spelling and try again.",
+            Self::ParallelSessions => "Close the other MitID request in the app, then try again.",
+            Self::NoApp => "This account has no MitID app set up, which Lectica needs.",
+        };
+        formatter.write_str(text)
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum LoginDriveError {
     #[error("login cancelled")]
@@ -520,6 +736,143 @@ pub enum LoginDriveError {
     Rejected,
     #[error("MitID approval expired")]
     Expired,
+    #[error("login exceeded its overall deadline")]
+    Timeout,
+}
+
+impl LoginDriveError {
+    /// A value-free explanation for every login failure, including post-exchange stages.
+    pub fn diagnostic(&self) -> String {
+        match self {
+            Self::Cancelled => "step=cancel; error=cancelled".to_owned(),
+            Self::MitId(error) => mitid_diagnostic(error),
+            Self::Auth(error) => {
+                format!(
+                    "step=OAuth token exchange; error={}",
+                    auth_diagnostic(error)
+                )
+            }
+            Self::Real(error) => error.diagnostic(),
+            Self::StateMismatch => "step=OAuth state validation; error=state-mismatch".to_owned(),
+            Self::Rejected => "step=MitID approval; error=rejected".to_owned(),
+            Self::Expired => "step=MitID approval; error=expired".to_owned(),
+            Self::Timeout => "step=overall login deadline; error=timeout".to_owned(),
+        }
+    }
+}
+
+fn mitid_diagnostic(error: &MitIdError) -> String {
+    match error {
+        MitIdError::Transport(error) => {
+            format!("step=MitID transport; error={:?}", error.kind())
+        }
+        MitIdError::HttpStatus {
+            step,
+            status,
+            error_code,
+        } => format!("step={step}; error=http-{status}; mitid_error_code={error_code:?}"),
+        MitIdError::Schema { step, .. } => format!("step={step}; error=schema"),
+        MitIdError::MissingField { step, field } => {
+            format!("step={step}; error=missing-field/{field}")
+        }
+        MitIdError::RequestSerialization { step, .. } => {
+            format!("step={step}; error=request-serialization")
+        }
+        MitIdError::InvalidEndpoint => {
+            "step=MitID endpoint validation; error=invalid-endpoint".to_owned()
+        }
+        MitIdError::InvalidAuthorizeUrl => {
+            "step=OAuth authorize; error=invalid-authorize-url".to_owned()
+        }
+        MitIdError::InvalidRedirectPrefix => {
+            "step=OAuth callback validation; error=invalid-redirect-prefix".to_owned()
+        }
+        MitIdError::InvalidBootstrap { step } => format!("step={step}; error=invalid-bootstrap"),
+        MitIdError::UnexpectedPage { step } => format!("step={step}; error=unexpected-page"),
+        MitIdError::HopLimit { step } => format!("step={step}; error=hop-limit"),
+        MitIdError::UserCancelled { step } => format!("step={step}; error=cancelled"),
+        MitIdError::AuthenticationRejected { step } => format!("step={step}; error=rejected"),
+        MitIdError::AuthenticationExpired { step } => format!("step={step}; error=expired"),
+        MitIdError::NemLoginFailed { step } => format!("step={step}; error=nemlogin-failed"),
+        MitIdError::InvalidPollUrl => {
+            "step=MitID poll validation; error=invalid-poll-url".to_owned()
+        }
+        MitIdError::InvalidState(step) => format!("step={step}; error=invalid-state"),
+        MitIdError::AppAuthenticatorUnavailable => {
+            "step=app authenticator selection; error=no-app".to_owned()
+        }
+        MitIdError::ParallelSessions => {
+            "step=app authentication; error=parallel-sessions".to_owned()
+        }
+        MitIdError::IdentityNotFound => {
+            "step=user identification; error=identity-not-found".to_owned()
+        }
+        MitIdError::AuthenticationSessionNotFound => {
+            "step=authentication session; error=session-not-found".to_owned()
+        }
+        MitIdError::AuthenticatorCannotStart(code) => {
+            format!("step=authenticator selection; error=cannot-start/{code:?}")
+        }
+        MitIdError::Protocol { step, error_code } => {
+            format!("step={step}; error=protocol; mitid_error_code={error_code:?}")
+        }
+        MitIdError::BotChallenge => "step=STIL security check; error=bot-challenge".to_owned(),
+        MitIdError::ServerProofMismatch => "step=SRP proof; error=server-proof-mismatch".to_owned(),
+        MitIdError::Broker(_) => "step=broker bootstrap; error=broker".to_owned(),
+        MitIdError::Srp(_) => "step=SRP; error=srp".to_owned(),
+        MitIdError::Crypto(_) => "step=MitID crypto; error=crypto".to_owned(),
+        MitIdError::Qr(_) => "step=QR challenge; error=qr".to_owned(),
+        MitIdError::Url(_) => "step=URL parsing; error=url".to_owned(),
+    }
+}
+
+pub fn login_error(error: &LoginDriveError) -> LoginError {
+    match error {
+        LoginDriveError::Cancelled => LoginError::Cancelled,
+        LoginDriveError::Rejected => LoginError::Rejected,
+        LoginDriveError::Expired => LoginError::Expired,
+        LoginDriveError::Timeout => LoginError::Timeout,
+        LoginDriveError::StateMismatch => LoginError::StateMismatch,
+        LoginDriveError::Real(RealError::TokenStore(_)) => LoginError::TokenPersistence,
+        LoginDriveError::Real(RealError::AvailableSchools(_)) => LoginError::AvailableSchools,
+        LoginDriveError::Real(RealError::AuthorizationClaims(_)) => LoginError::AuthorizationClaims,
+        LoginDriveError::Real(RealError::StudentProfile(_)) => LoginError::StudentProfile,
+        LoginDriveError::Real(RealError::Api(_)) => LoginError::ScheduleBootstrap,
+        LoginDriveError::Auth(AuthError::Network)
+        | LoginDriveError::Real(RealError::Auth(AuthError::Network)) => LoginError::Network,
+        LoginDriveError::Auth(_) | LoginDriveError::Real(_) => LoginError::Authentication,
+        LoginDriveError::MitId(MitIdError::BotChallenge) => LoginError::BotCheck,
+        LoginDriveError::MitId(MitIdError::IdentityNotFound) => LoginError::UnknownUser,
+        LoginDriveError::MitId(MitIdError::ParallelSessions) => LoginError::ParallelSessions,
+        LoginDriveError::MitId(MitIdError::AppAuthenticatorUnavailable) => LoginError::NoApp,
+        LoginDriveError::MitId(
+            MitIdError::AuthenticationRejected { .. } | MitIdError::UserCancelled { .. },
+        ) => LoginError::Rejected,
+        LoginDriveError::MitId(MitIdError::AuthenticationExpired { .. }) => LoginError::Expired,
+        LoginDriveError::MitId(MitIdError::Transport(error)) => match error.kind() {
+            mitid_auth::transport::TransportErrorKind::Timeout => LoginError::Timeout,
+            _ => LoginError::Network,
+        },
+        LoginDriveError::MitId(MitIdError::HttpStatus {
+            step,
+            status,
+            error_code,
+        }) => LoginError::Protocol {
+            step,
+            status: Some(*status),
+            mitid_error_code: error_code.clone(),
+        },
+        LoginDriveError::MitId(MitIdError::Protocol { step, error_code }) => LoginError::Protocol {
+            step,
+            status: None,
+            mitid_error_code: error_code.clone(),
+        },
+        LoginDriveError::MitId(_) => LoginError::Protocol {
+            step: "processing the MitID response",
+            status: None,
+            mitid_error_code: None,
+        },
+    }
 }
 
 pub struct LoginSink {
@@ -544,7 +897,13 @@ where
     tokio::select! {
         biased;
         () = wait_for_cancel(cancel, attempt) => Err(LoginDriveError::Cancelled),
-        result = drive_login_inner(control, transport, random_source, attempt, username, sink) => result,
+        result = tokio::time::timeout(
+            LOGIN_OVERALL_DEADLINE,
+            drive_login_inner(control, transport, random_source, attempt, username, sink),
+        ) => match result {
+            Ok(result) => result,
+            Err(_) => Err(LoginDriveError::Timeout),
+        },
     }
 }
 
@@ -616,7 +975,7 @@ where
     }
     emit_login(&events, &wake, BackendEvent::LoginApproved { attempt }).await;
     let response = login.finish().await?;
-    if response.state() != authorize.state() {
+    if !constant_time_eq(response.state(), authorize.state()) {
         tracing::warn!("oauth callback state mismatch; authorization code rejected locally");
         return Err(LoginDriveError::StateMismatch);
     }
@@ -642,6 +1001,18 @@ where
     tracing::debug!("oauth authorization code exchanged; refresh token persisted");
     let prepared = control.prepare().await?;
     Ok(prepared)
+}
+
+fn constant_time_eq(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+    let mut difference = left.len() ^ right.len();
+    for index in 0..left.len().max(right.len()) {
+        let a = left.get(index).copied().unwrap_or(0);
+        let b = right.get(index).copied().unwrap_or(0);
+        difference |= usize::from(a ^ b);
+    }
+    difference == 0
 }
 
 async fn emit_login(events: &mpsc::Sender<BackendEvent>, wake: &Wake, event: BackendEvent) {
