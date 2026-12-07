@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | `README.md` | Project intro, in English and Danish, with links to the docs below | Includes Ubuntu build and headless snapshot prerequisites |
 | `AGENTS.md` | Rules for AI coding agents: crate boundaries, constraints, commands, conventions | Written |
-| `CHANGELOG.md` | Release history | Empty |
+| `CHANGELOG.md` | Release history | Keep a Changelog format; maintained with user-visible changes and contributor-relevant improvements |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `.gitignore` | Ignore rules: Rust build output, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
 | `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime, headless snapshot setup, and optional `cargo deny` pre-PR check |
