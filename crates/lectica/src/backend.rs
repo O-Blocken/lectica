@@ -845,6 +845,8 @@ fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
             from,
             to,
             lessons: Vec::new(),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         },
         changes: Vec::new(),
         last_sync: None,
@@ -1287,6 +1289,8 @@ mod tests {
             from,
             to,
             lessons: Vec::new(),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
         })
         .unwrap();
         let real = Cache::open(paths.cache_path(false)).unwrap();

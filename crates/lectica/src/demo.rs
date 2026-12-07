@@ -8,7 +8,8 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, datetime};
 use studica_core::model::{
-    Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot, TimeRange,
+    CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId,
+    ExamType, Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot, TimeRange,
 };
 
 /// The fixed "now" of every headless snapshot: Wednesday of ISO week 50, mid-morning, so the
@@ -262,11 +263,43 @@ pub fn build(monday: Date, now: DateTime) -> Demo {
     .flatten()
     .collect();
 
+    // One school calendar event and one published exam, so the schedule's parallel lists have
+    // demo content for the UI to render.
+    let calendar_events = vec![CalendarEvent {
+        id: CalendarEventId("demo-cal-1".to_owned()),
+        title: "Projektuge".to_owned(),
+        start_date: shift(monday, 2),
+        end_date: shift(monday, 3),
+    }];
+    let exams = vec![Exam {
+        id: ExamId("demo-exam-1".to_owned()),
+        subject: "Matematik A".to_owned(),
+        exam_type: ExamType::Exam,
+        evaluation_form: EvaluationForm::Written,
+        examination_rooms: vec!["214".to_owned()],
+        preparation_rooms: vec!["112".to_owned()],
+        activities: vec![
+            ExamActivity {
+                kind: ExamActivityKind::Exam,
+                time: TimeRange::new(
+                    at(shift(monday, 3), (13, 55)),
+                    at(shift(monday, 3), (15, 25)),
+                ),
+            },
+            ExamActivity {
+                kind: ExamActivityKind::Exam,
+                time: TimeRange::new(at(shift(monday, 4), (8, 15)), at(shift(monday, 4), (8, 45))),
+            },
+        ],
+    }];
+
     Demo {
         snapshot: ScheduleSnapshot {
             from: monday,
             to: shift(monday, 4),
             lessons,
+            calendar_events,
+            exams,
         },
         changes,
     }

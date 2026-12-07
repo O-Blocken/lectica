@@ -365,6 +365,22 @@ async fn mount_lookups(server: &MockServer) {
         .await;
 }
 
+/// Every successful schedule fetch also reads the school calendar and the published exams.
+async fn mount_calendar_and_exams(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/CalendarEventsPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .expect(1)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
 async fn mount_plan(server: &MockServer, access: &str, status: u16) {
     Mock::given(method("GET"))
         .and(path("/api-programmes/SessionPlan"))
@@ -382,6 +398,7 @@ async fn mount_plan(server: &MockServer, access: &str, status: u16) {
 async fn mount_schedule(server: &MockServer, access: &str) {
     mount_plan(server, access, 200).await;
     mount_lookups(server).await;
+    mount_calendar_and_exams(server).await;
 }
 
 fn cached_settings() -> Settings {
@@ -979,6 +996,7 @@ async fn real_source_reuses_persisted_lookups_after_a_restart() {
     )
     .await;
     mount_plan(&server, "second-access", 200).await;
+    mount_calendar_and_exams(&server).await;
     let second = RealSource::new(restarted)
         .fetch("2026-11-16".parse().unwrap(), "2026-11-22".parse().unwrap())
         .await
