@@ -55,6 +55,13 @@ v1.0 ships Dark Mode only; the Light Mode column is defined now so the token set
 
 ---
 
+## 2a. Language
+
+- All UI text, tray labels and notification text come from message catalogs via `rune-i18n` (one JSON catalog per language under `crates/lectica/i18n/`, keys checked at compile time, CLDR plurals). No user-facing string is hard-coded in a view.
+- v1.0: Danish (`da`) and English (`en`). The app follows the OS's preferred languages and falls back to English; Settings has a Language selector (System / Dansk / English). More languages are added as catalog files.
+- Lay views out for text that is longer than English (Danish and German often are): no fixed-width labels that clip, and truncate with a tooltip where space is tight.
+- Dates, weekday names and week labels follow the selected language (e.g. "Uge 50 · dec. 2026" / "Week 50 · Dec 2026"); times stay 24-hour.
+
 ## 3. Typography & Spacing
 
 - **UI Font:** System sans-serif (`Segoe UI` / `SF Pro` / bundled `Inter` fallback); overridable via theme config.

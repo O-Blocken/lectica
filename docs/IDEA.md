@@ -46,6 +46,9 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - High priority: `LessonCancelled`, `RoomChanged` (same day), `TimeShifted`, `LessonAdded`.
   - Low priority: `TeacherChanged`, `NoteUpdated`.
   - Local change log inside the app so dismissed notifications aren't lost.
+- **Danish and English UI:**
+  - Every user-facing string (views, tray, notifications) comes from per-language message catalogs. v1.0 ships Danish and English, defaults to the OS language (Danish for Danish systems, English otherwise) and can be switched in Settings.
+  - Adding a language later means adding one catalog file; nothing in the code is language-specific.
 - **Fast Schedule View:**
   - Compact week view and detailed day view, switched with a Week / Day toggle, with keyboard navigation.
   - Clear visual distinction for cancelled lessons, room/teacher changes, and attached homework.
