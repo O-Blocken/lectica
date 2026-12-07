@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::null_default;
+
 pub const AUTHORIZE_ENDPOINT: &str = "https://identity.kmd.dk/adfs/oauth2/authorize/";
 pub const TOKEN_ENDPOINT: &str = "https://identity.kmd.dk/adfs/oauth2/token/";
 pub const STUDICA_CLIENT_ID: &str = "ed38c47c-562e-4887-bd79-945ba90b22d5";
@@ -60,7 +62,7 @@ impl ExpirySeconds {
 
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct OAuthErrorResponse {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub error: String,
 }
 
@@ -78,4 +80,57 @@ pub(crate) struct RefreshForm<'a> {
     pub client_id: &'a str,
     pub refresh_token: &'a str,
     pub grant_type: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OAuthErrorResponse, TokenResponse};
+
+    #[test]
+    fn token_response_tolerates_missing_null_and_unknown_fields() {
+        let missing: TokenResponse =
+            serde_json::from_str(r#"{"access_token":"synthetic","expires_in":3600}"#)
+                .expect("missing optional fields");
+        assert_eq!(missing.access_token, "synthetic");
+        assert_eq!(missing.expires_in, 3600);
+        assert!(missing.refresh_token.is_none());
+        assert!(missing.refresh_token_expires_in.is_none());
+
+        let nulled: TokenResponse = serde_json::from_str(
+            r#"{"access_token":"synthetic","expires_in":3600,"refresh_token":null,"refresh_token_expires_in":null}"#,
+        )
+        .expect("null optional fields");
+        assert!(nulled.refresh_token.is_none());
+        assert!(nulled.refresh_token_expires_in.is_none());
+
+        let extra: TokenResponse = serde_json::from_str(
+            r#"{"access_token":"synthetic","expires_in":3600,"refresh_token":"synthetic-refresh","refresh_token_expires_in":"7200","token_type":"bearer","futureField":{"nested":true}}"#,
+        )
+        .expect("extra unknown keys");
+        assert_eq!(extra.refresh_token.as_deref(), Some("synthetic-refresh"));
+        assert_eq!(
+            extra
+                .refresh_token_expires_in
+                .as_ref()
+                .and_then(|value| value.seconds()),
+            Some(7200)
+        );
+    }
+
+    #[test]
+    fn oauth_error_response_tolerates_missing_null_and_unknown_fields() {
+        let missing: OAuthErrorResponse =
+            serde_json::from_str(r#"{}"#).expect("missing error field");
+        assert!(missing.error.is_empty());
+
+        let nulled: OAuthErrorResponse =
+            serde_json::from_str(r#"{"error":null}"#).expect("null error field");
+        assert!(nulled.error.is_empty());
+
+        let extra: OAuthErrorResponse = serde_json::from_str(
+            r#"{"error":"invalid_grant","error_description":"extra","code":1}"#,
+        )
+        .expect("extra unknown keys");
+        assert_eq!(extra.error, "invalid_grant");
+    }
 }

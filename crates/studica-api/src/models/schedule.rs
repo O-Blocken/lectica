@@ -4,8 +4,8 @@ use jiff::civil::{Date, Time};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use super::Endpoint;
 use super::temporal::{deserialize_date, deserialize_optional_time};
+use super::{Endpoint, null_default};
 
 const SESSION_PLAN: &str = "/api-programmes/SessionPlan";
 
@@ -43,18 +43,18 @@ impl<'a> SessionPlanQuery<'a> {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionPlan {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub educational_programmes: Vec<EducationalProgramme>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub sessions: Vec<Session>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub subject_courses: Vec<SubjectCourse>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub absence_registered: bool,
     pub session_id: String,
     #[serde(deserialize_with = "deserialize_date")]
@@ -65,25 +65,25 @@ pub struct Session {
     pub end_time: Option<Time>,
     #[serde(default)]
     pub school_hour_entry_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub title: String,
     #[serde(default)]
     pub custom_title: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub is_cancelled: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub room_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub teacher_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub subject_course_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub educational_programme_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub session_entity_type: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub session_norm: String,
 }
 
@@ -91,13 +91,13 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct SubjectCourse {
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub designation: String,
     #[serde(default)]
     pub default_educational_programme_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub external_subject_ids: Vec<String>,
 }
 
@@ -105,9 +105,9 @@ pub struct SubjectCourse {
 #[serde(rename_all = "camelCase")]
 pub struct EducationalProgramme {
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub designation: String,
 }
 
