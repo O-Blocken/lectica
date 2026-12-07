@@ -5,6 +5,7 @@ members = [
     "crates/studica-api",
     "crates/studica-core",
     "crates/lectica",
+    "tools/fake-studica",
 ]
 # `cargo check` / `cargo test` without `-p` skip the Rune-based app so the library crates stay
 # fast to iterate on; `--workspace` (as in AGENTS.md) still builds everything.
@@ -12,6 +13,7 @@ default-members = [
     "crates/mitid-auth",
     "crates/studica-api",
     "crates/studica-core",
+    "tools/fake-studica",
 ]
 exclude = ["crates/mitid-auth/fuzz"]
 
@@ -62,6 +64,15 @@ proptest = "1.6"
 
 # studica-api (dev).
 wiremock = "0.6"
+
+# tools/fake-studica (MIT / Apache-2.0).
+axum = "0.8"
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto"] }
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+tokio-rustls = "0.26"
+tower = "0.5"
 
 # lectica (desktop app).
 directories = "6.0"
