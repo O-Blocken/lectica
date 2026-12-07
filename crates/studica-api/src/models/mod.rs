@@ -3,12 +3,14 @@
 //! tweaks do not crash deserialization.
 //!
 //! Mapped resources are KMD OAuth (`auth`), permissions/schools (`permission`), student profiles
-//! (`student`), SessionPlan (`schedule`) and school-administration lookups (`administration`).
-//! `test_double` exists only under `cfg(test)` and is not a real Studica endpoint.
+//! (`student`), SessionPlan (`schedule`), school-administration lookups and the school calendar
+//! (`administration`) and published exams (`exams`). `test_double` exists only under `cfg(test)`
+//! and is not a real Studica endpoint.
 
 pub mod administration;
 pub mod auth;
 pub mod endpoint;
+pub mod exams;
 pub mod permission;
 pub mod schedule;
 pub mod student;

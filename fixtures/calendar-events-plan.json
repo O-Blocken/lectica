@@ -1,0 +1,44 @@
+[
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "31b77413-7f8c-2e5c-2c01-85077c7adaae",
+    "title": "Engelsk A",
+    "startDate": "2026-12-22",
+    "endDate": "2026-12-22"
+  },
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "dc140e76-4984-c5ec-08aa-2cdc9f48a167",
+    "title": "Fysik B",
+    "startDate": "2026-12-21",
+    "endDate": "2026-12-23"
+  },
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "dfdc1fd2-28d2-3c89-cd3e-83978447f771",
+    "title": "Kemi B",
+    "startDate": "2026-12-24",
+    "endDate": "2026-12-24"
+  },
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "2421dcf4-acc4-42f4-b955-af369713e1d8",
+    "title": "Matematik A",
+    "startDate": "2026-12-24",
+    "endDate": "2026-12-24"
+  },
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "101feec8-d01a-2025-ff79-40da2f31a20d",
+    "title": "Engelsk A",
+    "startDate": "2026-12-25",
+    "endDate": "2026-12-25"
+  },
+  {
+    "entityId": "c0ce5064-47a7-a35f-f06f-75908594a533",
+    "calendarEventId": "531afbe5-b9c6-436c-d20b-a6e193ee057e",
+    "title": "Engelsk A",
+    "startDate": "2026-12-24",
+    "endDate": "2026-12-24"
+  }
+]

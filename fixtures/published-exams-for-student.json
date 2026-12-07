@@ -1,0 +1,65 @@
+[
+  {
+    "examTeamId": "394befac-e874-6faa-a71a-953a1f9ba069",
+    "subjectId": "64fd4164-3e62-a4c4-0fb5-cd6f315ddbfb",
+    "subjectCourseId": "44b397de-a435-d96b-71d1-2906519dac5f",
+    "evaluationForm": "Written",
+    "examType": "InternalTest",
+    "examinationRoomIds": [],
+    "preparationRoomIds": [],
+    "activities": [
+      {
+        "startTime": "2026-12-29T08:00:00Z",
+        "endTime": "2026-12-29T13:00:00Z",
+        "activityType": "Exam"
+      }
+    ]
+  },
+  {
+    "examTeamId": "a0be424d-276d-3dec-1e0e-43fd6d507ac4",
+    "subjectId": "6a16f059-0d79-d3b5-ec81-eb71fe539dae",
+    "subjectCourseId": "d0cb8b76-0843-bb06-98d5-79ac196cc290",
+    "evaluationForm": "Written",
+    "examType": "InternalTest",
+    "examinationRoomIds": [],
+    "preparationRoomIds": [],
+    "activities": [
+      {
+        "startTime": "2026-12-25T08:00:00Z",
+        "endTime": "2026-12-25T13:00:00Z",
+        "activityType": "Exam"
+      }
+    ]
+  },
+  {
+    "examTeamId": "3e113ef1-2521-4400-9c23-eabfa50ce064",
+    "subjectId": "2e8e98f3-532a-7bc9-b458-06eeede5f0d1",
+    "evaluationForm": "Oral",
+    "examType": "Exam",
+    "examinationRoomIds": [],
+    "preparationRoomIds": [],
+    "activities": [
+      {
+        "startTime": "2026-12-21T10:00:00Z",
+        "endTime": "2026-12-21T10:30:00Z",
+        "activityType": "Exam"
+      }
+    ]
+  },
+  {
+    "examTeamId": "5eb1973d-fdbd-5613-1cc8-95c929244377",
+    "subjectId": "d181d83c-513a-121f-e057-b5a6cb516fff",
+    "subjectCourseId": "5xatdw9fcsk2rit3igkde9373qeeyyrzsx",
+    "evaluationForm": "Written",
+    "examType": "InternalTest",
+    "examinationRoomIds": [],
+    "preparationRoomIds": [],
+    "activities": [
+      {
+        "startTime": "2026-12-28T08:00:00Z",
+        "endTime": "2026-12-28T13:00:00Z",
+        "activityType": "Exam"
+      }
+    ]
+  }
+]

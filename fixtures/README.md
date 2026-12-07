@@ -38,6 +38,14 @@ response body** (bare JSON, no HAR wrapper) extracted from a live capture.
 4. **Naming:** `<resource>-<scenario>.json`, lowercase kebab-case, e.g.
    `schedule-current-week.json`, `assignments-open.json`, `absence-summary.json`. Keep one
    response body per file so tests can load exactly the shape they need.
+   Current files: `session-plan.json`, `session-plan-custom-title.json`, `student-profile.json`,
+   `authorization-claims.json`, `available-schools.json`, `employee-names.json`,
+   `room-designations.json`, `school-hour-entry-times.json`, `calendar-events-plan.json`
+   (`CalendarEventsPlan`), `published-exams-for-student.json` (`PublishedExamsForStudent`) and
+   `published-exams-for-room.json` (`PublishedExamsForRoom`). The exam-room fixture is a bare
+   empty array: the capture never saw that endpoint return a record. The exam fixtures' room id
+   lists are empty in the capture too, so tests that exercise room resolution build their join
+   from `room-designations.json` ids in synthetic payloads.
 5. **Stay honest to the schema.** Never edit fixture fields by hand to "improve" a test; the
    fixtures document what Studica actually returned. If the schema changes, capture again and
    re-extract — schema drift is a signal, not noise (`#[serde(default)]` in the models absorbs

@@ -2,7 +2,10 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use studica_api::models::administration::{EmployeeName, RoomDesignation, SchoolHourEntryTime};
+use studica_api::models::administration::{
+    CalendarEvent, EmployeeName, RoomDesignation, SchoolHourEntryTime,
+};
+use studica_api::models::exams::{ExamActivity, PublishedExam};
 use studica_api::models::permission::{AuthorizationClaims, AvailableSchool, UserRole};
 use studica_api::models::schedule::{
     EducationalProgramme, EntityType, Session, SessionPlan, SubjectCourse,
@@ -17,6 +20,8 @@ const SCHOOL_HOUR_TIMES: &str = include_str!("../../../fixtures/school-hour-entr
 const AUTHORIZATION_CLAIMS: &str = include_str!("../../../fixtures/authorization-claims.json");
 const AVAILABLE_SCHOOLS: &str = include_str!("../../../fixtures/available-schools.json");
 const STUDENT_PROFILE: &str = include_str!("../../../fixtures/student-profile.json");
+const CALENDAR_EVENTS: &str = include_str!("../../../fixtures/calendar-events-plan.json");
+const PUBLISHED_EXAMS: &str = include_str!("../../../fixtures/published-exams-for-student.json");
 
 fn parse_fixture(raw: &str) -> Value {
     serde_json::from_str(raw).expect("valid fixture JSON")
@@ -397,4 +402,107 @@ fn session_tolerates_numeric_session_norm() {
             serde_json::from_value(session).expect("Session with numeric or null sessionNorm");
         assert_eq!(parsed.session_norm, expected);
     }
+}
+
+#[test]
+fn calendar_event_tolerates_missing_null_and_unknown_fields() {
+    let (missing, nulled, extra) = assert_array_items_tolerate_drift::<CalendarEvent>(
+        CALENDAR_EVENTS,
+        &["calendarEventId", "startDate", "endDate"],
+        &["title", "entityId"],
+    );
+    assert_eq!(missing.len(), 6);
+    assert!(
+        missing
+            .iter()
+            .all(|event| event.title.is_empty() && event.entity_id.is_empty())
+    );
+    assert_eq!(nulled, missing);
+    assert_eq!(extra.len(), 6);
+}
+
+#[test]
+fn published_exam_tolerates_missing_null_and_unknown_fields() {
+    let (missing, nulled, extra) = assert_array_items_tolerate_drift::<PublishedExam>(
+        PUBLISHED_EXAMS,
+        &["examTeamId", "activities"],
+        &[
+            "subjectId",
+            "subjectCourseId",
+            "examType",
+            "evaluationForm",
+            "examinationRoomIds",
+            "preparationRoomIds",
+        ],
+    );
+    assert_eq!(missing.len(), 4);
+    assert!(missing.iter().all(|exam| {
+        exam.subject_id.is_empty()
+            && exam.subject_course_id.is_empty()
+            && exam.exam_type.is_empty()
+            && exam.evaluation_form.is_empty()
+            && exam.examination_room_ids.is_empty()
+            && exam.preparation_room_ids.is_empty()
+    }));
+    assert_eq!(nulled, missing);
+    assert_eq!(extra.len(), 4);
+
+    // A missing activities list defaults to no scheduled slots instead of failing.
+    let base = parse_fixture(PUBLISHED_EXAMS);
+    let mut no_activities = base.clone();
+    for exam in no_activities.as_array_mut().expect("exam array") {
+        strip_optional_keys(exam.as_object_mut().expect("exam object"), &["examTeamId"]);
+    }
+    let parsed_no_activities: Vec<PublishedExam> =
+        serde_json::from_value(no_activities).expect("exams without activities");
+    assert!(
+        parsed_no_activities
+            .iter()
+            .all(|exam| exam.activities.is_empty())
+    );
+
+    // Nested activities tolerate missing/null optional keys and extra unknown keys.
+    let mut nested_missing = base.clone();
+    for exam in nested_missing.as_array_mut().expect("exam array") {
+        for activity in exam["activities"].as_array_mut().expect("activities array") {
+            strip_optional_keys(
+                activity.as_object_mut().expect("activity object"),
+                &["startTime", "endTime"],
+            );
+        }
+    }
+    let parsed_nested_missing: Vec<PublishedExam> =
+        serde_json::from_value(nested_missing).expect("activities without optional fields");
+    assert!(
+        parsed_nested_missing
+            .iter()
+            .flat_map(|exam| &exam.activities)
+            .all(|activity: &ExamActivity| activity.activity_type.is_empty())
+    );
+
+    let mut nested_nulled = base.clone();
+    for exam in nested_nulled.as_array_mut().expect("exam array") {
+        for activity in exam["activities"].as_array_mut().expect("activities array") {
+            nullify_optional_keys(
+                activity.as_object_mut().expect("activity object"),
+                &["activityType"],
+            );
+        }
+    }
+    let parsed_nested_nulled: Vec<PublishedExam> =
+        serde_json::from_value(nested_nulled).expect("activities with null activityType");
+    assert_eq!(
+        parsed_nested_nulled
+            .iter()
+            .flat_map(|exam| &exam.activities)
+            .collect::<Vec<_>>(),
+        parsed_nested_missing
+            .iter()
+            .flat_map(|exam| &exam.activities)
+            .collect::<Vec<_>>()
+    );
+
+    let mut activity_extra = base[0]["activities"][0].clone();
+    inject_unknown_keys(&mut activity_extra);
+    let _: ExamActivity = serde_json::from_value(activity_extra).expect("activity with extra keys");
 }

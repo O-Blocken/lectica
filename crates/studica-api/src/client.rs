@@ -18,9 +18,13 @@ use uuid::Uuid;
 use crate::error::{ApiError, DecodeError, NetworkErrorKind};
 use crate::models::Endpoint;
 use crate::models::administration::{
-    EmployeeName, EmployeeNamesBody, RoomDesignation, SchoolHourEntryTime,
-    SchoolHourEntryTimesBody, employee_names_endpoint, room_designations_endpoint,
-    school_hour_entry_times_endpoint,
+    CalendarEvent, CalendarEventsPlanQuery, EmployeeName, EmployeeNamesBody, RoomDesignation,
+    SchoolHourEntryTime, SchoolHourEntryTimesBody, calendar_events_plan_endpoint,
+    employee_names_endpoint, room_designations_endpoint, school_hour_entry_times_endpoint,
+};
+use crate::models::exams::{
+    PublishedExam, PublishedExamsForRoomQuery, PublishedExamsForStudentQuery,
+    published_exams_for_room_endpoint, published_exams_for_student_endpoint,
 };
 use crate::models::permission::{
     AuthorizationClaims, AvailableSchool, authorization_claims_endpoint, available_schools_endpoint,
@@ -285,6 +289,32 @@ impl StudicaClient {
     /// Returns room ID to designation mappings for the selected school.
     pub async fn room_designations(&self) -> Result<Vec<RoomDesignation>, ApiError> {
         self.send_json(&room_designations_endpoint()).await
+    }
+
+    /// Fetches the school calendar events for an inclusive date window and entity.
+    pub async fn calendar_events_plan(
+        &self,
+        query: CalendarEventsPlanQuery<'_>,
+    ) -> Result<Vec<CalendarEvent>, ApiError> {
+        self.send_json(&calendar_events_plan_endpoint(query)).await
+    }
+
+    /// Fetches the exams published for a student, optionally restricted to a date window.
+    pub async fn published_exams_for_student(
+        &self,
+        query: PublishedExamsForStudentQuery<'_>,
+    ) -> Result<Vec<PublishedExam>, ApiError> {
+        self.send_json(&published_exams_for_student_endpoint(query))
+            .await
+    }
+
+    /// Fetches the exams published for a room, optionally restricted to a date window.
+    pub async fn published_exams_for_room(
+        &self,
+        query: PublishedExamsForRoomQuery<'_>,
+    ) -> Result<Vec<PublishedExam>, ApiError> {
+        self.send_json(&published_exams_for_room_endpoint(query))
+            .await
     }
 
     fn read_session(&self) -> Session {

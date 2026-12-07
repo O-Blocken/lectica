@@ -1,12 +1,17 @@
 #![allow(clippy::expect_used)]
 
 use jiff::civil::Date;
-use studica_api::models::administration::{EmployeeName, RoomDesignation, SchoolHourEntryTime};
+use studica_api::models::administration::{
+    CalendarEvent, CalendarEventsPlanQuery, EmployeeName, RoomDesignation, SchoolHourEntryTime,
+};
+use studica_api::models::exams::{
+    PublishedExam, PublishedExamsForRoomQuery, PublishedExamsForStudentQuery,
+};
 use studica_api::models::permission::{AuthorizationClaims, AvailableSchool};
 use studica_api::models::schedule::{EntityType, SessionPlan, SessionPlanQuery};
 use studica_api::models::student::StudentProfile;
 use studica_api::{ClientConfig, Session, StudicaClient};
-use wiremock::matchers::{body_json, header, method, path, query_param};
+use wiremock::matchers::{body_json, header, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SESSION_PLAN: &str = include_str!("../../../fixtures/session-plan.json");
@@ -17,6 +22,10 @@ const SCHOOL_HOUR_TIMES: &str = include_str!("../../../fixtures/school-hour-entr
 const AUTHORIZATION_CLAIMS: &str = include_str!("../../../fixtures/authorization-claims.json");
 const AVAILABLE_SCHOOLS: &str = include_str!("../../../fixtures/available-schools.json");
 const STUDENT_PROFILE: &str = include_str!("../../../fixtures/student-profile.json");
+const CALENDAR_EVENTS: &str = include_str!("../../../fixtures/calendar-events-plan.json");
+const PUBLISHED_EXAMS: &str = include_str!("../../../fixtures/published-exams-for-student.json");
+const PUBLISHED_EXAMS_FOR_ROOM: &str =
+    include_str!("../../../fixtures/published-exams-for-room.json");
 
 fn date(value: &str) -> Date {
     value.parse().expect("fixture date")
@@ -240,5 +249,132 @@ async fn typed_calls_use_observed_paths_queries_bodies_and_headers() {
             .iter()
             .all(|value| uuid::Uuid::parse_str(value).is_ok())
     );
+    server.verify().await;
+}
+
+#[test]
+fn calendar_and_exam_fixtures_deserialize_with_typed_dates_and_timestamps() {
+    let events: Vec<CalendarEvent> = serde_json::from_str(CALENDAR_EVENTS).expect("calendar");
+    assert_eq!(events.len(), 6);
+    assert!(
+        events
+            .iter()
+            .all(|event| !event.calendar_event_id.is_empty())
+    );
+    assert!(
+        events
+            .iter()
+            .all(|event| event.start_date <= event.end_date)
+    );
+    assert!(events.iter().any(|event| !event.title.is_empty()));
+    assert!(events.iter().all(|event| !event.entity_id.is_empty()));
+
+    let exams: Vec<PublishedExam> = serde_json::from_str(PUBLISHED_EXAMS).expect("exams");
+    assert_eq!(exams.len(), 4);
+    for exam in &exams {
+        assert!(!exam.exam_team_id.is_empty());
+        assert!(!exam.activities.is_empty());
+        for activity in &exam.activities {
+            assert!(activity.start_time < activity.end_time);
+        }
+    }
+    assert!(exams.iter().any(|exam| exam.evaluation_form == "Oral"));
+    assert!(exams.iter().any(|exam| exam.evaluation_form == "Written"));
+    assert!(exams.iter().any(|exam| exam.exam_type == "Exam"));
+    assert!(exams.iter().any(|exam| exam.exam_type == "InternalTest"));
+
+    // The captured room query only ever returned an empty array.
+    let room_exams: Vec<PublishedExam> =
+        serde_json::from_str(PUBLISHED_EXAMS_FOR_ROOM).expect("room exams");
+    assert!(room_exams.is_empty());
+}
+
+#[tokio::test]
+async fn calendar_and_exam_calls_use_observed_paths_queries_and_headers() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/CalendarEventsPlan"))
+        .and(query_param("startDate", "2026-12-07"))
+        .and(query_param("endDate", "2026-12-13"))
+        .and(query_param("entityId", "student-entity-id"))
+        .and(query_param("entityType", "Student"))
+        .and(header(
+            "authorization",
+            format!("Bearer {}", "test-access-token"),
+        ))
+        .and(header("x-selected-schoolcode", "<school-code>"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(CALENDAR_EVENTS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .and(query_param("studentId", "student-entity-id"))
+        .and(query_param("fromDate", "2026-12-07"))
+        .and(query_param("toDate", "2026-12-13"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PUBLISHED_EXAMS, "application/json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    // The un-windowed form observed in the capture sends the student id only.
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForStudent"))
+        .and(query_param("studentId", "student-entity-id"))
+        .and(query_param_is_missing("fromDate"))
+        .and(query_param_is_missing("toDate"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(PUBLISHED_EXAMS_FOR_ROOM, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-xprs-basis/PublishedExamsForRoom"))
+        .and(query_param("roomId", "room-entity-id"))
+        .and(query_param("fromDate", "2026-12-07"))
+        .and(query_param("toDate", "2026-12-13"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(PUBLISHED_EXAMS_FOR_ROOM, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client = client(&server);
+    let events = client
+        .calendar_events_plan(CalendarEventsPlanQuery::new(
+            date("2026-12-07"),
+            date("2026-12-13"),
+            "student-entity-id",
+            EntityType::Student,
+        ))
+        .await
+        .expect("calendar events");
+    assert_eq!(events.len(), 6);
+
+    let exams = client
+        .published_exams_for_student(
+            PublishedExamsForStudentQuery::new("student-entity-id")
+                .within(date("2026-12-07"), date("2026-12-13")),
+        )
+        .await
+        .expect("exams for student");
+    assert_eq!(exams.len(), 4);
+
+    let all = client
+        .published_exams_for_student(PublishedExamsForStudentQuery::new("student-entity-id"))
+        .await
+        .expect("exams without window");
+    assert!(all.is_empty());
+
+    let room = client
+        .published_exams_for_room(
+            PublishedExamsForRoomQuery::new("room-entity-id")
+                .within(date("2026-12-07"), date("2026-12-13")),
+        )
+        .await
+        .expect("exams for room");
+    assert!(room.is_empty());
+
     server.verify().await;
 }
