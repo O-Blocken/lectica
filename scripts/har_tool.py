@@ -3,6 +3,7 @@
 
 Subcommands:
   sanitize  IN.har OUT.har   Redact secrets and personal data, keep structure.
+  verify    IN.har           Check for residual secrets and personal data.
   inventory IN.har           Markdown endpoint table + JSON shape skeletons + redirect chain.
   fixture   IN.har --match PATH_REGEX OUT.json
                              Extract one JSON response body, anonymised for fixtures/.
@@ -22,12 +23,27 @@ import re
 import sys
 from collections import Counter
 from datetime import date, timedelta
+from email import policy
+from email.errors import MessageError
+from email.message import EmailMessage
+from email.parser import BytesParser
+from html import unescape
 from pathlib import Path
 from typing import Any, Iterable, Sequence
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 REDACTED = "REDACTED"
 REDACTED_BINARY = "REDACTED-BINARY"
+REDACTED_TYPES = {
+    REDACTED: "string",
+    REDACTED_BINARY: "string",
+    "REDACTED:number": "number",
+    "REDACTED:bool": "bool",
+    "REDACTED:null": "null",
+}
+HAR_PRIVATE_FIELDS = {"comment", "serverIPAddress", "connection"}
+URL_HEADERS = {"location", "referer", "referrer", "content-location", "origin"}
+MULTIPART = "multipart/form-data"
 
 # Fixed offset applied to date-like values in `fixture` output, so relative structure (a
 # school week stays a school week) survives while real dates disappear.
@@ -159,28 +175,34 @@ EMAIL_KEY_WORDS = frozenset({"email", "emails", "mail", "mails"})
 # Keys whose values are identifiers (hashed consistently by `fixture`).
 ID_KEY_WORDS = frozenset({"id", "ids", "uuid", "guid", "ident", "identifier"})
 
-_WORD_SPLIT_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[a-z]+|[0-9]+")
-
-JWT_RE = re.compile(r"^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}$")
+_WORD_SPLIT_RE = re.compile(r"[A-Z]{1,256}(?![a-z])|[A-Z][a-z]{1,256}|[a-z]{1,256}|[0-9]{1,256}")
+JWT_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,65536}\."
+    r"[A-Za-z0-9_-]{4,4096}(?![A-Za-z0-9_-])"
+)
 UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
-HEX_RE = re.compile(r"^[0-9a-fA-F]+$")
-BASE64ISH_RE = re.compile(r"^[A-Za-z0-9+/=_-]+$")
+HEX_CHARS = frozenset("0123456789abcdefABCDEF")
+TOKEN_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/_-")
+TOKEN_RUN_RE = re.compile(r"[A-Za-z0-9+/_-]{32,4096}")
+USERINFO_RE = re.compile(r"""(//)[^\s/?#@<>"']{1,4096}@""")
+FORM_START_RE = re.compile(r"\A[^=&\s]{1,512}=")
+HTML_ENTITY_RE = re.compile(r"&(?:#[0-9]{1,10}|#[xX][0-9A-Fa-f]{1,8}|[A-Za-z][A-Za-z0-9]{0,31});?")
 
 # Secrets embedded in HTML/script bodies (bounded quantifiers: bodies can be megabytes of JS).
 HTML_INPUT_RE = re.compile(r"<input\b[^>]{0,4096}>", re.IGNORECASE)
 HTML_NAME_ATTR_RE = re.compile(
-    r"""(?<![\w-])name\s*=\s*(?:"(?P<n1>[^"]{0,512})"|'(?P<n2>[^']{0,512})'|(?P<n3>[^\s>"']{1,512}))""",
+    r"""(?<![\w-])name\s{0,32}=\s{0,32}(?:"(?P<n1>[^"]{0,512})"|'(?P<n2>[^']{0,512})'|(?P<n3>[^\s>"']{1,512}))""",
     re.IGNORECASE,
 )
 HTML_VALUE_ATTR_RE = re.compile(
-    r"""(?<![\w-])value\s*=\s*(?:"(?P<v1>[^"]{0,65536})"|'(?P<v2>[^']{0,65536})'|(?P<v3>[^\s>"']{1,65536}))""",
+    r"""(?<![\w-])value\s{0,32}=\s{0,32}(?:"(?P<v1>[^"]{0,65536})"|'(?P<v2>[^']{0,65536})'|(?P<v3>[^\s>"']{1,65536}))""",
     re.IGNORECASE,
 )
 INLINE_ASSIGNMENT_RE = re.compile(
-    r"""(?P<name>[A-Za-z_$][A-Za-z0-9_$.-]{1,60})["']?\s{0,4}[:=]\s{0,4}(?P<q>["'])"""
-    r"""(?P<value>[^"'<>\s]{8,65536})(?P=q)"""
+    r"""(?<![A-Za-z0-9_$.-])(?P<name>[A-Za-z_$][A-Za-z0-9_$.-]{1,60})["']?\s{0,4}[:=]\s{0,4}(?P<q>["'])"""
+    r"""(?P<value>[^"'<>\s]{1,65536})(?P=q)"""
 )
 
 
@@ -204,26 +226,57 @@ def is_secret_key(key: str) -> bool:
 def looks_secret_value(value: str) -> bool:
     """True for JWT-shaped or long base64/hex strings (conservative value-shape check)."""
     text = value.strip()
-    if len(text) < 8:
-        return False
-    if JWT_RE.match(text):
+    if JWT_RE.fullmatch(text):
         return True
-    if len(text) >= 32 and HEX_RE.match(text) and not UUID_RE.match(text):
+    if len(text) >= 32 and HEX_CHARS.issuperset(text):
         return True
-    if len(text) >= 40 and BASE64ISH_RE.match(text):
-        has_upper = any(char.isupper() for char in text)
-        has_lower = any(char.islower() for char in text)
-        has_digit = any(char.isdigit() for char in text)
-        if text.endswith("=") or (has_upper and has_lower and has_digit):
-            return True
+    unpadded = text.rstrip("=")
+    if len(text) >= 40 and TOKEN_CHARS.issuperset(unpadded):
+        return text.endswith("=") or (
+            any(char.isupper() for char in text)
+            and any(char.islower() for char in text)
+            and any(char.isdigit() for char in text)
+        )
     return False
+
+
+def secret_spans(text: str) -> Iterable[tuple[int, int]]:
+    """Find token-like runs in free text, extending long runs without regex backtracking."""
+    pos = 0
+    while match := TOKEN_RUN_RE.search(text, pos):
+        start, end = match.span()
+        while end < len(text) and text[end] in TOKEN_CHARS:
+            end += 1
+        while end < len(text) and text[end] == "=":
+            end += 1
+        pos = end
+        if looks_secret_value(text[start:end]):
+            yield start, end
+
+
+def decode_entities(text: str) -> str:
+    return HTML_ENTITY_RE.sub(lambda match: unescape(match.group()), text)
+
+
+def redact_spans(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    pieces = []
+    end = 0
+    for start, stop in spans:
+        pieces.extend((text[end:start], REDACTED))
+        end = stop
+    if not pieces:
+        return text
+    pieces.append(text[end:])
+    return "".join(pieces)
 
 
 # ---------------------------------------------------------------------------
 # Personal data detection (conservative)
 # ---------------------------------------------------------------------------
 
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}")
+EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9][A-Za-z0-9.-]{0,252}\.[A-Za-z]{2,63}"
+)
 CPR_RE = re.compile(r"(?<!\d)(\d{2})(\d{2})(\d{2})([-\s]?)(\d{4})(?!\d)")
 
 DANISH_FIRST_NAMES = [
@@ -350,7 +403,7 @@ _LAST_NAME_PATTERN = "|".join(DANISH_LAST_NAMES)
 # One pass, so replacement output is never re-scanned: "First Last [Last]" as a whole, or a
 # standalone known last name.
 NAME_RE = re.compile(
-    rf"\b({_FIRST_NAME_PATTERN})((?:\s+(?:{_LAST_NAME_PATTERN})){{0,2}})\b"
+    rf"\b({_FIRST_NAME_PATTERN})((?:\s{{1,32}}(?:{_LAST_NAME_PATTERN})){{0,2}})\b"
     rf"|\b({_LAST_NAME_PATTERN})\b"
 )
 
@@ -360,9 +413,9 @@ ROOM_RE = re.compile(
 )
 INITIALS_RE = re.compile(r"^(?:[A-ZÆØÅ]{2,4}|(?:[A-ZÆØÅ]\.){2,4})$")
 ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-ISO_TIME_RE = re.compile(r"^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$")
+ISO_TIME_RE = re.compile(r"^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,32})?)?$")
 ISO_DATETIME_RE = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})([T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)$"
+    r"^(\d{4})-(\d{2})-(\d{2})([T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,32})?(?:Z|[+-]\d{2}:?\d{2})?)$"
 )
 DK_DATE_RE = re.compile(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})$")
 
@@ -431,18 +484,6 @@ class Pseudonymizer:
             else:
                 out.append(char)
         return "".join(out)
-
-    def email(self, original: str) -> str:
-        local, domain = original.split("@", 1)
-        fake = f"{self.first_name(original)}.{self.last_name(original)}".lower()
-        return f"{fake}@{domain}"
-
-    def cpr(self, original: str) -> str:
-        separator = "-" if "-" in original else (" " if " " in original[:8] else "")
-        digits = f"{self._index('cpr-head', original, 10**6):06d}{self._index('cpr-tail', original, 10**4):04d}"
-        if separator == " ":
-            return f"{digits[:6]} {digits[6:]}"
-        return f"{digits[:6]}-{digits[6:]}" if separator else digits
 
     def subject(self, original: str) -> str:
         return self._pick("fixture-subject", original, FAKE_SUBJECTS)
@@ -526,133 +567,160 @@ class HarToolError(Exception):
 class Sanitizer:
     """Redacts secrets and pseudonymises personal data while keeping HAR structure."""
 
-    def __init__(self) -> None:
+    def __init__(self, pii_terms: Sequence[str] = ()) -> None:
         self.counts: Counter[str] = Counter()
         self.pseudo = Pseudonymizer()
-
-    # -- text level --------------------------------------------------------
+        self.pii = pii_patterns(pii_terms)
 
     def clean_string(self, value: str, key: str | None = None) -> str:
-        """Cleans one string value: secrets redacted, personal data pseudonymised."""
-        if looks_secret_value(value):
-            self.counts["secret-shaped values"] += 1
-            return REDACTED
-        if key is not None:
-            words = key_words(key)
-            if any(word in NAME_KEY_WORDS for word in words):
+        """Clean one value, pseudonymising names and redacting other identifiers."""
+        if value in REDACTED_TYPES:
+            return value
+        cleaned = self.clean_identifiers(value)
+        if key is not None and NAME_KEY_WORDS.intersection(key_words(key)):
+            if cleaned == value:
                 self.counts["names"] += 1
-                return self.pseudo.name_value(value)
-            if any(word in EMAIL_KEY_WORDS for word in words):
-                if EMAIL_RE.fullmatch(value.strip()):
-                    self.counts["emails"] += 1
-                    return self.pseudo.email(value.strip())
-        return self.clean_free_text(value)
+                return self.pseudo.name_value(cleaned)
+            return cleaned
+        return self.clean_names(cleaned)
 
-    def clean_free_text(self, value: str) -> str:
-        """In-string pass: emails, CPR-like numbers and known names become pseudonyms."""
-
-        def replace_email(match: re.Match[str]) -> str:
-            self.counts["emails"] += 1
-            return self.pseudo.email(match.group(0))
-
+    def clean_identifiers(self, value: str) -> str:
         def replace_cpr(match: re.Match[str]) -> str:
-            if not self._plausible_cpr(match):
+            if not plausible_cpr(match):
                 return match.group(0)
             self.counts["cpr-like numbers"] += 1
-            return self.pseudo.cpr(match.group(0))
+            return REDACTED
 
+        def token_spans(text: str) -> Iterable[tuple[int, int]]:
+            for span in secret_spans(text):
+                self.counts["secret-shaped values"] += 1
+                yield span
+
+        for pattern, category, replacement in (
+            (USERINFO_RE, "URL credentials", r"\1"),
+            (JWT_RE, "secret-shaped values", REDACTED),
+            (EMAIL_RE, "emails", REDACTED),
+        ):
+            value, count = pattern.subn(replacement, value)
+            if count:
+                self.counts[category] += count
+        value = CPR_RE.sub(replace_cpr, redact_spans(value, token_spans(value)))
+        return scrub_terms(value, self.pii, self.counts)
+
+    def clean_free_text(self, value: str) -> str:
+        return self.clean_names(self.clean_identifiers(value))
+
+    def clean_names(self, value: str) -> str:
         def replace_name(match: re.Match[str]) -> str:
             self.counts["names"] += 1
             if match.group(1) is not None:
                 return self.pseudo.name_value(match.group(0))
             return self.pseudo.last_name(match.group(3))
 
-        out = EMAIL_RE.sub(replace_email, value)
-        out = CPR_RE.sub(replace_cpr, out)
-        out = NAME_RE.sub(replace_name, out)
-        return out
+        return NAME_RE.sub(replace_name, value)
 
-    @staticmethod
-    def _plausible_cpr(match: re.Match[str]) -> bool:
-        day, month = int(match.group(1)), int(match.group(2))
-        return 1 <= day <= 31 and 1 <= month <= 12
-
-    # -- structure level ---------------------------------------------------
+    def named_value(self, value: Any, name: str) -> Any:
+        if is_secret_key(name):
+            self.counts["secret keys"] += 1
+            return self.clean_json(value, redact=True)
+        return self.clean_json(value, name)
 
     def clean_params(self, params: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
+        out = []
         for param in params:
             name = str(param.get("name", ""))
             entry = dict(param)
-            if is_secret_key(name):
-                self.counts["secret keys"] += 1
-                entry["value"] = REDACTED
-            else:
-                entry["value"] = self.clean_string(str(param.get("value", "")), name)
+            if "name" in entry:
+                entry["name"] = self.clean_identifiers(name)
+            if "fileName" in entry:
+                self.counts["multipart files"] += 1
+                entry["fileName"] = REDACTED
+                if "value" in entry:
+                    entry["value"] = self.clean_json(entry["value"], redact=True)
+            elif "value" in entry:
+                entry["value"] = self.named_value(entry["value"], name)
             out.append(entry)
         return out
 
     def clean_headers(self, headers: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
+        out = []
         for header in headers:
             name = str(header.get("name", ""))
-            value = str(header.get("value", ""))
             entry = dict(header)
-            if is_secret_key(name):
-                self.counts["secret keys"] += 1
-                entry["value"] = REDACTED
-            elif name.lower() in {"location", "referer", "referrer"}:
-                entry["value"] = self.clean_url(value)
-            else:
-                entry["value"] = self.clean_string(value, name)
+            if "name" in entry:
+                entry["name"] = self.clean_identifiers(name)
+            if "value" in entry:
+                value = entry["value"]
+                if isinstance(value, str) and name.lower() in URL_HEADERS:
+                    entry["value"] = self.clean_url(value)
+                elif not (
+                    isinstance(value, str) and name.lower() == "content-type"
+                    and media_type(value) == MULTIPART
+                ):
+                    entry["value"] = self.named_value(value, name)
             out.append(entry)
         return out
 
     def clean_cookie_list(self, cookies: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
+        out = []
         for cookie in cookies:
-            self.counts["cookie values"] += 1
             entry = dict(cookie)
-            entry["value"] = REDACTED
+            for key, category in (("name", "cookie names"), ("value", "cookie values")):
+                if key in entry:
+                    self.counts[category] += 1
+                    entry[key] = self.clean_json(entry[key], redact=True)
+            for key in ("domain", "path"):
+                if isinstance(entry.get(key), str):
+                    entry[key] = self.clean_url(entry[key])
             out.append(entry)
         return out
 
-    def clean_json(self, value: Any, key: str | None = None) -> Any:
+    def clean_json(self, value: Any, key: str | None = None, *, redact: bool = False) -> Any:
         if isinstance(value, dict):
             out: dict[str, Any] = {}
+            collisions: Counter[str] = Counter()
             for child_key, item in value.items():
-                if is_secret_key(str(child_key)):
+                private = is_secret_key(child_key) or child_key == "comment"
+                if private and not redact:
                     self.counts["secret keys"] += 1
-                    out[child_key] = REDACTED
-                else:
-                    out[child_key] = self.clean_json(item, str(child_key))
+                base = cleaned_key = self.clean_identifiers(child_key)
+                while cleaned_key in out:
+                    collisions[base] += 1
+                    cleaned_key = f"{base}#{collisions[base]}"
+                out[cleaned_key] = self.clean_json(item, child_key, redact=redact or private)
             return out
         if isinstance(value, list):
-            return [self.clean_json(item, key) for item in value]
+            return [self.clean_json(item, key, redact=redact) for item in value]
         if isinstance(value, str):
+            if redact:
+                return value if value in REDACTED_TYPES else REDACTED
             return self.clean_string(value, key)
-        return value
+        if not redact and isinstance(value, int) and not isinstance(value, bool):
+            match = CPR_RE.fullmatch(str(value))
+            if match and plausible_cpr(match):
+                self.counts["cpr-like numbers"] += 1
+                redact = True
+        return f"REDACTED:{json_scalar_type(value)}" if redact else value
 
-    def clean_text_body(self, text: str) -> str:
-        """Best-effort cleaning of a non-JSON body (form fields, HTML, plain text)."""
-        stripped = text.lstrip()
-        if stripped.startswith("{") or stripped.startswith("["):
+    def clean_text_body(self, text: str, mime: str = "") -> str:
+        """Clean an embedded JSON, URL-encoded form, HTML, script or plain text body."""
+        is_json = mime.endswith(("/json", "+json"))
+        if is_json or text.lstrip().startswith(("{", "[")):
             try:
                 return json.dumps(self.clean_json(json.loads(text)), ensure_ascii=False)
-            except (json.JSONDecodeError, ValueError):
-                pass
-        if "=" in text and "&" in text or re.match(r"^[^=&\s]+=", text):
-            pairs = parse_qsl(text, keep_blank_values=True)
-            if pairs:
-                cleaned = []
-                for name, value in pairs:
-                    if is_secret_key(name):
-                        self.counts["secret keys"] += 1
-                        cleaned.append((name, REDACTED))
-                    else:
-                        cleaned.append((name, self.clean_string(value, name)))
-                return urlencode(cleaned)
-        return self.clean_free_text(self.clean_embedded_secrets(text))
+            except (ValueError, RecursionError):
+                if is_json:
+                    return REDACTED
+        if mime == "application/x-www-form-urlencoded" or (not mime and FORM_START_RE.match(text)):
+            return urlencode([
+                (self.clean_identifiers(name), self.named_value(value, name))
+                for name, value in parse_qsl(text, keep_blank_values=True)
+            ])
+        cleaned = self.clean_free_text(self.clean_embedded_secrets(text))
+        decoded = decode_entities(unquote(cleaned))
+        if decoded != cleaned and self.clean_identifiers(decoded) != decoded:
+            return REDACTED
+        return cleaned
 
     def clean_embedded_secrets(self, text: str) -> str:
         """Redacts secrets embedded in HTML or script text: hidden-input values of secret-named
@@ -667,14 +735,14 @@ class Sanitizer:
                 return tag
             value = value_match.group("v1") or value_match.group("v2") or value_match.group("v3") or ""
             name = (name_match.group("n1") or name_match.group("n2") or name_match.group("n3") or "") if name_match else ""
-            if not value or not (is_secret_key(name) or looks_secret_value(value)):
+            if not value or value in REDACTED_TYPES or not (is_secret_key(decode_entities(name)) or looks_secret_value(decode_entities(value))):
                 return tag
             self.counts["embedded secrets"] += 1
             quote = '"' if value_match.group("v1") is not None else ("'" if value_match.group("v2") is not None else "")
             return tag[: value_match.start()] + f"value={quote}{REDACTED}{quote}" + tag[value_match.end() :]
 
         def replace_assignment(match: re.Match[str]) -> str:
-            if not is_secret_key(match.group("name")) or REDACTED in match.group("value"):
+            if not is_secret_key(match.group("name")) or match.group("value") in REDACTED_TYPES:
                 return match.group(0)
             self.counts["embedded secrets"] += 1
             return match.group(0)[: match.start("value") - match.start()] + REDACTED + match.group(0)[
@@ -685,27 +753,32 @@ class Sanitizer:
         return INLINE_ASSIGNMENT_RE.sub(replace_assignment, out)
 
     def clean_url(self, url: str) -> str:
-        """Keeps scheme/host/path structure; secret query params are blanked."""
-        parts = urlsplit(url)
-        segments = []
-        for segment in parts.path.split("/"):
-            if looks_secret_value(segment):
-                self.counts["secret-shaped values"] += 1
-                segments.append(REDACTED)
-            else:
-                segments.append(self.clean_free_text(segment))
-        path = "/".join(segments)
-        query_pairs = []
-        for name, value in parse_qsl(parts.query, keep_blank_values=True):
-            if is_secret_key(name):
-                self.counts["secret keys"] += 1
-                query_pairs.append((name, REDACTED))
-            else:
-                query_pairs.append((name, self.clean_string(value, name)))
-        query = urlencode(query_pairs)
-        fragment = REDACTED if looks_secret_value(parts.fragment) else self.clean_free_text(parts.fragment)
+        """Keep URL structure while redacting userinfo, query values and identifiers."""
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            self.counts["invalid URLs"] += 1
+            return REDACTED
+
+        def clean_component(component: str, *, safe: str = "") -> str:
+            decoded = unquote(component)
+            cleaned = self.clean_free_text(decoded)
+            return component if cleaned == decoded else quote(cleaned, safe=safe)
+
+        if "@" in parts.netloc:
+            self.counts["URL credentials"] += 1
+        host = self.clean_identifiers(parts.netloc.rsplit("@", 1)[-1])
+        path = "/".join(clean_component(segment) for segment in parts.path.split("/"))
+        query = urlencode([
+            (self.clean_identifiers(name), self.named_value(value, name))
+            for name, value in parse_qsl(parts.query, keep_blank_values=True)
+        ])
+        if FORM_START_RE.match(unquote(parts.fragment)):
+            fragment = self.clean_text_body(parts.fragment, "application/x-www-form-urlencoded")
+        else:
+            fragment = clean_component(parts.fragment, safe="!$&'()*+,;=:@/?")
         self.counts["urls scrubbed"] += 1
-        return urlunsplit((parts.scheme, parts.netloc, path, query, fragment))
+        return urlunsplit((parts.scheme, host, path, query, fragment))
 
     # -- HAR entry level ---------------------------------------------------
 
@@ -721,7 +794,7 @@ class Sanitizer:
         if "cookies" in request:
             request["cookies"] = self.clean_cookie_list(request["cookies"])
         if "postData" in request:
-            request["postData"] = self.clean_post_data(request["postData"])
+            request["postData"] = self.clean_body(request["postData"], request.get("headers", []))
         entry["request"] = request
 
         response = dict(entry.get("response", {}))
@@ -732,37 +805,142 @@ class Sanitizer:
         if "redirectURL" in response and response["redirectURL"]:
             response["redirectURL"] = self.clean_url(str(response["redirectURL"]))
         if "content" in response:
-            response["content"] = self.clean_content(response["content"])
+            response["content"] = self.clean_body(response["content"], response.get("headers", []))
         entry["response"] = response
         return entry
 
-    def clean_post_data(self, post_data: dict[str, Any]) -> dict[str, Any]:
-        post_data = dict(post_data)
-        if "params" in post_data:
-            post_data["params"] = self.clean_params(post_data["params"])
-        if post_data.get("text"):
-            post_data["text"] = self.clean_text_body(str(post_data["text"]))
-        return post_data
-
-    def clean_content(self, content: dict[str, Any]) -> dict[str, Any]:
-        content = dict(content)
-        if content.get("encoding") == "base64":
+    def clean_body(self, body: dict[str, Any], headers: list[dict[str, Any]]) -> dict[str, Any]:
+        body = dict(body)
+        header_types = [
+            header for header in headers if str(header.get("name", "")).lower() == "content-type"
+        ]
+        content_types = [str(body.get("mimeType", ""))]
+        content_types.extend(str(header.get("value", "")) for header in header_types)
+        mime = next((media_type(value) for value in content_types if value), "")
+        multipart_types = [value for value in content_types if media_type(value) == MULTIPART]
+        if "params" in body:
+            body["params"] = self.clean_params(body["params"])
+        if body.get("encoding") == "base64":
             self.counts["binary bodies"] += 1
-            content["text"] = REDACTED_BINARY
-        elif content.get("text"):
-            content["text"] = self.clean_text_body(str(content["text"]))
-        return content
+            body["text"] = REDACTED_BINARY
+        if multipart_types:
+            clean_type = MULTIPART
+            if body.get("text") and body["text"] not in (REDACTED, REDACTED_BINARY):
+                body["text"], clean_type = self.clean_multipart(str(body["text"]), multipart_types)
+            body["mimeType"] = clean_type
+            for header in header_types:
+                header["value"] = clean_type
+        elif body.get("text") and body.get("encoding") != "base64":
+            body["text"] = self.clean_text_body(str(body["text"]), mime)
+        return body
+
+    def clean_multipart(self, text: str, content_types: list[str]) -> tuple[str, str]:
+        """Rebuild form parts with safe headers and a capture-independent boundary."""
+        try:
+            parts = []
+            for part in multipart_parts(text, content_types):
+                dispositions = part.get_all("Content-Disposition", [])
+                if (
+                    len(dispositions) != 1
+                    or dispositions[0].defects
+                    or part.get_content_disposition() != "form-data"
+                ):
+                    raise ValueError
+                name = part.get_param("name", header="Content-Disposition")
+                if not isinstance(name, str) or not name:
+                    raise ValueError
+                is_file = part.get_filename() is not None
+                if is_file or part.is_multipart() or part.get_content_maintype() != "text":
+                    self.counts["multipart files"] += 1
+                    value = REDACTED
+                elif is_secret_key(name):
+                    self.counts["secret keys"] += 1
+                    value = REDACTED
+                else:
+                    value = self.clean_text_body(part_text(part), part.get_content_type())
+                clean_name = self.clean_identifiers(name)
+                clean_name = "".join(char for char in clean_name if char.isprintable())
+                clean_name = clean_name.replace("\\", "\\\\").replace('"', '\\"')
+                filename = f'; filename="{REDACTED}"' if is_file else ""
+                parts.append(
+                    f'Content-Disposition: form-data; name="{clean_name}"{filename}\r\n\r\n{value}'
+                )
+        except (ValueError, LookupError, MessageError, RecursionError):
+            self.counts["unparsed multipart bodies"] += 1
+            return REDACTED, MULTIPART
+
+        boundary = "sanitized-form-boundary"
+        if any(f"--{boundary}" in part for part in parts):
+            self.counts["unparsed multipart bodies"] += 1
+            return REDACTED, MULTIPART
+        body = "".join(f"--{boundary}\r\n{part}\r\n" for part in parts)
+        return f"{body}--{boundary}--\r\n", f"{MULTIPART}; boundary={boundary}"
+
+
+def multipart_parts(text: str, content_types: Iterable[str]) -> Iterable[EmailMessage]:
+    for content_type in content_types:
+        if "\r" in content_type or "\n" in content_type:
+            continue
+        message = BytesParser(policy=policy.default).parsebytes(
+            f"Content-Type: {content_type}\r\n\r\n".encode() + text.encode()
+        )
+        if message.is_multipart() and not message.defects:
+            return message.iter_parts()
+    raise ValueError("invalid multipart body")
+
+
+def part_text(part: EmailMessage) -> str:
+    payload = part.get_payload(decode=True)
+    if payload is None or part.defects:
+        raise ValueError("invalid multipart payload")
+    return payload.decode(part.get_content_charset() or "utf-8")
+
+
+def plausible_cpr(match: re.Match[str]) -> bool:
+    day, month = int(match.group(1)), int(match.group(2))
+    return 1 <= day <= 31 and 1 <= month <= 12
+
+
+def media_type(value: str) -> str:
+    return value.partition(";")[0].strip().lower()
+
+
+def json_scalar_type(value: Any) -> str:
+    if isinstance(value, bool):
+        return "bool"
+    if value is None:
+        return "null"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "string"
+
+
+def drop_har_metadata(value: Any, counts: Counter[str], *, page: bool = False) -> Any:
+    """Strip private HAR metadata before decoding any embedded application body."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key.startswith("_") or key in HAR_PRIVATE_FIELDS or (page and key == "title"):
+                counts["private HAR metadata fields"] += 1
+            else:
+                out[key] = drop_har_metadata(item, counts)
+        return out
+    if isinstance(value, list):
+        return [drop_har_metadata(item, counts) for item in value]
+    return value
 
 
 def sanitize_har(
     har: dict[str, Any], pii_terms: Sequence[str] = ()
 ) -> tuple[dict[str, Any], Sanitizer]:
-    sanitizer = Sanitizer()
-    log = dict(har.get("log", {}))
-    entries = [sanitizer.sanitize_entry(entry) for entry in log.get("entries", [])]
-    log["entries"] = entries
-    cleaned = scrub_pii_terms({"log": log}, pii_terms, sanitizer.counts)
-    return cleaned, sanitizer
+    sanitizer = Sanitizer(pii_terms)
+    log = dict(har["log"])
+    if "pages" in log:
+        log["pages"] = [drop_har_metadata(page, sanitizer.counts, page=True) for page in log["pages"]]
+    cleaned = drop_har_metadata({"log": log}, sanitizer.counts)
+    clean_log = cleaned["log"]
+    clean_log["entries"] = [sanitizer.sanitize_entry(entry) for entry in clean_log["entries"]]
+    return scrub_pii_terms(cleaned, pii_terms, sanitizer.counts), sanitizer
 
 
 # ---------------------------------------------------------------------------
@@ -790,8 +968,20 @@ def pii_patterns(terms: Sequence[str]) -> list[tuple[re.Pattern[str], str]]:
     return patterns
 
 
+def scrub_terms(
+    text: str, patterns: Iterable[tuple[re.Pattern[str], str]], counts: Counter[str]
+) -> str:
+    if text in REDACTED_TYPES:
+        return text
+    for pattern, placeholder in patterns:
+        text, replaced = pattern.subn(placeholder, text)
+        if replaced:
+            counts["pii terms"] += replaced
+    return text
+
+
 def scrub_pii_terms(value: Any, terms: Sequence[str], counts: Counter[str]) -> Any:
-    """Replaces every occurrence of the given terms in every string (URLs and hosts included)."""
+    """Replace explicit terms in values (including hosts and other HAR metadata)."""
     patterns = pii_patterns(terms)
     if not patterns:
         return value
@@ -802,22 +992,159 @@ def scrub_pii_terms(value: Any, terms: Sequence[str], counts: Counter[str]) -> A
         if isinstance(node, list):
             return [scrub(item) for item in node]
         if isinstance(node, str):
-            out = node
-            for pattern, placeholder in patterns:
-                out, replaced = pattern.subn(placeholder, out)
-                if replaced:
-                    counts["pii terms"] += replaced
-            return out
+            return scrub_terms(node, patterns, counts)
         return node
 
     return scrub(value)
 
 
 # ---------------------------------------------------------------------------
+# Verification
+# ---------------------------------------------------------------------------
+
+
+def verify_har(har: dict[str, Any], terms: Sequence[str] = ()) -> dict[str, Counter[str]]:
+    """Report only finding counts and paths, masking unsafe keys in the paths themselves."""
+    patterns = pii_patterns(terms)
+    findings: dict[str, Counter[str]] = {}
+
+    def record(path: str, counts: Counter[str]) -> None:
+        if counts:
+            findings.setdefault(path, Counter()).update(counts)
+
+    def flag(path: str, category: str) -> None:
+        record(path, Counter({category: 1}))
+
+    def text_findings(text: str) -> Counter[str]:
+        if text in REDACTED_TYPES:
+            return Counter()
+        counts: Counter[str] = Counter()
+        # Check encoded form/URL components and HTML entities as well as literal text.
+        for value in dict.fromkeys((text, decode_entities(unquote(text)))):
+            matches = {
+                "JWTs": sum(1 for _ in JWT_RE.finditer(value)),
+                "long token-like strings": sum(1 for _ in secret_spans(value)),
+                "emails": sum(1 for _ in EMAIL_RE.finditer(value)),
+                "CPR-like numbers": sum(plausible_cpr(match) for match in CPR_RE.finditer(value)),
+                "PII terms": sum(sum(1 for _ in pattern.finditer(value)) for pattern, _ in patterns),
+                "URL credentials": sum(1 for _ in USERINFO_RE.finditer(value)),
+            }
+            counts |= Counter({category: count for category, count in matches.items() if count})
+        return counts
+
+    def scan_body(text: str, mime_type: str, path: str) -> None:
+        if not text or text in REDACTED_TYPES:
+            return
+        mime = media_type(mime_type)
+        if mime == MULTIPART:
+            record(path, text_findings(text))
+            try:
+                for index, part in enumerate(multipart_parts(text, [mime_type])):
+                    part_path = f"{path}[{index}]"
+                    name = part.get_param("name", header="Content-Disposition")
+                    filename = part.get_filename()
+                    if filename is not None and filename != REDACTED:
+                        flag(part_path, "upload metadata")
+                    if isinstance(name, str):
+                        record(part_path, text_findings(name))
+                    value = part_text(part)
+                    if (filename is not None or (isinstance(name, str) and is_secret_key(name))) and not is_redacted(value):
+                        flag(part_path, "unredacted form values")
+                    scan_body(value, part.get_content_type(), part_path)
+            except (ValueError, LookupError, MessageError, RecursionError):
+                flag(path, "unverified multipart bodies")
+            return
+        if mime.endswith(("/json", "+json")) or text.lstrip().startswith(("{", "[")):
+            try:
+                decoded = json.loads(text)
+            except (ValueError, RecursionError):
+                if mime.endswith(("/json", "+json")):
+                    flag(path, "unverified JSON bodies")
+            else:
+                walk(decoded, path, har_metadata=False)
+                return
+        if mime == "application/x-www-form-urlencoded" or (not mime and FORM_START_RE.match(text)):
+            for index, (name, value) in enumerate(parse_qsl(text, keep_blank_values=True)):
+                field_path = f"{path}[{index}]"
+                record(field_path, text_findings(name))
+                if is_secret_key(name) and not is_redacted(value):
+                    flag(field_path, "unredacted form values")
+                record(field_path, text_findings(value))
+            return
+        record(path, text_findings(text))
+        embedded = Sanitizer()
+        embedded.clean_embedded_secrets(text)
+        record(path, embedded.counts)
+
+    def scan_url(value: str, path: str) -> None:
+        if value in REDACTED_TYPES:
+            return
+        try:
+            url = urlsplit(value)
+        except ValueError:
+            flag(path, "unverified URLs")
+            return
+        if "@" in url.netloc:
+            flag(path, "URL credentials")
+        record(path, text_findings(url.netloc.rsplit("@", 1)[-1]))
+        for segment in url.path.split("/"):
+            record(path, text_findings(segment))
+        for name, item in parse_qsl(url.query, keep_blank_values=True):
+            record(path, text_findings(name))
+            if is_secret_key(name) and not is_redacted(item):
+                flag(path, "unredacted query values")
+            record(path, text_findings(item))
+        scan_body(url.fragment, "", path)
+
+    def walk(
+        node: Any, path: str, *, har_metadata: bool = True, page: bool = False, cookie: bool = False
+    ) -> None:
+        if isinstance(node, dict):
+            for index, (key, value) in enumerate(node.items()):
+                unsafe = text_findings(key)
+                segment = f"[<key {index}>]" if unsafe else f"[{json.dumps(key)}]"
+                child_path = path + segment
+                record(child_path, unsafe)
+                if har_metadata and (
+                    key.startswith("_") or key in HAR_PRIVATE_FIELDS or (page and key == "title")
+                ):
+                    flag(child_path, "private HAR metadata fields")
+                    continue
+                name = node.get("name")
+                named_value = key == "value" and isinstance(name, str)
+                private = (
+                    (cookie and key in {"name", "value"})
+                    or (named_value and is_secret_key(name))
+                    or (not har_metadata and (is_secret_key(key) or key == "comment"))
+                )
+                if private and not is_redacted(value):
+                    flag(child_path, "unredacted private fields")
+                is_url = key in {"url", "redirectURL"} or (named_value and name.lower() in URL_HEADERS)
+                if har_metadata and is_url and isinstance(value, str):
+                    scan_url(value, child_path)
+                elif har_metadata and key == "text" and isinstance(value, str):
+                    if node.get("encoding") == "base64" and value != REDACTED_BINARY:
+                        flag(child_path, "unredacted binary bodies")
+                    scan_body(value, str(node.get("mimeType", "")), child_path)
+                elif har_metadata and key in {"pages", "cookies"} and isinstance(value, list):
+                    for position, item in enumerate(value):
+                        walk(item, f"{child_path}[{position}]", page=key == "pages", cookie=key == "cookies")
+                else:
+                    walk(value, child_path, har_metadata=har_metadata)
+        elif isinstance(node, list):
+            for index, item in enumerate(node):
+                walk(item, f"{path}[{index}]", har_metadata=har_metadata)
+        elif isinstance(node, str) or (isinstance(node, int) and not isinstance(node, bool)):
+            record(path, text_findings(str(node)))
+
+    walk(har, "$")
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Inventory
 # ---------------------------------------------------------------------------
 
-ID_SEGMENT_RE = re.compile(r"^\d+$")
 DATE_SEGMENT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -825,11 +1152,11 @@ def template_path(path: str) -> str:
     """Templates identifier segments: /lessons/42/x/2026-12-07 -> /lessons/{id}/x/{date}."""
     segments = []
     for segment in path.split("/"):
-        if UUID_RE.match(segment) or (HEX_RE.match(segment) and 32 <= len(segment) <= 36):
+        if UUID_RE.match(segment) or (32 <= len(segment) <= 36 and HEX_CHARS.issuperset(segment)):
             segments.append("{uuid}")
         elif DATE_SEGMENT_RE.match(segment):
             segments.append("{date}")
-        elif ID_SEGMENT_RE.match(segment):
+        elif segment.isdecimal():
             segments.append("{id}")
         elif looks_secret_value(segment):
             segments.append("{secret}")
@@ -838,19 +1165,42 @@ def template_path(path: str) -> str:
     return "/".join(segments)
 
 
-def json_shape(value: Any) -> Any:
-    """Type skeleton of a JSON value: keys kept, values become type names."""
+def is_redacted(value: Any) -> bool:
     if isinstance(value, dict):
-        return {key: json_shape(item) for key, item in value.items()}
+        return all(is_redacted(item) for item in value.values())
     if isinstance(value, list):
-        return [json_shape(value[0])] if value else []
-    if isinstance(value, bool):
-        return "bool"
-    if value is None:
-        return "null"
-    if isinstance(value, (int, float)):
-        return "number"
-    return "string"
+        return all(is_redacted(item) for item in value)
+    return isinstance(value, str) and value in REDACTED_TYPES
+
+
+def redacted_type(value: Any) -> str:
+    if isinstance(value, dict):
+        fields = []
+        for key, item in value.items():
+            kind = redacted_type(item)
+            fields.append(key if kind == "string" else f"{key}:{kind}")
+        return "object{" + ", ".join(sorted(fields)) + "}"
+    if isinstance(value, list):
+        return "array[" + ", ".join(redacted_type(item) for item in value) + "]"
+    return REDACTED_TYPES[value]
+
+
+def json_shape(value: Any, private: bool = False) -> Any:
+    """Type skeleton of a JSON value, with original types for redacted leaves."""
+    if (private or isinstance(value, str)) and is_redacted(value):
+        return f"<redacted {redacted_type(value)}>"
+    if isinstance(value, dict):
+        return {
+            key: json_shape(item, is_secret_key(key) or key == "comment")
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        distinct = {}
+        for item in value:
+            shape = json_shape(item)
+            distinct.setdefault(render_shape(shape), shape)
+        return list(distinct.values())
+    return json_scalar_type(value)
 
 
 def render_shape(shape: Any) -> str:
@@ -868,7 +1218,8 @@ def url_names_only(url: str) -> str:
         if name not in names:
             names.append(name)
     query = "&".join(names)
-    return urlunsplit((parts.scheme, parts.netloc, "/".join(segments), query, ""))
+    host = parts.netloc.rsplit("@", 1)[-1]
+    return urlunsplit((parts.scheme, host, "/".join(segments), query, ""))
 
 
 def response_content_type(entry: dict[str, Any]) -> str:
@@ -900,7 +1251,10 @@ def parse_json_response(entry: dict[str, Any]) -> Any | None:
     if not isinstance(text, str):
         return None
     stripped = text.lstrip()
-    if not (stripped.startswith("{") or stripped.startswith("[")):
+    if (
+        not stripped.startswith(("{", "["))
+        and not response_content_type(entry).lower().endswith(("/json", "+json"))
+    ):
         return None
     try:
         return json.loads(text)
@@ -919,7 +1273,7 @@ def build_inventory(har: dict[str, Any]) -> dict[str, Any]:
         response = entry.get("response", {})
         url = urlsplit(str(request.get("url", "")))
         method = str(request.get("method", "GET")).upper()
-        host = url.netloc
+        host = url.netloc.rsplit("@", 1)[-1]
         tpath = template_path(url.path)
         status = int(response.get("status", 0))
         ctype = response_content_type(entry)
@@ -1070,6 +1424,8 @@ def anonymize_string(
     value: str, key: str | None, sanitizer: Sanitizer, path: str = "$"
 ) -> str:
     normalized = _normalized_key(key or "")
+    if value in REDACTED_TYPES:
+        value = REDACTED
     if normalized == "schoolcode":
         return "<school-code>" if value else value
     if normalized == "schoolname":
@@ -1250,7 +1606,11 @@ def load_har(path: Path) -> dict[str, Any]:
         raise HarToolError(f"cannot read {path}: {error}") from error
     except (json.JSONDecodeError, ValueError) as error:
         raise HarToolError(f"{path} is not valid JSON: {error}") from error
-    if not isinstance(data, dict) or "log" not in data or "entries" not in data["log"]:
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("log"), dict)
+        or not isinstance(data["log"].get("entries"), list)
+    ):
         raise HarToolError(f"{path} is not a HAR file (missing log.entries)")
     return data
 
@@ -1274,6 +1634,20 @@ def cmd_sanitize(args: argparse.Namespace) -> int:
     for category, count in sorted(sanitizer.counts.items()):
         print(f"  {category}: {count}")
     return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    try:
+        findings = verify_har(load_har(args.input), args.pii)
+    except (HarToolError, ValueError, RecursionError):
+        print("verification errors: 1", file=sys.stderr)
+        return 2
+    total = sum(sum(counts.values()) for counts in findings.values())
+    print(f"findings: {total}")
+    for path, counts in sorted(findings.items()):
+        for category, count in sorted(counts.items()):
+            print(f"  {path}: {category}: {count}")
+    return int(bool(findings))
 
 
 def cmd_inventory(args: argparse.Namespace) -> int:
@@ -1370,8 +1744,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="redact secrets/personal data from a HAR, keeping its structure",
         description=(
             "Redacts cookies, Set-Cookie, Authorization, secret-looking keys, JWT-shaped and "
-            "long base64/hex values; replaces names, emails and CPR-like numbers with stable "
-            "pseudonyms. Structure, URLs (with secret params blanked), methods, statuses, "
+            "long base64/hex values, emails and CPR-like numbers. Names receive stable "
+            "pseudonyms. Structure, URLs (with credentials removed), methods, statuses, "
             "timings and content types are kept. Prints redaction counts, never values."
         ),
     )
@@ -1394,13 +1768,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sanitize.set_defaults(func=cmd_sanitize)
 
+    verify = subcommands.add_parser(
+        "verify",
+        help="check a sanitised HAR for residual secrets and personal data",
+        description="Prints only finding counts and key paths. Exits non-zero on findings or errors.",
+    )
+    verify.add_argument("input", metavar="IN.har", type=Path, help="sanitised HAR")
+    verify.add_argument(
+        "--pii", action="append", default=[], metavar="TERM",
+        help="same personal term supplied to sanitize; repeatable",
+    )
+    verify.set_defaults(func=cmd_verify)
+
     inventory = subcommands.add_parser(
         "inventory",
         help="markdown endpoint table, JSON shape skeletons and redirect chain",
         description=(
             "Prints markdown for docs/research/STUDICA_API.md: a request table with id-like "
             "path segments templated ({id}/{uuid}/{date}), de-duplicated JSON response "
-            "key-shape skeletons (types only), and the redirect chain with query parameter "
+            "key-shape skeletons with redacted types, and the redirect chain with query parameter "
             "names only."
         ),
     )
