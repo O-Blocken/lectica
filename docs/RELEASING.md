@@ -132,7 +132,7 @@ Use Python 3.11 or newer, `desktop-file-utils`, `appstream`, and the matching
 [appimagetool](https://github.com/AppImage/appimagetool/releases) executable.
 Record the appimagetool version used for the build.
 
-Update the metainfo release history with the version and release date, then run
+Add a `<releases>` element to the metainfo with the version and release date, then run
 these commands from the repository root. Set `APPIMAGETOOL` to its executable
 path if it is outside `PATH`. When appimagetool is itself an AppImage, the
 environment variable runs it without FUSE. Appimagetool downloads its Type 2
