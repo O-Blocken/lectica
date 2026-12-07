@@ -1,6 +1,6 @@
 # User guide
 
-This guide describes the app as it works today. It uses “the app” while the product name is under consideration.
+This guide describes Lectica as it works today. Lectica is an unofficial, local-first client for the Studica timetable.
 
 ## English
 
@@ -12,7 +12,7 @@ The app currently shows schedule lessons and their subjects, times, rooms, teach
 
 ### Install and uninstall
 
-**Windows:** Download the setup program from the project’s release page and run it. The installer is for your Windows account and does not need administrator access. It installs under `%LOCALAPPDATA%\Programs\Lectica` and adds a Start menu shortcut. A desktop shortcut is optional. The installer does not turn on autostart. To remove the app, use its uninstaller from the Start menu or Windows Settings → Apps. Uninstalling keeps the app’s local data. To delete that data too, follow “Delete all local data” below.
+**Windows:** No release is published yet, so build the app from a source checkout with Rustup and Cargo (`cargo build --release -p lectica`). To make an installer or a portable zip instead of running from the build folder, run `python packaging/windows/package.py`; it needs NSIS 3 (`makensis`) on `PATH`. The installer is for your Windows account and does not need administrator access. It installs under `%LOCALAPPDATA%\Programs\Lectica` and adds a Start menu shortcut. A desktop shortcut is optional and unchecked by default. The installer does not turn on autostart. To remove the app, use its uninstaller from the Start menu or Windows Settings → Apps. Uninstalling keeps the app’s local data. To delete that data too, follow “Delete all local data” below.
 
 **Linux:** Use a supported desktop session, such as Wayland or X11, install the runtime libraries listed in [the contributing guide](../.github/CONTRIBUTING.md#ubuntu-2404-lts), then build and run from a source checkout with Rustup and Cargo:
 
@@ -32,17 +32,21 @@ If the login shows a STIL security check, the request was challenged by `securit
 
 The refresh token, and its optional expiry time, are stored in the operating system’s credential store. Access tokens stay in memory while the app runs. Your timetable, detected schedule changes, and cached teacher, room, and lesson-time lookups are stored in a local SQLite database in the OS data folder. Teacher names or initials in that cache relate to lessons on your own timetable. Lesson snapshots are retained from 28 days in the past through 56 days ahead. Schedule-change history is retained for 90 days or the newest 500 entries, whichever keeps more. Unseen high-priority changes inside the retention window are kept. Teacher, room, and lesson-time lookups are refreshed after 7 days and removed after 90 days without refresh. Settings, including your selected school and student entity and your preferences, are in `settings.toml` in the OS configuration folder. No refresh token is written to the settings file or schedule database.
 
-Default folders are `%LOCALAPPDATA%\lectica\` for data and `%APPDATA%\lectica\settings.toml` for settings on Windows, and `~/.local/share/lectica/` for data and `~/.config/lectica/settings.toml` for settings on Linux. Exact platform paths follow the OS data-directory conventions. The app sends no telemetry and operates without an app-owned server.
+Default folders are `%LOCALAPPDATA%\lectica\data\` for the schedule database and `%APPDATA%\lectica\settings.toml` for settings on Windows, and `~/.local/share/lectica/` and `~/.config/lectica/settings.toml` on Linux. Exact platform paths follow the OS data-directory conventions. The app sends no telemetry and operates without an app-owned server.
 
 ### Sign out and delete local data
 
-Choose **Sign out** in Settings. This removes the stored refresh token and selected school and student identifiers, and stops schedule polling. The local timetable cache and preferences remain on disk.
+Choose **Sign out** in Settings. This removes the stored refresh token, clears the selected school and student identifiers and the cached timetable and schedule-change history, and stops schedule polling. Your preferences stay in `settings.toml`.
 
 To delete all app data, first sign out and quit the app. Remove its data folder and configuration folder listed above. The refresh token is held separately by the OS credential service, so also remove the app’s `lectica` credential there if sign-out could not clear it. On Linux, removing a source checkout or binary does not remove these user files.
 
 ### Notifications and autostart
 
 Turn **Pause notifications** on in Settings, or choose **Pause Notifications** from the tray menu. Changes continue to be recorded in the Changes view. Turn the setting off to resume desktop alerts. Enable **Start Lectica when I log in** in Settings if you want the app to start with your computer. Autostart is off by default.
+
+### Language
+
+The interface is available in English and Danish. Under **Language** in Settings, choose **System** to follow your device language, or **English** or **Dansk** to fix it. The change applies immediately. The MitID sign-in screens are English only for now.
 
 ### Troubleshooting
 
@@ -62,7 +66,7 @@ Appen viser skemamoduler med fag, tid, lokale, lærerens navn eller initialer og
 
 ### Installation og afinstallation
 
-**Windows:** Hent installationsprogrammet fra projektets releaseside, og åbn det. Det installeres kun for din Windows-bruger og kræver ikke administratorrettigheder. Appen installeres i `%LOCALAPPDATA%\Programs\Lectica` og får en genvej i Start-menuen. En genvej på skrivebordet er valgfri. Installationsprogrammet slår ikke autostart til. Afinstallér via appens afinstalleringsprogram i Start-menuen eller under Indstillinger → Apps i Windows. Dine appdata bliver liggende. Se “Slet alle lokale data” nedenfor, hvis de også skal slettes.
+**Windows:** Der findes endnu ingen udgivelse, så byg appen fra en kildekode-checkout med Rustup og Cargo (`cargo build --release -p lectica`). Vil du have et installationsprogram eller en portabel zip i stedet for at køre den byggede app, så kør `python packaging/windows/package.py`; den kræver NSIS 3 (`makensis`) i `PATH`. Installationsprogrammet gælder kun for din Windows-bruger og kræver ikke administratorrettigheder. Appen installeres i `%LOCALAPPDATA%\Programs\Lectica` og får en genvej i Start-menuen. En genvej på skrivebordet er valgfri og er ikke valgt som standard. Installationsprogrammet slår ikke autostart til. Afinstallér via appens afinstalleringsprogram i Start-menuen eller under Indstillinger → Apps i Windows. Dine appdata bliver liggende. Se “Slet alle lokale data” nedenfor, hvis de også skal slettes.
 
 **Linux:** Appen kræver et understøttet skrivebordsmiljø, for eksempel Wayland eller X11. Installér de nødvendige runtime-biblioteker fra [bidragyderguiden](../.github/CONTRIBUTING.md#ubuntu-2404-lts), og byg og start appen fra en kildekode-checkout med Rustup og Cargo:
 
@@ -82,22 +86,26 @@ Hvis login viser et STIL-sikkerhedstjek, er anmodningen blevet stoppet af `secur
 
 Refresh-tokenet og dets eventuelle udløbstid gemmes i operativsystemets adgangskodelager. Access tokens findes kun i hukommelsen, mens appen kører. Dit skema, registrerede skemaændringer og opslag over lærere, lokaler og lektionslængder gemmes i en lokal SQLite-database i operativsystemets datamappe. Lærernavne og initialer i cachen knytter sig til dit eget skema. Skemamoduler gemmes fra 28 dage tilbage til 56 dage frem. Ændringshistorikken gemmes i 90 dage eller som de nyeste 500 ændringer, alt efter hvad der gemmer flest. Ulæste ændringer med høj prioritet gemmes inden for perioden. Lærer-, lokale- og lektionsoplysninger hentes igen efter 7 dage og slettes efter 90 dage uden opdatering. Indstillinger, blandt andet valgt skole, elev-id og dine valg, ligger i `settings.toml` i operativsystemets konfigurationsmappe. Refresh-tokenet ligger hverken i indstillingsfilen eller skemadatabasen.
 
-Standardmapperne er `%LOCALAPPDATA%\lectica\` til data og `%APPDATA%\lectica\settings.toml` til indstillinger på Windows. På Linux er det `~/.local/share/lectica/` til data og `~/.config/lectica/settings.toml` til indstillinger. De præcise mapper følger operativsystemets standarder. Appen sender ingen telemetri og bruger ingen server, som projektet selv driver.
+Standardmapperne er `%LOCALAPPDATA%\lectica\data\` til skemadatabasen og `%APPDATA%\lectica\settings.toml` til indstillinger på Windows. På Linux er det `~/.local/share/lectica/` til data og `~/.config/lectica/settings.toml` til indstillinger. De præcise mapper følger operativsystemets standarder. Appen sender ingen telemetri og bruger ingen server, som projektet selv driver.
 
 ### Log ud og slet lokale data
 
-Vælg **Log ud** i Indstillinger. Det fjerner det gemte refresh-token og de valgte skole- og elev-id'er og stopper skemasynkroniseringen. Skemacachen og dine indstillinger bliver liggende.
+Vælg **Log ud** i Indstillinger. Det fjerner det gemte refresh-token, sletter de valgte skole- og elev-id'er og den gemte skemacache med ændringshistorik og stopper skemasynkroniseringen. Dine indstillinger bliver liggende i `settings.toml`.
 
 Hvis alle appdata skal slettes, så log først ud og luk appen. Slet derefter datamappen og indstillingsmappen nævnt ovenfor. Refresh-tokenet opbevares særskilt af operativsystemets adgangskodetjeneste. Hvis logout ikke kunne fjerne det, skal du også slette appens `lectica`-login dér. På Linux sletter det ikke dine brugerdata, hvis du kun fjerner kildekoden eller programfilen.
 
 ### Notifikationer og autostart
 
-Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Pause Notifications** i menuen ved proceslinjeikonet. Skemaændringer står fortsat under Ændringer. Slå indstillingen fra igen for at få notifikationer. Aktivér **Start Lectica when I log in** i Indstillinger, hvis appen skal åbne sammen med computeren. Autostart er slået fra som standard.
+Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt notifikationer på pause** i menuen ved proceslinjeikonet. Skemaændringer står fortsat under Ændringer. Slå indstillingen fra igen for at få notifikationer. Aktivér **Start Lectica, når jeg logger ind** i Indstillinger, hvis appen skal åbne sammen med computeren. Autostart er slået fra som standard.
+
+### Sprog
+
+Grænsefladen findes på dansk og engelsk. Vælg **System** under **Sprog** i Indstillinger for at følge computerens sprog, eller vælg **Dansk** eller **English** for at fastlåse sproget. Ændringen slår igennem med det samme. Login-skærmene til MitID er indtil videre kun på engelsk.
 
 ### Fejlfinding
 
 - **MitID-login virker ikke:** Kontrollér brugernavnet, og prøv igen. Godkend anmodningen i MitID, inden den udløber. Ved et STIL-sikkerhedstjek skal du slå VPN eller proxy fra og prøve igen. Omgå ikke sikkerhedstjekket.
-- **Skemaet eller opdateringer mangler:** Kontrollér internetforbindelsen, vælg **Sync Now**, og tjek, at den rigtige skole er valgt. Hvis sessionen er udløbet, skal du logge ind igen.
+- **Skemaet eller opdateringer mangler:** Kontrollér internetforbindelsen, vælg **Synkroniser nu**, og tjek, at den rigtige skole er valgt. Hvis sessionen er udløbet, skal du logge ind igen.
 - **Proceslinjeikon, notifikationer eller adgangskodelager driller på Linux:** Kontrollér, at skrivebordsmiljøet har en tray-host, en notifikationstjeneste og en Secret Service-udbyder. Se runtime-bibliotekerne i bidragyderguiden.
 - **Autostart virker ikke:** Kontrollér, at det er slået til i Indstillinger. Linux-understøttelse afhænger af skrivebordsmiljøet.
 - **Stadig problemer:** Prøv igen senere, og kontakt skolens IT-support, hvis det handler om konto eller adgang til skemaet.
@@ -108,7 +116,7 @@ Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Pause 
 
 The app connects directly from your device to Studica and, during sign-in, to KMD identity services, Unilogin, NemLog-in, and MitID. Login and schedule requests use those providers to authenticate you and retrieve your own school timetable. The project does not operate an intermediary server, and the app sends no telemetry. Requests to the named identity and school services occur only as part of sign-in and Studica access.
 
-The app stores a refresh token in the operating system credential store, a local schedule and change-history cache, teacher names or initials and room/lesson-time lookups needed to show your own timetable, and preferences plus selected school/student identifiers in a settings file. Access tokens stay in memory. Cache retention follows the limits described above. Signing out clears the refresh token and selected identity; deleting all local data also requires removing the OS credential and local data/configuration folders.
+The app stores a refresh token in the operating system credential store, a local schedule and change-history cache, teacher names or initials and room/lesson-time lookups needed to show your own timetable, and preferences plus selected school/student identifiers in a settings file. Access tokens stay in memory. Cache retention follows the limits described above. Signing out clears the refresh token, the selected identity and the cached schedule; deleting all local data also requires removing the OS credential and the data and configuration folders.
 
 You can review, correct, or delete local app data yourself using the steps in this guide. Access to or correction of information held by Studica, your school, or identity providers is handled by those organisations under their own processes. The app does not provide a separate account or server-side profile.
 
@@ -118,7 +126,7 @@ This is an unofficial independent project. It is not affiliated with or endorsed
 
 Appen forbinder direkte fra din enhed til Studica og, under login, til KMD's identitetstjenester, Unilogin, NemLog-in og MitID. Tjenesterne bruges til at bekræfte dit login og hente skemaet fra din skole. Projektet driver ingen mellemserver, og appen sender ingen telemetri. Forbindelser til de nævnte login- og skematjenester sker kun i forbindelse med login og adgang til Studica.
 
-Appen gemmer et refresh-token i operativsystemets adgangskodelager, en lokal cache med skema og ændringshistorik, lærernavne eller initialer samt lokale- og lektionsoplysninger, der skal bruges til at vise dit eget skema, og dine valg samt valgte skole- og elev-id i en indstillingsfil. Access tokens findes kun i hukommelsen. Cachen slettes efter tidsgrænserne beskrevet ovenfor. Når du logger ud, fjernes refresh-tokenet og det valgte skole- og elev-id. Hvis alle lokale data skal væk, skal du også slette adgangskoden fra operativsystemets lager og fjerne data- og indstillingsmapperne.
+Appen gemmer et refresh-token i operativsystemets adgangskodelager, en lokal cache med skema og ændringshistorik, lærernavne eller initialer samt lokale- og lektionsoplysninger, der skal bruges til at vise dit eget skema, og dine valg samt valgte skole- og elev-id i en indstillingsfil. Access tokens findes kun i hukommelsen. Cachen slettes efter tidsgrænserne beskrevet ovenfor. Når du logger ud, fjernes refresh-tokenet, det valgte skole- og elev-id og den gemte skemacache. Hvis alle lokale data skal væk, skal du også slette adgangskoden fra operativsystemets lager og fjerne data- og indstillingsmapperne.
 
 Du kan selv se, rette eller slette appens lokale data ved at følge denne guides trin. Hvis du vil se eller rette oplysninger, som Studica, skolen eller loginudbyderne har, skal du kontakte organisationerne efter deres egne procedurer. Appen har ingen separat konto eller serverprofil.
 
