@@ -1,0 +1,43 @@
+# Changelog
+
+Entries are maintained for user-visible changes and contributor-relevant improvements as they land. Group related commits into concise notes here; list the source commit hashes in the pull request for traceability.
+
+## Unreleased
+
+### Added
+
+- Sign in through the Studica MitID route and sync the real schedule, with school selection, refresh handling, and offline replay coverage.
+- Danish and English interface catalogs, system-language selection, and a language preference in Settings.
+- Keyboard and screen-reader support across the main views, including focus management, live regions, and layouts for narrow windows.
+- Windows installer and portable package, application and tray icons, and a release checklist.
+- Persisted Studica lookups and bounded cache retention, with maintenance scheduled after successful syncs.
+- Property-based tests for schedule diffing, notification coalescing, and SRP encoding, plus schema-drift tests for API models.
+- Offline HAR sanitizing, verification, endpoint inventory, and anonymized fixture extraction tools.
+
+### Changed
+
+- Refresh-token storage now handles Windows credential-size limits, while sign-out clears cached user data and prevents silent refresh if credential deletion fails.
+- Login screens now explain distinct failure states, support Escape in the school picker, and present the MitID approval flow more clearly.
+- Optional API fields accept explicit `null`, and Studica session normalization accepts numeric values.
+- The first schedule snapshot is treated as a baseline, so initial sync does not report existing lessons as changes; poller pause and resume controls live in `studica-core`.
+- Schedule notifications are structured in the core and rendered in the selected interface language.
+- Build and contributor guidance now covers the full workspace, offline HAR tests, Ubuntu setup, and dependency auditing.
+
+### Fixed
+
+- Match the MitID initialization and SRP request shapes, and tolerate protocol error responses while replaying the login chain.
+- Distinguish login failures after MitID approval and improve sync-error diagnostics.
+- Center the username input vertically in the sign-in flow.
+- Close sanitization and verification gaps found during HAR review, including whole-name pseudonymization and JWT-header validation.
+
+### Security
+
+- Harden login transport with bounded responses, timeouts, origin restrictions, same-ticket retries, constant-time state validation, and value-free diagnostics.
+- Redact and zeroize sensitive token data, store long refresh tokens in checksummed credential chunks, and separate demo cache data from real data.
+- Update `serde_json` to address two advisories, including a deeply nested JSON stack-overflow risk.
+- Improve HAR capture sanitization for secrets, personal data, hidden HTML inputs, inline scripts, and private metadata; add residual-data verification.
+
+### Documentation
+
+- Document the mapped Studica API and login chain, Ubuntu setup and verification, the bilingual UI, accessibility work, bounded storage, packaging, fuzz and property tests, and dependency audit findings.
+- Add contributor guidance for AI coding agents and record HAR review fixes in the architecture map.
