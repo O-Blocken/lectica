@@ -66,7 +66,7 @@ proptest = "1.6"
 # studica-api (dev).
 wiremock = "0.6"
 
-# tools/fake-studica (MIT / Apache-2.0).
+# tools/fake-studica.
 axum = "0.8"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server-auto"] }
