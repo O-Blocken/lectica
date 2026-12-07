@@ -41,12 +41,38 @@ Found a security problem? Do not open an issue; follow [`SECURITY.md`](SECURITY.
 
 ## Setting up
 
-- [Rust](https://rustup.rs/), latest stable.
+- [Rustup](https://rustup.rs/) installs the Rust version pinned in `rust-toolchain.toml`.
 - **Windows:** if building Rune needs `dlltool`, install [MSYS2](https://www.msys2.org/), run `pacman -S mingw-w64-ucrt-x86_64-binutils` and add `C:\msys64\ucrt64\bin` to your `PATH`.
+
+### Ubuntu 24.04 LTS
+
+Install the tools for building from source and running the Python tests.
+
+```bash
+sudo apt update
+sudo apt install build-essential git ca-certificates python3
+```
+
+The pinned Rune loads Wayland, X11, XKB and fontconfig libraries at runtime. The Rust build needs neither `pkg-config` nor the GUI development packages. On a minimal installation, use the libraries for your desktop session.
+
+- Wayland uses `libwayland-client0`, `libwayland-cursor0` and `libxkbcommon0`.
+- X11 uses `libx11-6`, `libx11-xcb1`, `libxcursor1`, `libxi6`, `libxrandr2` and `libxkbcommon-x11-0`.
+- Install `libfontconfig1` and a font package such as `fonts-dejavu-core` for system font lookup.
+
+Rune uses XDG autostart for native Linux builds. The Linux backend leaves the desktop's login-item settings to the desktop environment. Tray icons need a StatusNotifierItem host, notifications need a desktop notification service or a supported sandbox portal, and the credential store needs a Secret Service provider such as GNOME Keyring. The tray, notification and credential services use the session D-Bus.
 
 ```bash
 cargo run -p lectica
+cargo run -p lectica -- --snap week.png --scene week --scale 1
 ```
+
+The snapshot command uses the built-in demo and can run without a display server or a session bus. Rune's snapshot renderer needs Vulkan. On a headless machine without a Vulkan-capable GPU, install Mesa's software Vulkan driver.
+
+```bash
+sudo apt install libvulkan1 mesa-vulkan-drivers
+```
+
+Pass `--list-scenes` for the other scenes.
 
 ## Before you open a pull request
 
