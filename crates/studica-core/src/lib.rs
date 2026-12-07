@@ -9,6 +9,7 @@ pub mod diff;
 pub mod model;
 pub mod notify;
 pub mod poller;
+pub mod studica_source;
 
 pub use cache::{Cache, ChangeLogEntry, CoreError};
 pub use diff::diff;
@@ -20,3 +21,4 @@ pub use poller::{
     PauseReason, PollCommand, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError,
     base_interval, fetch_window, with_jitter,
 };
+pub use studica_source::StudicaSource;
