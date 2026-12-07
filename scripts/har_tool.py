@@ -17,6 +17,7 @@ write inside a git working tree unless --allow-repo is passed.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -177,7 +178,7 @@ ID_KEY_WORDS = frozenset({"id", "ids", "uuid", "guid", "ident", "identifier"})
 
 _WORD_SPLIT_RE = re.compile(r"[A-Z]{1,256}(?![a-z])|[A-Z][a-z]{1,256}|[a-z]{1,256}|[0-9]{1,256}")
 JWT_RE = re.compile(
-    r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,65536}\."
+    r"(?<![A-Za-z0-9_-])(?P<header>[A-Za-z0-9_-]{8,4096})\.[A-Za-z0-9_-]{8,65536}\."
     r"[A-Za-z0-9_-]{4,4096}(?![A-Za-z0-9_-])"
 )
 UUID_RE = re.compile(
@@ -223,10 +224,22 @@ def is_secret_key(key: str) -> bool:
     return any(word in SECRET_KEY_WORDS for word in key_words(key))
 
 
+def has_jwt_header(match: re.Match[str]) -> bool:
+    """Distinguish JWT candidates from dotted text such as SVG path coordinates."""
+    header = match["header"]
+    padded = header + "=" * (-len(header) % 4)
+    try:
+        decoded = base64.urlsafe_b64decode(padded).decode("utf-8")
+        return isinstance(json.loads(decoded), dict)
+    except (ValueError, RecursionError):
+        return False
+
+
 def looks_secret_value(value: str) -> bool:
     """True for JWT-shaped or long base64/hex strings (conservative value-shape check)."""
     text = value.strip()
-    if JWT_RE.fullmatch(text):
+    jwt = JWT_RE.fullmatch(text)
+    if jwt is not None and has_jwt_header(jwt):
         return True
     if len(text) >= 32 and HEX_CHARS.issuperset(text):
         return True
@@ -576,13 +589,11 @@ class Sanitizer:
         """Clean one value, pseudonymising names and redacting other identifiers."""
         if value in REDACTED_TYPES:
             return value
-        cleaned = self.clean_identifiers(value)
         if key is not None and NAME_KEY_WORDS.intersection(key_words(key)):
-            if cleaned == value:
-                self.counts["names"] += 1
-                return self.pseudo.name_value(cleaned)
-            return cleaned
-        return self.clean_names(cleaned)
+            self.counts["names"] += 1
+            pseudonym = self.pseudo.name_value(value)
+            return scrub_terms(pseudonym, self.pii, self.counts)
+        return self.clean_free_text(value)
 
     def clean_identifiers(self, value: str) -> str:
         def replace_cpr(match: re.Match[str]) -> str:
@@ -596,14 +607,19 @@ class Sanitizer:
                 self.counts["secret-shaped values"] += 1
                 yield span
 
-        for pattern, category, replacement in (
-            (USERINFO_RE, "URL credentials", r"\1"),
-            (JWT_RE, "secret-shaped values", REDACTED),
-            (EMAIL_RE, "emails", REDACTED),
-        ):
-            value, count = pattern.subn(replacement, value)
-            if count:
-                self.counts[category] += count
+        def replace_jwt(match: re.Match[str]) -> str:
+            if not has_jwt_header(match):
+                return match.group()
+            self.counts["secret-shaped values"] += 1
+            return REDACTED
+
+        value, userinfo_count = USERINFO_RE.subn(r"\1", value)
+        if userinfo_count:
+            self.counts["URL credentials"] += userinfo_count
+        value = JWT_RE.sub(replace_jwt, value)
+        value, email_count = EMAIL_RE.subn(REDACTED, value)
+        if email_count:
+            self.counts["emails"] += email_count
         value = CPR_RE.sub(replace_cpr, redact_spans(value, token_spans(value)))
         return scrub_terms(value, self.pii, self.counts)
 
@@ -1022,7 +1038,7 @@ def verify_har(har: dict[str, Any], terms: Sequence[str] = ()) -> dict[str, Coun
         # Check encoded form/URL components and HTML entities as well as literal text.
         for value in dict.fromkeys((text, decode_entities(unquote(text)))):
             matches = {
-                "JWTs": sum(1 for _ in JWT_RE.finditer(value)),
+                "JWTs": sum(has_jwt_header(match) for match in JWT_RE.finditer(value)),
                 "long token-like strings": sum(1 for _ in secret_spans(value)),
                 "emails": sum(1 for _ in EMAIL_RE.finditer(value)),
                 "CPR-like numbers": sum(plausible_cpr(match) for match in CPR_RE.finditer(value)),
