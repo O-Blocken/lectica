@@ -686,6 +686,7 @@ fn the_view_fits_every_window_without_cut_text() {
                 ((1100.0, 720.0), 1.25),
                 ((1920.0, 1080.0), 1.0),
                 ((2048.0, 1152.0), 1.25),
+                ((2560.0, 1440.0), 1.0),
             ] {
                 let mut app = App::fixed_demo();
                 scene(&mut app);
