@@ -166,16 +166,17 @@ Standalone loopback fake of the full login chain and Studica API surface (`tools
 
 | File | Contents |
 | --- | --- |
-| `src/lib.rs` | Axum router covering all 28 login hops, KMD OAuth2 token endpoint, Studica API, and `/_fake/*` controls; `spawn_http` and `spawn_https` server runners |
+| `src/lib.rs` | Axum router covering all 28 login hops, KMD OAuth2 token endpoint, Studica API, Entra ID device-code/token endpoints, Teams app bundle/API routes, and `/_fake/*` controls; `spawn_http` and `spawn_https` server runners |
 | `src/main.rs` | CLI binary (`--port`, `--tls`, `--tls-port`, `--cert-out`, `--approve-after`, `--manual`, `--current-week`, `--bot-check`) with interactive terminal controls |
-| `src/state.rs` | Shared in-memory state (`FakeConfig`, `SharedState`, `RequestOrigin` supporting HTTP/1.1 `Host` and HTTP/2 `:authority`), mutable `StudicaData` loaded from `fixtures/` |
+| `src/state.rs` | Shared in-memory state (`FakeConfig`, `SharedState`, `RequestOrigin` supporting HTTP/1.1 `Host` and HTTP/2 `:authority`), mutable Studica fixtures, MitID and Entra token stores, fake Microsoft approval state and rotating Teams function key |
 | `src/srp.rs` | Server side of MitID's 4096-bit SRP-6a variant, `flowValueProof` check, and AES-256-GCM signature verification reusing `mitid-auth`'s modulus and crypto helpers |
 | `src/chain.rs` | KMD OAuth2 authorize/token endpoints (PKCE S256 verification, refresh rotation, `invalid_grant`), KMD idpproxy, Unilogin broker, and NemLog-in HTML/SAML hops |
 | `src/mitid.rs` | MitID core-client-backend, code-app-auth (`init-auth`, SRP `init`/`prove`/`verify`), long-polling state notifier (`channel_validation_tqr` -> `channel_verified` -> `OK`), and finalization |
 | `src/studica.rs` | Bearer-protected Studica API endpoints (`AvailableSchools`, `AuthorizationClaims`, `StudentProfileForStudent`, `SessionPlan`, `EmployeeNames`, `MultipleSchoolHourEntryStartAndEndTimes`, `RoomDesignations`, and empty `CalendarEventsPlan` / `PublishedExamsForStudent` lists) |
-| `src/control.rs` | `/_fake/approve`, `/_fake/reject`, `/_fake/mutate?kind=cancel\|room\|time\|add`, `/_fake/bot-check`, `/_fake/expire-tokens` |
+| `src/control.rs` | MitID `/_fake/approve`, `/_fake/reject`, `/_fake/mutate`, `/_fake/bot-check` and `/_fake/expire-tokens` controls |
 | `src/tls.rs` | Ephemeral RFC 5280 local root CA and signed server certificate (`rcgen` + `tokio-rustls`) covering all Studica/MitID hostnames plus `localhost` and `127.0.0.1` |
-| `tests/end_to_end.rs` | Integration tests driving `mitid_auth::StudicaLogin` (real `ReqwestTransport`), `studica_api::auth::OAuthClient`, `studica_api::StudicaClient`, and `studica_core::StudicaSource` against live loopback instances |
+| `src/teams.rs` | Entra device-code and refresh-token grant simulation; unquoted Teams app bundle with runtime-rotated key; bearer/key/school-code-protected `StudentOperation`, `StudentAssignments`, `CalandersFunction`, `Topic` and `StudentStatisticalAnalytics` fixture responses; `/_fake/microsoft/{approve|decline|block|expire|rotate-key}` controls |
+| `tests/end_to_end.rs`, `tests/teams_end_to_end.rs` | Integration tests drive MitID, KMD OAuth, Studica and the Entra device-code + Teams client/key discovery + `TeamsSource` stack against loopback; cover token refresh/rotation, approval/decline/block/expiry, mapped Teams work, 401 session expiry and 403 key rediscovery |
 
 ## `mitid-pp-probe`
 
