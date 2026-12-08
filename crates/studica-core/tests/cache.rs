@@ -666,7 +666,7 @@ fn a_version_one_database_upgrades_in_place_without_losing_data() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 4, "the migrations bump the tracked schema version");
+    assert_eq!(version, 5, "the migrations bump the tracked schema version");
     let (priority, seen): (i64, i64) = connection
         .query_row("SELECT priority, seen FROM change_events", [], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -683,6 +683,10 @@ fn a_version_one_database_upgrades_in_place_without_losing_data() {
         "lookup_school_hours",
         "calendar_events",
         "exams",
+        "assignments",
+        "homeworks",
+        "absence_summary",
+        "grades",
     ] {
         let count: i64 = connection
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {

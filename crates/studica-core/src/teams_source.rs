@@ -1,10 +1,12 @@
-//! Real work-source adapter from the Studica Teams DTOs to Lectica assignments and homework.
+//! Real work-source adapter from the Studica Teams DTOs to Lectica assignments, homework,
+//! absence and grades.
 //!
 //! [`TeamsSource::fetch_work`] performs the same call sequence the Teams web app uses:
 //! StudentOperation (class bootstrap) -> StudentAssignments (assignments with hand-in groups) ->
-//! CalandersFunction (homework per class). Timestamps arrive as UTC instants and are converted
-//! to Danish wall-clock values like the rest of the domain model. DTO values are personal-ish
-//! (titles, class names, hand-in comments) and are never logged.
+//! CalandersFunction (homework per class) -> StudentStatisticalAnalytics (absence and grades).
+//! Timestamps arrive as UTC instants and are converted to Danish wall-clock values like the rest
+//! of the domain model. DTO values are personal-ish (titles, class names, hand-in comments) and
+//! the statistics values are personal data (grades, comments, absence rates); neither is logged.
 //!
 //! Assumptions made from the sanitized captures (see `docs/research/STUDICA_API.md`):
 //!
@@ -13,13 +15,23 @@
 //! - Assignment status is derived from the student's own hand-in group (grade present ->
 //!   `Graded`, hand-in after the deadline -> `Late`, hand-in present -> `HandedIn`, else
 //!   `NotHandedIn`); the numeric status fields are not interpreted.
+//! - The statistics request range comes from the `totalTerm` school-year bounds; the exact
+//!   range the web app sends is not capture-verified. The grades payload has no class name and
+//!   its `subjectCourseId` does not join `StudentStatsticalModels.studicaSubjectCourseId`, so a
+//!   grade's class label falls back to the subject display name.
+//! - `absenceInPercent` is parsed as a percentage on the 0–100 scale its name claims (the
+//!   anonymised fixture pseudonymised the string, so the scale is unverified) and
+//!   `absenceInHours` as an `HH:MM` duration. Unparsable values map to `None`, never guessed.
 
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
+use studica_api::models::teams::analytics::{
+    ANALYTICS_ACTION_GET, AnalyticsRequest, AnalyticsResponse, StudentGradeDetail,
+};
 use studica_api::models::teams::assignments::StudentAssignmentsBody;
 use studica_api::models::teams::classes::{
-    STUDILY_SCHEDULE_ENTITY_ID, StudentOperationBody, TeamsClass,
+    STUDILY_SCHEDULE_ENTITY_ID, StudentOperationBody, StudentOperationResponse, TeamsClass,
 };
 use studica_api::models::teams::homework::{
     CalendarsRequest, ClassWithHomeworks, HomeWork, MemberInfo, REQUEST_TYPE_LESSONS_BY_PAGING,
@@ -27,7 +39,8 @@ use studica_api::models::teams::homework::{
 use studica_api::teams::{TeamsClient, TeamsError};
 
 use crate::model::{
-    Assignment, AssignmentId, AssignmentStatus, Homework, HomeworkId, LessonId, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Grade, GradeKind, Homework,
+    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, WorkUpdate,
 };
 use crate::poller::SourceError;
 
@@ -52,18 +65,23 @@ impl TeamsSource {
         }
     }
 
-    /// Fetches assignments and homework for the window.
+    /// Fetches assignments, homework, absence and grades for the window.
+    ///
+    /// A failing statistics call leaves `statistics: None` (the cached absence and grades are
+    /// kept) and never fails the assignments/homework half of the sync.
     pub async fn fetch_work(&self, from: Date, to: Date) -> Result<WorkUpdate, SourceError> {
-        let classes = self.fetch_classes(from, to).await?;
-        let assignments = self.fetch_assignments(&classes, from, to).await?;
-        let homework = self.fetch_homework(&classes, from, to).await?;
+        let bootstrap = self.fetch_classes(from, to).await?;
+        let assignments = self.fetch_assignments(&bootstrap.classes, from, to).await?;
+        let homework = self.fetch_homework(&bootstrap.classes, from, to).await?;
+        let statistics = self.fetch_statistics(&bootstrap, from, to).await;
         Ok(WorkUpdate {
             assignments,
             homework,
+            statistics,
         })
     }
 
-    async fn fetch_classes(&self, from: Date, to: Date) -> Result<Vec<TeamsClass>, SourceError> {
+    async fn fetch_classes(&self, from: Date, to: Date) -> Result<ClassBootstrap, SourceError> {
         let start = from
             .checked_sub(jiff::Span::new().days(ASSIGNMENT_PAST_DAYS))
             .map_err(|_| SourceError::Other)?;
@@ -82,11 +100,7 @@ impl TeamsSource {
             .student_operation(&body)
             .await
             .map_err(map_error)?;
-        let mut classes = response.classes_and_students;
-        if classes.is_empty() {
-            classes = response.total_class_ids;
-        }
-        Ok(classes)
+        Ok(class_bootstrap(response))
     }
 
     async fn fetch_assignments(
@@ -156,10 +170,157 @@ impl TeamsSource {
         }
         Ok(homework)
     }
+
+    /// `POST /api/StudentStatisticalAnalytics` for the bootstrapped classes and school year.
+    ///
+    /// Soft dependency: any failure (including a 401 — the same session already served the
+    /// assignments call) logs a value-free category and returns `None`, so the cached absence
+    /// and grades survive and the assignments/homework sync is unaffected.
+    async fn fetch_statistics(
+        &self,
+        bootstrap: &ClassBootstrap,
+        from: Date,
+        to: Date,
+    ) -> Option<StatisticsUpdate> {
+        if bootstrap.classes.is_empty() {
+            tracing::debug!("teams statistics skipped: no classes to query");
+            return None;
+        }
+        let (start, end) = bootstrap.school_year.unwrap_or((from, to));
+        let ids: Vec<String> = bootstrap
+            .classes
+            .iter()
+            .map(|class| class.id.clone())
+            .collect();
+        let class_ids = AnalyticsRequest::join_class_ids(&ids);
+        let body = AnalyticsRequest {
+            action_type: ANALYTICS_ACTION_GET,
+            current_user_id: &self.student_id,
+            class_ids: &class_ids,
+            class_start_date: &day_start_utc(start),
+            class_end_date: &day_end_utc(end),
+        };
+        match self.client.student_statistical_analytics(&body).await {
+            Ok(response) => Some(map_statistics(&response, &self.student_id)),
+            Err(error) => {
+                tracing::debug!(
+                    diagnostic = error.diagnostic(),
+                    "teams statistics request failed; absence and grades stay unchanged"
+                );
+                None
+            }
+        }
+    }
 }
 
-// The StudentStatisticalAnalytics request is built by the app's analytics view through
-// `studica_api::models::teams::analytics`; the poller does not fetch statistics.
+/// What one StudentOperation bootstrap provides for the follow-up calls.
+struct ClassBootstrap {
+    /// The student's classes (with rosters and topics).
+    classes: Vec<TeamsClass>,
+    /// The school-year range from the first `totalTerm` entry with parseable bounds, used as
+    /// the statistics request range.
+    school_year: Option<(Date, Date)>,
+}
+
+fn class_bootstrap(response: StudentOperationResponse) -> ClassBootstrap {
+    let mut classes = response.classes_and_students;
+    if classes.is_empty() {
+        classes = response.total_class_ids;
+    }
+    let school_year = response.total_term.iter().find_map(|term| {
+        let start = term.start_date.as_deref().and_then(parse_civil)?.date();
+        let end = term.end_date.as_deref().and_then(parse_civil)?.date();
+        Some((start, end))
+    });
+    ClassBootstrap {
+        classes,
+        school_year,
+    }
+}
+
+/// Maps the statistics response into the domain absence summary and grades.
+fn map_statistics(response: &AnalyticsResponse, student_id: &str) -> StatisticsUpdate {
+    let per_subject = response
+        .student_statstical_models
+        .iter()
+        .map(|model| {
+            // The roster echo may carry several students; take the current one's row, else the
+            // first (the endpoint is queried for the signed-in student only).
+            let absence = model
+                .absences
+                .iter()
+                .find(|entry| entry.student_id.as_deref() == Some(student_id))
+                .or_else(|| model.absences.first());
+            SubjectAbsence {
+                class_name: model.class_name.clone(),
+                subject: model.subject.clone(),
+                percent: absence
+                    .and_then(|entry| entry.absence_in_percent.as_deref())
+                    .and_then(parse_percent),
+                hours: absence
+                    .and_then(|entry| entry.absence_in_hours.as_deref())
+                    .and_then(parse_duration_hours),
+                registrations: absence.map_or(0, |entry| entry.absence_registrations),
+                partial_registrations: absence
+                    .map_or(0, |entry| entry.partial_absence_registrations),
+            }
+        })
+        .collect();
+    StatisticsUpdate {
+        absence: AbsenceSummary {
+            overall_percent: response.total_absense_percentage,
+            // The response has no total absence duration; per-class `HH:MM` values overlap and
+            // must not be summed (see `crate::model::AbsenceSummary`).
+            overall_hours: None,
+            overall_registrations: response.total_absense_registrations,
+            overall_partial_registrations: response.total_partial_absense,
+            per_subject,
+        },
+        grades: map_grades(&response.student_grade_details),
+    }
+}
+
+/// Maps one subject's current grades and grade history into domain grades, in wire order.
+fn map_grades(details: &[StudentGradeDetail]) -> Vec<Grade> {
+    let mut grades = Vec::new();
+    for detail in details {
+        let subject = detail.subject_name.clone().unwrap_or_default();
+        for entry in detail.grade_details.iter().chain(&detail.grades_history) {
+            grades.push(Grade {
+                class_name: subject.clone(),
+                subject: subject.clone(),
+                grade_label: entry.grade.clone().unwrap_or_default(),
+                kind: entry
+                    .exam_type
+                    .as_deref()
+                    .map_or(GradeKind::Other, GradeKind::from),
+                exam_type: entry.exam_type.clone(),
+                given_at: entry.date.as_deref().and_then(parse_civil),
+                comment: (!entry.comment.is_empty()).then(|| entry.comment.clone()),
+            });
+        }
+    }
+    grades
+}
+
+/// Parses the wire's percentage strings ("12,5", "12.5", possibly with a `%` suffix) on the
+/// 0–100 scale the field name claims. Anything unparsable becomes `None`.
+fn parse_percent(value: &str) -> Option<f64> {
+    let normalized = value.trim().trim_end_matches('%').trim().replace(',', ".");
+    normalized
+        .parse::<f64>()
+        .ok()
+        .filter(|percent| percent.is_finite())
+}
+
+/// Parses the wire's `HH:MM` absence durations into fractional hours ("12:45" -> 12.75).
+fn parse_duration_hours(value: &str) -> Option<f64> {
+    let (hours, minutes) = value.trim().split_once(':')?;
+    let hours: f64 = hours.trim().parse().ok()?;
+    let minutes: f64 = minutes.trim().parse().ok()?;
+    (hours.is_finite() && minutes.is_finite() && hours >= 0.0 && (0.0..60.0).contains(&minutes))
+        .then_some(hours + minutes / 60.0)
+}
 
 fn map_homeworks(class: &ClassWithHomeworks, out: &mut Vec<Homework>) {
     for (index, entry) in class.home_works.iter().enumerate() {

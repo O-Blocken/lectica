@@ -320,9 +320,106 @@ pub struct Homework {
     pub due: Option<DateTime>,
 }
 
-/// Everything fetched by one work sync (assignments + homework), in domain form.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Everything fetched by one work sync (assignments + homework + statistics), in domain form.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct WorkUpdate {
     pub assignments: Vec<Assignment>,
     pub homework: Vec<Homework>,
+    /// Grades and absence from the statistics call. `None` means that call failed or was not
+    /// attempted and the previously cached copy must be kept (like the homework flags).
+    #[serde(default)]
+    pub statistics: Option<StatisticsUpdate>,
+}
+
+/// Grades and absence fetched by one `StudentStatisticalAnalytics` call, in domain form.
+///
+/// Values are personal data (grades, teacher comments, absence rates); never log them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StatisticsUpdate {
+    pub absence: AbsenceSummary,
+    pub grades: Vec<Grade>,
+}
+
+/// Absence overview for the current student over the statistics range (one school year).
+///
+/// Percentages are on the 0–100 scale the wire names claim (`absenceInPercent` /
+/// `totalAbsensePercentage`); durations are fractional hours parsed from the wire's
+/// `HH:MM` strings. See `docs/research/STUDICA_API.md` for the evidence and the assumptions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AbsenceSummary {
+    /// Total absence percentage across all subjects, 0–100 (`None` when the wire sends null).
+    pub overall_percent: Option<f64>,
+    /// Total absence duration in fractional hours. The statistics response carries no total
+    /// absence duration (only per-class `HH:MM` values that overlap), so this stays `None`.
+    pub overall_hours: Option<f64>,
+    /// Total full-absence registrations across all subjects.
+    pub overall_registrations: i64,
+    /// Total partial-absence registrations across all subjects.
+    pub overall_partial_registrations: i64,
+    /// Per class/subject absence, ordered as the API returns it.
+    pub per_subject: Vec<SubjectAbsence>,
+}
+
+/// Absence for one class/subject.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubjectAbsence {
+    /// Class display name, e.g. "2.x".
+    pub class_name: String,
+    /// Subject display name, e.g. "Matematik".
+    pub subject: String,
+    /// Absence percentage for the subject, 0–100.
+    pub percent: Option<f64>,
+    /// Absence duration in fractional hours (from the wire's `HH:MM` value).
+    pub hours: Option<f64>,
+    /// Full-absence registrations in the subject.
+    pub registrations: i64,
+    /// Partial-absence registrations in the subject.
+    pub partial_registrations: i64,
+}
+
+/// What kind of evaluation a grade came from. The wire's `examType` codes are mapped onto the
+/// Danish grade-type vocabulary (`docs/research/STUDICA_API.md`); anything not derivable maps
+/// to [`GradeKind::Other`] and the raw code stays on [`Grade::exam_type`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GradeKind {
+    /// Mid-course evaluation (wire `GST` non-final standpoint, `TER` term grade).
+    Term,
+    /// Final/annual evaluation (wire `STA` final standpoint, `ÅRS` annual grade).
+    Annual,
+    /// Exam grade (wire `EKS`).
+    Exam,
+    /// Unknown or unmapped code (e.g. `IPR`).
+    Other,
+}
+
+impl From<&str> for GradeKind {
+    fn from(value: &str) -> Self {
+        match value.trim().to_uppercase().as_str() {
+            "EKS" => Self::Exam,
+            "STA" | "ÅRS" | "ARS" => Self::Annual,
+            "GST" | "TER" => Self::Term,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// One grade as the user sees it. Values are personal data; never log them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Grade {
+    /// Class or subject display name. The grades payload carries no class name and its
+    /// `subjectCourseId` does not join the statistics models, so the subject display name
+    /// doubles as the class label.
+    pub class_name: String,
+    /// Subject display name, e.g. "Matematik".
+    pub subject: String,
+    /// The label exactly as the wire sends it (Danish 7-step scale: "12", "10", "7", "4",
+    /// "02", "00", "-3"; empty when the wire omitted it).
+    pub grade_label: String,
+    pub kind: GradeKind,
+    /// The wire's raw `examType` code ("EKS", "STA", "GST", "IPR", ...), when present.
+    pub exam_type: Option<String>,
+    /// Danish wall-clock date the grade was given (date-only on the wire -> midnight).
+    pub given_at: Option<DateTime>,
+    /// Teacher comment, when present.
+    pub comment: Option<String>,
 }

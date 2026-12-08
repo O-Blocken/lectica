@@ -14,7 +14,8 @@ use jiff::civil::Date;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use studica_core::model::{
-    Assignment, AssignmentId, AssignmentStatus, Homework, HomeworkId, LessonId, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Grade, GradeKind, Homework,
+    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, WorkUpdate,
 };
 use studica_core::{
     Cache, PollMessage, PollOutcome, Poller, ScheduleSnapshot, ScheduleSource, SourceError,
@@ -53,6 +54,46 @@ fn work() -> WorkUpdate {
         homework: vec![
             homework("h-1", Some("lesson-1"), true),
             homework("h-2", None, false),
+        ],
+        statistics: None,
+    }
+}
+
+fn statistics() -> StatisticsUpdate {
+    StatisticsUpdate {
+        absence: AbsenceSummary {
+            overall_percent: Some(5.5),
+            overall_hours: None,
+            overall_registrations: 12,
+            overall_partial_registrations: 3,
+            per_subject: vec![SubjectAbsence {
+                class_name: "1.x".to_owned(),
+                subject: "Matematik A".to_owned(),
+                percent: Some(7.25),
+                hours: Some(12.75),
+                registrations: 8,
+                partial_registrations: 2,
+            }],
+        },
+        grades: vec![
+            Grade {
+                class_name: "Matematik A".to_owned(),
+                subject: "Matematik".to_owned(),
+                grade_label: "12".to_owned(),
+                kind: GradeKind::Exam,
+                exam_type: Some("EKS".to_owned()),
+                given_at: Some(datetime("2026-05-20T00:00:00")),
+                comment: Some("Flot indsats".to_owned()),
+            },
+            Grade {
+                class_name: "Dansk A".to_owned(),
+                subject: "Dansk".to_owned(),
+                grade_label: "10".to_owned(),
+                kind: GradeKind::Annual,
+                exam_type: Some("STA".to_owned()),
+                given_at: None,
+                comment: None,
+            },
         ],
     }
 }
@@ -96,6 +137,7 @@ fn saving_work_replaces_the_previous_sync() {
         .save_work(&WorkUpdate {
             assignments: vec![assignment("a-3", "2026-12-20T10:00:00")],
             homework: Vec::new(),
+            statistics: None,
         })
         .unwrap();
     let assignments = cache.load_assignments().unwrap();
@@ -105,17 +147,97 @@ fn saving_work_replaces_the_previous_sync() {
 }
 
 #[test]
+fn absence_and_grades_roundtrip_through_the_cache() {
+    let cache = Cache::open_in_memory().unwrap();
+    assert_eq!(
+        cache.load_absence().unwrap(),
+        None,
+        "empty cache has no absence"
+    );
+    assert!(cache.load_grades().unwrap().is_empty());
+
+    let mut update = work();
+    update.statistics = Some(statistics());
+    cache.save_work(&update).unwrap();
+
+    let absence = cache.load_absence().unwrap().expect("absence");
+    assert_eq!(absence.overall_percent, Some(5.5));
+    assert_eq!(absence.overall_hours, None);
+    assert_eq!(absence.overall_registrations, 12);
+    assert_eq!(absence.overall_partial_registrations, 3);
+    assert_eq!(absence.per_subject.len(), 1);
+    let subject = &absence.per_subject[0];
+    assert_eq!(subject.class_name, "1.x");
+    assert_eq!(subject.subject, "Matematik A");
+    assert_eq!(subject.percent, Some(7.25));
+    assert_eq!(subject.hours, Some(12.75));
+    assert_eq!(subject.registrations, 8);
+    assert_eq!(subject.partial_registrations, 2);
+
+    let grades = cache.load_grades().unwrap();
+    assert_eq!(grades.len(), 2);
+    assert_eq!(grades[0].grade_label, "12");
+    assert_eq!(grades[0].kind, GradeKind::Exam);
+    assert_eq!(grades[0].exam_type.as_deref(), Some("EKS"));
+    assert_eq!(grades[0].given_at, Some(datetime("2026-05-20T00:00:00")));
+    assert_eq!(grades[0].comment.as_deref(), Some("Flot indsats"));
+    assert_eq!(grades[1].given_at, None);
+    assert_eq!(grades[1].comment, None);
+}
+
+#[test]
+fn a_work_sync_without_statistics_keeps_the_cached_absence_and_grades() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut update = work();
+    update.statistics = Some(statistics());
+    cache.save_work(&update).unwrap();
+
+    // A later sync whose statistics call failed carries `statistics: None`.
+    cache.save_work(&work()).unwrap();
+    assert_eq!(
+        cache.load_absence().unwrap(),
+        Some(statistics().absence),
+        "the cached absence survives a failed statistics call"
+    );
+    assert_eq!(cache.load_grades().unwrap(), statistics().grades);
+}
+
+#[test]
+fn saving_statistics_replaces_the_previous_statistics() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut first = work();
+    first.statistics = Some(statistics());
+    cache.save_work(&first).unwrap();
+
+    let mut empty = statistics();
+    empty.grades = Vec::new();
+    empty.absence.per_subject = Vec::new();
+    let mut second = work();
+    second.statistics = Some(empty);
+    cache.save_work(&second).unwrap();
+
+    assert!(cache.load_grades().unwrap().is_empty());
+    let absence = cache.load_absence().unwrap().expect("absence");
+    assert!(absence.per_subject.is_empty());
+}
+
+#[test]
 fn purge_clears_assignments_and_homework() {
     let cache = Cache::open_in_memory().unwrap();
-    cache.save_work(&work()).unwrap();
+    let mut update = work();
+    update.statistics = Some(statistics());
+    cache.save_work(&update).unwrap();
     cache.purge().unwrap();
     assert!(cache.load_assignments().unwrap().is_empty());
     assert!(cache.load_homeworks().unwrap().is_empty());
+    assert_eq!(cache.load_absence().unwrap(), None);
+    assert!(cache.load_grades().unwrap().is_empty());
 }
 
 #[test]
 fn migration_from_version_three_adds_the_work_tables() {
-    // 0004 (teams work) applies on a database that already carries 0003 (calendar/exams).
+    // 0004 (teams work) and 0005 (absence/grades) apply on a database that already carries
+    // 0003 (calendar/exams).
     let database = TestDb::new();
     {
         let connection = rusqlite::Connection::open(database.path()).unwrap();
@@ -138,7 +260,45 @@ fn migration_from_version_three_adds_the_work_tables() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 4, "the migration bumps the tracked schema version");
+    assert_eq!(
+        version, 5,
+        "the migration chain bumps the tracked schema version"
+    );
+}
+
+#[test]
+fn migration_from_version_four_adds_the_absence_and_grade_tables() {
+    // 0005 (absence/grades) applies on a database that already carries the 0004 teams-work
+    // tables, without disturbing them.
+    let database = TestDb::new();
+    {
+        let connection = rusqlite::Connection::open(database.path()).unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0001_init.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0002_bounded_storage.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0003_calendar_exams.sql"))
+            .unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0004_teams_work.sql"))
+            .unwrap();
+        connection.execute_batch("PRAGMA user_version = 4").unwrap();
+    }
+    let cache = Cache::open(database.path()).unwrap();
+    let mut update = work();
+    update.statistics = Some(statistics());
+    cache.save_work(&update).unwrap();
+    assert_eq!(cache.load_assignments().unwrap().len(), 2);
+    assert!(cache.load_absence().unwrap().is_some());
+    assert_eq!(cache.load_grades().unwrap().len(), 2);
+    let connection = rusqlite::Connection::open(database.path()).unwrap();
+    let version: i32 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 5, "the migration bumps the tracked schema version");
 }
 
 #[test]
@@ -151,7 +311,7 @@ fn fresh_database_runs_the_whole_migration_chain() {
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
     assert_eq!(
-        version, 4,
+        version, 5,
         "a fresh database reaches the latest schema version"
     );
     for table in [
@@ -160,6 +320,8 @@ fn fresh_database_runs_the_whole_migration_chain() {
         "exams",
         "assignments",
         "homeworks",
+        "absence_summary",
+        "grades",
     ] {
         connection
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
@@ -367,6 +529,7 @@ async fn homework_links_set_the_lesson_homework_flag_and_survive_work_failures()
             Ok(WorkUpdate {
                 assignments: Vec::new(),
                 homework: vec![homework("h-1", Some("lesson-2"), false)],
+                statistics: None,
             }),
             Err(SourceError::Transient),
         ],
@@ -410,6 +573,24 @@ async fn homework_links_set_the_lesson_homework_flag_and_survive_work_failures()
         ],
         "markers survive a failed work sync"
     );
+    let _ = drain(&mut receiver).await;
+}
+
+#[tokio::test]
+async fn the_poller_persists_statistics_with_the_work_sync() {
+    let cache = Cache::open_in_memory().unwrap();
+    let (messages, mut receiver) = mpsc::channel(16);
+    let mut update = work();
+    update.statistics = Some(statistics());
+    let source = FakeSource::with(
+        vec![Ok(snapshot("2026-12-07", "2026-12-20", Vec::new()))],
+        vec![Ok(update)],
+    );
+    let mut rng = StdRng::seed_from_u64(5);
+    let mut poller = Poller::new(source, cache, messages);
+    poller.sync(now(), &mut rng).await.unwrap();
+    assert!(poller.cache().load_absence().unwrap().is_some());
+    assert_eq!(poller.cache().load_grades().unwrap().len(), 2);
     let _ = drain(&mut receiver).await;
 }
 

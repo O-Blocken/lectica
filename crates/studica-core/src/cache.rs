@@ -23,8 +23,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::model::{
-    Assignment, CalendarEvent, Exam, Homework, Priority, ScheduleEvent, ScheduleSnapshot,
-    WorkUpdate,
+    AbsenceSummary, Assignment, CalendarEvent, Exam, Grade, Homework, Priority, ScheduleEvent,
+    ScheduleSnapshot, WorkUpdate,
 };
 
 const MIGRATIONS: &[(i32, &str)] = &[
@@ -32,6 +32,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (2, include_str!("../migrations/0002_bounded_storage.sql")),
     (3, include_str!("../migrations/0003_calendar_exams.sql")),
     (4, include_str!("../migrations/0004_teams_work.sql")),
+    (5, include_str!("../migrations/0005_absence_grades.sql")),
 ];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
@@ -476,10 +477,11 @@ impl Cache {
         self.set_metadata_time(LAST_SUCCESSFUL_SYNC_KEY, detected_at)
     }
 
-    /// Remove every schedule, change-log, lookup, assignment, homework and sync-metadata row for
-    /// sign-out. `secure_delete` overwrites freed SQLite content where the filesystem supports it,
-    /// and truncating the WAL keeps a second copy from lingering there. This is a local
-    /// best-effort data purge, not a guarantee about wear-leveling on the physical drive.
+    /// Remove every schedule, change-log, lookup, assignment, homework, absence, grade and
+    /// sync-metadata row for sign-out. `secure_delete` overwrites freed SQLite content where the
+    /// filesystem supports it, and truncating the WAL keeps a second copy from lingering there.
+    /// This is a local best-effort data purge, not a guarantee about wear-leveling on the
+    /// physical drive.
     pub fn purge(&self) -> Result<(), CoreError> {
         self.connection.execute_batch("PRAGMA secure_delete = ON")?;
         let transaction = write_transaction(&self.connection)?;
@@ -493,6 +495,8 @@ impl Cache {
             "exams",
             "assignments",
             "homeworks",
+            "absence_summary",
+            "grades",
             "sync_metadata",
         ] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
@@ -815,11 +819,14 @@ impl Cache {
         Ok(())
     }
 
-    /// Replace all cached assignments and homework with one work sync.
+    /// Replace all cached assignments and homework with one work sync, and — when that sync
+    /// fetched statistics — replace the cached absence summary and grades as well.
     ///
-    /// The tables are snapshots of the last successful Teams sync: every save replaces the whole
-    /// table in one transaction (assignments and homework are fetched as complete lists). Values
-    /// are personal-ish and never logged.
+    /// The tables are snapshots of the last successful Teams sync: every save replaces the
+    /// fetched tables in one transaction (assignments and homework are fetched as complete
+    /// lists). A sync whose statistics call failed carries `statistics: None` and leaves the
+    /// cached absence and grades untouched, mirroring how homework flags survive work
+    /// failures. Values are personal-ish and never logged.
     pub fn save_work(&self, work: &WorkUpdate) -> Result<(), CoreError> {
         let transaction = self.connection.unchecked_transaction()?;
         transaction.execute("DELETE FROM assignments", [])?;
@@ -847,6 +854,24 @@ impl Cache {
                     homework.lesson_id.as_ref().map(|id| id.0.clone()),
                     homework.due.map(|due| due.to_string()),
                     serde_json::to_string(homework)?,
+                ])?;
+            }
+        }
+        if let Some(statistics) = &work.statistics {
+            transaction.execute("DELETE FROM absence_summary", [])?;
+            transaction.execute("DELETE FROM grades", [])?;
+            transaction.execute(
+                "INSERT INTO absence_summary (absence_pk, payload) VALUES (1, ?1)",
+                params![serde_json::to_string(&statistics.absence)?],
+            )?;
+            let mut statement = transaction.prepare_cached(
+                "INSERT INTO grades (subject, given_date, payload) VALUES (?1, ?2, ?3)",
+            )?;
+            for grade in &statistics.grades {
+                statement.execute(params![
+                    grade.subject,
+                    grade.given_at.map(|given| given.to_string()),
+                    serde_json::to_string(grade)?,
                 ])?;
             }
         }
@@ -879,6 +904,33 @@ impl Cache {
             homework.push(serde_json::from_str(&row?)?);
         }
         Ok(homework)
+    }
+
+    /// Load the cached absence summary, if a statistics sync ever saved one.
+    pub fn load_absence(&self) -> Result<Option<AbsenceSummary>, CoreError> {
+        let payload = self
+            .connection
+            .query_row("SELECT payload FROM absence_summary LIMIT 1", [], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()?;
+        Ok(payload
+            .map(|value| serde_json::from_str(&value))
+            .transpose()?)
+    }
+
+    /// Load the cached grades in the order the API returned them (per subject: current grades
+    /// first, then history).
+    pub fn load_grades(&self) -> Result<Vec<Grade>, CoreError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT payload FROM grades ORDER BY grade_pk")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut grades = Vec::new();
+        for row in rows {
+            grades.push(serde_json::from_str(&row?)?);
+        }
+        Ok(grades)
     }
 
     fn metadata_value(&self, key: &str) -> Result<Option<String>, CoreError> {
