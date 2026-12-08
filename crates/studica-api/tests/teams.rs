@@ -7,7 +7,9 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use studica_api::models::teams::analytics::AnalyticsResponse;
+use studica_api::models::teams::analytics::{
+    ANALYTICS_ACTION_GET, AnalyticsRequest, AnalyticsResponse,
+};
 use studica_api::models::teams::assignments::StudentAssignmentsResponse;
 use studica_api::models::teams::classes::{
     ClassFunctionResponse, STUDILY_SCHEDULE_ENTITY_ID, StudentOperationBody,
@@ -399,6 +401,22 @@ async fn every_teams_fixture_decodes_into_its_dto() {
         serde_json::from_str(STUDENT_OPERATION).expect("student operation fixture");
     assert_eq!(operation.classes_and_students.len(), 7);
     assert!(operation.user_profile.is_some());
+    assert_eq!(
+        operation.total_term.len(),
+        1,
+        "the fixture carries one school term (the school-year range)"
+    );
+    let term = &operation.total_term[0];
+    assert!(
+        term.start_date
+            .as_deref()
+            .is_some_and(|value| !value.is_empty())
+    );
+    assert!(
+        term.end_date
+            .as_deref()
+            .is_some_and(|value| !value.is_empty())
+    );
     let classes: ClassFunctionResponse =
         serde_json::from_str(CLASS_FUNCTION).expect("class function fixture");
     assert_eq!(class_topics_len(&classes), 7);
@@ -410,6 +428,49 @@ async fn every_teams_fixture_decodes_into_its_dto() {
 
 fn class_topics_len(response: &ClassFunctionResponse) -> usize {
     response.class_topics_assignments.len()
+}
+
+#[tokio::test]
+async fn student_statistical_analytics_sends_the_web_apps_request_shape() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentStatisticalAnalytics"))
+        .and(body_string_contains("\"ActionType\":\"Get\""))
+        .and(body_string_contains("\"currentUserId\":\"student-1\""))
+        // `classIds` is one comma-separated string whose ids carry the web app's literal quotes.
+        .and(body_string_contains("\"classIds\":\"'class-1','class-2'\""))
+        .and(body_string_contains(
+            "\"classStartDate\":\"2026-08-01T00:00:00Z\"",
+        ))
+        .and(body_string_contains(
+            "\"classEndDate\":\"2027-06-30T23:59:59Z\"",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_string(STATISTICS.to_owned()))
+        .mount(&server)
+        .await;
+    let client = teams_client(&server).await;
+    let ids = ["class-1".to_owned(), "class-2".to_owned()];
+    let body = AnalyticsRequest {
+        action_type: ANALYTICS_ACTION_GET,
+        current_user_id: "student-1",
+        class_ids: &AnalyticsRequest::join_class_ids(&ids),
+        class_start_date: "2026-08-01T00:00:00Z",
+        class_end_date: "2027-06-30T23:59:59Z",
+    };
+    let response = client
+        .student_statistical_analytics(&body)
+        .await
+        .expect("statistics");
+    assert_eq!(response.student_statstical_models.len(), 7);
+    assert_eq!(response.student_grade_details.len(), 16);
+}
+
+#[tokio::test]
+async fn join_class_ids_wraps_every_id_in_single_quotes() {
+    let joined =
+        AnalyticsRequest::join_class_ids(&["c1".to_owned(), "c2".to_owned(), "c3".to_owned()]);
+    assert_eq!(joined, "'c1','c2','c3'");
+    assert_eq!(AnalyticsRequest::join_class_ids(&[]), "");
 }
 
 #[tokio::test]

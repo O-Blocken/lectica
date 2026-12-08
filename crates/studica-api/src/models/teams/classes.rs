@@ -57,6 +57,10 @@ pub struct StudentOperationResponse {
     pub classes_and_students: Vec<TeamsClass>,
     #[serde(default, rename = "totalClassIds", deserialize_with = "null_default")]
     pub total_class_ids: Vec<TeamsClass>,
+    /// The school term(s) the classes belong to (`totalTerm` on the wire), i.e. the school-year
+    /// range. The sibling `Term` key was `null` in the capture and is not consumed.
+    #[serde(default, rename = "totalTerm", deserialize_with = "null_default")]
+    pub total_term: Vec<TeamsTerm>,
     #[serde(default, rename = "UserProfile")]
     pub user_profile: Option<UserProfile>,
     /// `EventCount` is a bare integer here (and a list on CalandersFunction).
