@@ -8,6 +8,7 @@ pub mod mitid;
 pub mod srp;
 pub mod state;
 pub mod studica;
+pub mod teams;
 pub mod tls;
 
 use std::net::SocketAddr;
@@ -152,12 +153,22 @@ pub fn build_router(state: SharedState) -> Router {
             "/api-xprs-basis/PublishedExamsForStudent",
             get(studica::published_exams_for_student),
         )
+        // Microsoft Entra device-code flow and the Teams web app/API
+        .route(
+            "/{tenant}/oauth2/v2.0/devicecode",
+            post(teams::device_code),
+        )
+        .route("/{tenant}/oauth2/v2.0/token", post(teams::token))
+        .route("/index.html", get(teams::app_index))
+        .route("/main.fake123.bundle.js", get(teams::app_bundle))
+        .route("/api/{function_name}", post(teams::api))
         // Local control endpoints
         .route("/_fake/approve", post(control::approve))
         .route("/_fake/reject", post(control::reject))
         .route("/_fake/mutate", post(control::mutate))
         .route("/_fake/bot-check", post(control::bot_check))
         .route("/_fake/expire-tokens", post(control::expire_tokens))
+        .route("/_fake/microsoft/{action}", post(teams::control))
         .with_state(state)
 }
 

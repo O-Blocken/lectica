@@ -51,6 +51,11 @@ While `fake-studica` is running, you can control it either from the terminal (ty
 | `+` | `POST /_fake/mutate?kind=add` | Append a new synthetic lesson to the session plan. |
 | `b` | `POST /_fake/bot-check` | Toggle (or set with `?enabled=true\|false`) a 302 redirect to `https://security-check.stil.dk/challenge`. |
 | `x` | `POST /_fake/expire-tokens?refresh=true` | Invalidate active access tokens (and refresh tokens when `refresh=true`) to trigger `401` and `invalid_grant`. |
+| — | `POST /_fake/microsoft/approve` | Approve the latest pending Entra device-code request. |
+| — | `POST /_fake/microsoft/decline` | Decline the latest pending Entra device-code request. |
+| — | `POST /_fake/microsoft/block` | Return an AADSTS53003-style Conditional Access refusal. |
+| — | `POST /_fake/microsoft/expire` | Expire the latest device code (`expired_token`). |
+| — | `POST /_fake/microsoft/rotate-key` | Rotate the served Teams function key to exercise client rediscovery. |
 | `q` | — | Shut down cleanly. |
 
 ## What `fake-studica` covers
@@ -64,7 +69,11 @@ While `fake-studica` is running, you can control it either from the terminal (ty
    - Session load (`GET`), user identification (`PUT`; rejects empty or `"unknown"` with `control.identity_not_found`), `/next`, `init-auth`, and long-polling `/mitid-code-app-state-notifier/poll` (`channel_validation_tqr` -> `channel_verified` -> `OK` with `payload.response` and `payload.responseSignature`, plus `timeout` while waiting).
    - Real server-side 4096-bit MitID SRP-6a (`init`), constant-time verification of `m1` and the `flowValueProof` HMAC (`prove`), AES-256-GCM (16-byte IV) decryption and verification of `encAuth` against `responseSignature` (`verify`), and finalization (`PUT .../finalization` returning `authorizationCode`). Reuses `mitid-auth`'s public modulus and crypto helpers.
 4. **Studica API (`app.studica.dk`)**
-   - Serves `AvailableSchools`, `AuthorizationClaims`, `StudentProfileForStudent`, `SessionPlan` (with `startDate`/`endDate` filtering), `EmployeeNames`, `MultipleSchoolHourEntryStartAndEndTimes`, and `RoomDesignations` directly from the anonymised JSON in [`fixtures/`](../fixtures/), requiring a valid `Authorization: Bearer <access_token>` header.
+   - Serves `AvailableSchools`, `AuthorizationClaims`, `StudentProfileForStudent`, `SessionPlan` (with `startDate`/`endDate` filtering), `EmployeeNames`, `MultipleSchoolHourEntryStartAndEndTimes`, and `RoomDesignations` directly from the anonymised JSON in [`fixtures/`](../fixtures/), requiring a valid `Authorization: Bearer <access-token>` header.
+5. **Microsoft Entra + Studica Teams**
+   - `POST /{tenant}/oauth2/v2.0/devicecode` and `/token` simulate the device-code grant, authorization-pending/slow-down polls, approval, decline, expiry, AADSTS53003 Conditional Access, refresh-token rotation and invalidated refresh tokens. `/_fake/microsoft/{approve|decline|block|expire|rotate-key}` controls the flow.
+   - `/index.html` references an unquoted `main.<hash>.bundle.js` script; the synthetic bundle carries the same `CopyTopic` constant pattern the real function-key scraper extracts. `/api/{StudentOperation|StudentAssignments|CalandersFunction|Topic|StudentStatisticalAnalytics}` serves the corresponding existing `fixtures/teams-*.json` payload after validating a live fake bearer, current `x-functions-key` and `<school-code>` school header (`401` for an invalid bearer, `403` for key/school mismatch).
+   - The tests drive the real Entra auth client, runtime key discovery, Teams API client and `TeamsSource` against loopback, including mapped assignments/homework/absence/grades, Microsoft 401 mapping, stale-key rediscovery and auth-control scenarios.
 
 ## Wire-shape notes
 
@@ -80,4 +89,4 @@ Sanitised captures sometimes replace redacted JSON objects with plain strings. W
 cargo test -p fake-studica
 ```
 
-The integration suite in `tools/fake-studica/tests/end_to_end.rs` drives `mitid_auth::StudicaLogin` (with the real `ReqwestTransport`), `studica_api::auth::OAuthClient`, `studica_api::StudicaClient`, and `studica_core::StudicaSource` against live loopback instances of `fake-studica`, covering the full login flow, PKCE rejection, refresh rotation, schedule diffing on `/_fake/mutate`, manual `/_fake/approve` and `/_fake/reject`, token expiry, and STIL bot-check redirects.
+The integration suite in `tools/fake-studica/tests/` drives `mitid_auth::StudicaLogin` (with the real `ReqwestTransport`), `studica_api::auth::OAuthClient`, `studica_api::StudicaClient`, `studica_core::StudicaSource`, the real Teams device-code auth/client and `TeamsSource` against loopback. Teams coverage verifies Entra pending/slow-down/approval, refresh rotation, decline/expiry/Conditional Access, function-key scraping from the synthetic bundle, fixture-backed assignment/homework/absence/grade mapping, a Microsoft `401` becoming `SourceError::MicrosoftUnauthorized`, and a stale-key `403` recovering by rediscovering the bundle key. No Microsoft, Studica or KMD host is contacted by these tests.

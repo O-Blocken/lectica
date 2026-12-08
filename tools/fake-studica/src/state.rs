@@ -70,6 +70,11 @@ impl SharedState {
                 auth_codes: HashMap::new(),
                 access_tokens: HashSet::new(),
                 refresh_tokens: HashMap::new(),
+                microsoft_device_codes: HashMap::new(),
+                latest_microsoft_device_code: None,
+                microsoft_access_tokens: HashSet::new(),
+                microsoft_refresh_tokens: HashMap::new(),
+                teams_function_key: "fake-teams-function-key-0123456789abcdef".to_owned(),
                 mitid_sessions: HashMap::new(),
                 authenticators: HashMap::new(),
                 ticket_to_authenticator: HashMap::new(),
@@ -97,6 +102,11 @@ pub struct FakeState {
     pub auth_codes: HashMap<String, AuthCodeRecord>,
     pub access_tokens: HashSet<String>,
     pub refresh_tokens: HashMap<String, RefreshTokenRecord>,
+    pub microsoft_device_codes: HashMap<String, MicrosoftDeviceCodeRecord>,
+    pub latest_microsoft_device_code: Option<String>,
+    pub microsoft_access_tokens: HashSet<String>,
+    pub microsoft_refresh_tokens: HashMap<String, bool>,
+    pub teams_function_key: String,
     pub mitid_sessions: HashMap<String, MitIdSession>,
     pub authenticators: HashMap<String, AuthenticatorSession>,
     pub ticket_to_authenticator: HashMap<String, String>,
@@ -131,6 +141,20 @@ pub struct AuthCodeRecord {
 pub struct RefreshTokenRecord {
     pub client_id: String,
     pub valid: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MicrosoftDeviceStatus {
+    Pending,
+    Approved,
+    Declined,
+    Blocked,
+    Expired,
+}
+
+pub struct MicrosoftDeviceCodeRecord {
+    pub status: MicrosoftDeviceStatus,
+    pub token_polls: usize,
 }
 
 #[derive(Clone)]
