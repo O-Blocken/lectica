@@ -535,6 +535,134 @@ async fn a_stale_function_key_is_rediscovered_once_on_401() {
     assert!(matches!(error, TeamsError::Unauthorized));
 }
 
+#[test]
+fn student_identity_roster_and_statistics_debug_output_is_redacted() {
+    use studica_api::models::teams::assignments::Assignment;
+    use studica_api::models::teams::classes::{TeamsClass, UserProfile};
+    use studica_api::models::teams::common::TeamsPerson;
+    use studica_api::models::teams::homework::{CompletedHomework, MemberInfo};
+
+    let person = TeamsPerson {
+        id: "SENTINEL-STUDENT-ID".into(),
+        display_name: "SENTINEL-STUDENT-NAME".into(),
+        ..TeamsPerson::default()
+    };
+    let mut class = TeamsClass::default();
+    class.students.push(person);
+    let rendered = format!("{:?}", class);
+    assert!(!rendered.contains("SENTINEL-STUDENT-ID"));
+    assert!(!rendered.contains("SENTINEL-STUDENT-NAME"));
+    let profile: UserProfile = serde_json::from_value(json!({
+        "id": "SENTINEL-PROFILE-ID", "displayName": "SENTINEL-PROFILE-NAME"
+    }))
+    .expect("user profile");
+    let rendered = format!("{:?}", profile);
+    assert!(!rendered.contains("SENTINEL-PROFILE-ID"));
+    assert!(!rendered.contains("SENTINEL-PROFILE-NAME"));
+    let completed = CompletedHomework {
+        student_ids: vec!["SENTINEL-COMPLETED-STUDENT".into()],
+        ..CompletedHomework::default()
+    };
+    assert!(!format!("{completed:?}").contains("SENTINEL-COMPLETED-STUDENT"));
+    assert!(
+        !format!(
+            "{:?}",
+            MemberInfo {
+                id: "SENTINEL-MEMBER-ID"
+            }
+        )
+        .contains("SENTINEL-MEMBER-ID")
+    );
+
+    let assignment: Assignment = serde_json::from_value(json!({
+        "id": "assignment", "groups": [{
+            "students": [{"id": "SENTINEL-GROUP-STUDENT"}],
+            "gradeAssigned": {"grade": 12},
+            "studentHandin": {"comment": "SENTINEL-HANDIN-COMMENT"}
+        }]
+    }))
+    .expect("assignment DTO");
+    let rendered = format!("{assignment:?}");
+    assert!(!rendered.contains("SENTINEL-GROUP-STUDENT"));
+    assert!(!rendered.contains("SENTINEL-HANDIN-COMMENT"));
+    assert!(!rendered.contains("Some(12)"));
+
+    let stats: AnalyticsResponse = serde_json::from_value(json!({
+        "studentStatsticalModels": [{
+            "studentId": "SENTINEL-ABSENCE-ID",
+            "absences": [{"studentId": "SENTINEL-ABSENCE-ROW", "absenceInPercent": "42"}]
+        }],
+        "studentGradeDetails": [{
+            "gradeDetails": [{"grade": "SENTINEL-GRADE", "comment": "SENTINEL-COMMENT"}]
+        }]
+    }))
+    .expect("statistics DTO");
+    let rendered = format!("{stats:?}");
+    for value in [
+        "SENTINEL-ABSENCE-ID",
+        "SENTINEL-ABSENCE-ROW",
+        "SENTINEL-GRADE",
+        "SENTINEL-COMMENT",
+    ] {
+        assert!(!rendered.contains(value), "Debug exposed {value}");
+    }
+}
+
+#[tokio::test]
+async fn function_key_discovery_rejects_cross_origin_bundle_urls() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/index.html"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"<script src="https://other.invalid/main.attacker.bundle.js"></script>"#,
+        ))
+        .mount(&server)
+        .await;
+    let client = reqwest::Client::new();
+    let error = studica_api::teams::function_key::discover(
+        &client,
+        &server.uri().parse().expect("app origin"),
+    )
+    .await
+    .expect_err("cross-origin bundle must be rejected");
+    assert!(matches!(error, TeamsError::FunctionKeyNotFound));
+    assert_eq!(server.received_requests().await.expect("requests").len(), 1);
+}
+
+#[tokio::test]
+async fn persistent_forbidden_after_key_refresh_is_not_unauthorized() {
+    let server = MockServer::start().await;
+    mock_function_key(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentOperation"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let client = teams_client(&server).await;
+    let body = StudentOperationBody {
+        entity_id: STUDILY_SCHEDULE_ENTITY_ID,
+        startdate: "2026-08-01T00:00:00Z",
+        enddate: "2027-07-31T23:59:59Z",
+        classids: &[],
+        total_class_ids: &[],
+    };
+    let error = client
+        .student_operation(&body)
+        .await
+        .expect_err("forbidden");
+    assert!(matches!(error, TeamsError::Http { status: 403, .. }));
+    assert_eq!(
+        server
+            .received_requests()
+            .await
+            .expect("requests")
+            .iter()
+            .filter(|request| request.url.path() == "/index.html")
+            .count(),
+        2
+    );
+}
+
 #[tokio::test]
 async fn status_mapping_is_typed() {
     let server = MockServer::start().await;

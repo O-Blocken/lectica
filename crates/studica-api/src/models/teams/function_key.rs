@@ -21,39 +21,9 @@ pub const KEY_MODULE_PATTERN: &str = r#"const [a-zA-Z_$]+="([^"]{20,})",[a-zA-Z_
 /// Minimum length of a plausible functions key.
 pub const MIN_KEY_LENGTH: usize = 20;
 
-/// Resolves the absolute URL of the main bundle given its path from the page, against the app
-/// origin the page came from (a test server or the production SPA).
-pub fn bundle_url(app_origin: &str, bundle_path: &str) -> String {
-    if bundle_path.starts_with("http://") || bundle_path.starts_with("https://") {
-        return bundle_path.to_owned();
-    }
-    format!(
-        "{}/{}",
-        app_origin.trim_end_matches('/'),
-        bundle_path.trim_start_matches('/')
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn bundle_urls_are_absolute_or_resolved_against_the_page_origin() {
-        use crate::models::teams::TEAMS_APP_ORIGIN;
-        assert_eq!(
-            bundle_url(TEAMS_APP_ORIGIN, "main.abc123.bundle.js"),
-            "https://studicamsteamapp.azurewebsites.net/main.abc123.bundle.js"
-        );
-        assert_eq!(
-            bundle_url("http://127.0.0.1:9999", "/main.abc123.bundle.js"),
-            "http://127.0.0.1:9999/main.abc123.bundle.js"
-        );
-        assert_eq!(
-            bundle_url(TEAMS_APP_ORIGIN, "https://other.example/main.bundle.js"),
-            "https://other.example/main.bundle.js"
-        );
-    }
 
     #[test]
     fn key_module_pattern_matches_the_reference_shape() {

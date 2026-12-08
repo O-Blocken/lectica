@@ -1,12 +1,23 @@
 //! DTOs shared between the Teams endpoints: people, terms, topics, attachments, hand-ins, grades.
 
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use super::{assignments::Assignment, homework::HomeWork};
 use crate::models::null_default;
 
+macro_rules! redacted_debug {
+    ($type:ty) => {
+        impl fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(concat!(stringify!($type), "(<redacted>)"))
+            }
+        }
+    };
+}
+
 /// A person as the Teams API echoes it (student roster, teacher list, hand-in groups).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TeamsPerson {
     #[serde(
         default,
@@ -28,6 +39,7 @@ pub struct TeamsPerson {
     )]
     pub user_principal_name: Option<String>,
 }
+redacted_debug!(TeamsPerson);
 
 /// A school term attached to a class.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -109,7 +121,7 @@ pub struct TeamsTopic {
 ///
 /// `url` values are download links the app must never persist or log; the field exists so callers
 /// can open an attachment, not to be stored.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Default, Deserialize)]
 pub struct TeamsAttachment {
     #[serde(default, deserialize_with = "null_default")]
     pub id: String,
@@ -127,7 +139,7 @@ pub struct TeamsAttachment {
 
 /// A hand-in or teacher-feedback record on an assignment group.
 /// `PartialEq` only: attachments carry `f64` sizes.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Default, Deserialize)]
 pub struct TeamsHandin {
     #[serde(default, rename = "dateTime")]
     pub date_time: Option<String>,
@@ -147,13 +159,17 @@ pub struct TeamsHandin {
 }
 
 /// A grade posted on an assignment group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 pub struct TeamsGrade {
     #[serde(default)]
     pub grade: Option<i64>,
     #[serde(default, rename = "gradeType")]
     pub grade_type: Option<i64>,
 }
+
+redacted_debug!(TeamsAttachment);
+redacted_debug!(TeamsHandin);
+redacted_debug!(TeamsGrade);
 
 /// A calendar/lesson event (inside Topic bundles and the `Events` list).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]

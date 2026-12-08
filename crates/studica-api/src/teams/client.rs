@@ -285,7 +285,10 @@ impl TeamsClient {
     {
         let key = self.cached_function_key().await?;
         let first = self.send_once(endpoint, &key, &decorate).await;
-        if !matches!(first, Err(TeamsError::Unauthorized)) {
+        if !matches!(
+            first,
+            Err(TeamsError::Unauthorized | TeamsError::Http { status: 403, .. })
+        ) {
             return first;
         }
         tracing::debug!(
@@ -416,7 +419,7 @@ async fn decode_teams_response(
     endpoint: &'static str,
 ) -> Result<Vec<u8>, TeamsError> {
     let status = response.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+    if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(TeamsError::Unauthorized);
     }
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {

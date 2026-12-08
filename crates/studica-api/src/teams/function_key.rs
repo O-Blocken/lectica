@@ -12,7 +12,7 @@ use url::Url;
 use crate::error::NetworkErrorKind;
 use crate::models::teams::function_key::{
     BUNDLE_SUFFIX, FUNCTION_KEY_BUNDLE, FUNCTION_KEY_PAGE, KEY_MODULE_MARKER, MAIN_BUNDLE_MARKER,
-    MIN_KEY_LENGTH, bundle_url,
+    MIN_KEY_LENGTH,
 };
 use crate::teams::error::TeamsError;
 
@@ -42,21 +42,43 @@ impl fmt::Debug for FunctionKey {
 /// Fetches `index.html`, follows its unquoted `src=main.<hash>.bundle.js` reference and extracts
 /// the functions key from the bundle.
 pub async fn discover(http: &reqwest::Client, app_origin: &Url) -> Result<FunctionKey, TeamsError> {
+    if !is_secure_origin(app_origin) {
+        return Err(TeamsError::FunctionKeyNotFound);
+    }
     let page_url = app_origin
         .join(FUNCTION_KEY_PAGE.trim_start_matches('/'))
         .map_err(|_| build_error())?;
     let page = fetch_text(http, &page_url, FUNCTION_KEY_PAGE, MAX_PAGE_BYTES).await?;
     let bundle_path = find_main_bundle(&page).ok_or(TeamsError::FunctionKeyNotFound)?;
-    let bundle = fetch_text(
-        http,
-        &Url::parse(&bundle_url(app_origin.as_str(), &bundle_path)).map_err(|_| build_error())?,
-        FUNCTION_KEY_BUNDLE,
-        MAX_BUNDLE_BYTES,
-    )
-    .await?;
+    let bundle_url = app_origin.join(&bundle_path).map_err(|_| build_error())?;
+    if !is_same_secure_origin(app_origin, &bundle_url) {
+        return Err(TeamsError::FunctionKeyNotFound);
+    }
+    let bundle = fetch_text(http, &bundle_url, FUNCTION_KEY_BUNDLE, MAX_BUNDLE_BYTES).await?;
     extract_key(&bundle)
         .map(FunctionKey)
         .ok_or(TeamsError::FunctionKeyNotFound)
+}
+
+fn is_same_secure_origin(app_origin: &Url, bundle_url: &Url) -> bool {
+    is_secure_origin(app_origin)
+        && is_secure_origin(bundle_url)
+        && app_origin.origin() == bundle_url.origin()
+}
+
+fn is_secure_origin(url: &Url) -> bool {
+    (url.scheme() == "https" || (url.scheme() == "http" && is_loopback_host(url.host_str())))
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    host.is_some_and(|host| {
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|address| address.is_loopback())
+    })
 }
 
 fn build_error() -> TeamsError {
@@ -287,6 +309,26 @@ mod tests {
         r#"const a="0123456789abcdef0123456789AB",l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#,
         ",u=9;",
     );
+
+    #[test]
+    fn discovered_bundle_must_stay_on_secure_configured_origin() {
+        let origin = Url::parse("https://app.example.test").expect("origin");
+        let same_origin = origin
+            .join("/main.hash.bundle.js")
+            .expect("relative bundle");
+        let other_host = Url::parse("https://other.example.test/main.hash.bundle.js").expect("URL");
+        let downgrade = Url::parse("http://app.example.test/main.hash.bundle.js").expect("URL");
+        assert!(is_same_secure_origin(&origin, &same_origin));
+        assert!(!is_same_secure_origin(&origin, &other_host));
+        assert!(!is_same_secure_origin(&origin, &downgrade));
+    }
+
+    #[test]
+    fn insecure_non_loopback_app_origin_is_rejected() {
+        let origin = Url::parse("http://app.example.test").expect("origin");
+        let bundle = origin.join("main.hash.bundle.js").expect("bundle");
+        assert!(!is_same_secure_origin(&origin, &bundle));
+    }
 
     #[test]
     fn extract_key_finds_the_default_constant() {

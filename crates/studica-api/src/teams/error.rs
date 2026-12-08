@@ -13,8 +13,8 @@ use crate::error::{DecodeError, NetworkErrorKind};
 /// Errors returned by the Teams auth flow, function-key discovery and Teams API client.
 #[derive(Debug, Error)]
 pub enum TeamsError {
-    /// The Microsoft session is missing or expired (HTTP 401/403 that a function-key refresh did
-    /// not repair, or `invalid_grant` on refresh). Callers pause Teams syncing and re-authenticate.
+    /// The Microsoft session is missing or expired (HTTP 401 that a function-key refresh did not
+    /// repair, or `invalid_grant` on refresh). Callers pause Teams syncing and re-authenticate.
     #[error("the Microsoft session is unauthorized")]
     Unauthorized,
     /// The device code expired before the user finished signing in.

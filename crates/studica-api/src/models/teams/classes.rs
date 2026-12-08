@@ -2,12 +2,12 @@
 //!
 //! StudentOperation returns every class of the school year (with rosters and topics) for a fixed
 //! `entityId` marker; ClassFunction re-queries the same class objects for one window. The shared
-//! [`TeamsClass`] DTO is deserialized from both responses and serialized back into the
-//! CalandersFunction/ClassFunction/Topic request bodies, where the web app echoes the classes it
-//! previously received.
+//! [`TeamsClass`] DTO is deserialized from both responses; CalandersFunction uses a separate
+//! privacy-minimal class request shape without roster or teacher identities.
 
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use super::assignments::Assignment;
 use super::common::{TeamsPerson, TeamsTerm, TeamsTopic};
@@ -68,7 +68,7 @@ pub struct StudentOperationResponse {
     pub event_count: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct UserProfile {
     #[serde(default, deserialize_with = "null_default")]
     pub id: String,
@@ -90,6 +90,12 @@ pub struct UserProfile {
     pub locale: Option<String>,
 }
 
+impl fmt::Debug for UserProfile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("UserProfile(<redacted>)")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ClassFunctionResponse {
     #[serde(
@@ -102,10 +108,10 @@ pub struct ClassFunctionResponse {
 
 /// One class ("team") with its roster, topics and, in responses, its assignments and homeworks.
 ///
-/// Serialize emits exactly the field set the web app echoes into CalandersFunction/ClassFunction
-/// requests; the response-only lists are skipped. `PartialEq` only: assignments carry attachment
-/// sizes as `f64`.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// `TeamsClass` is the response DTO for class bootstrap data; ClassFunction/Topic retain the
+/// captured echoed shape. CalandersFunction uses [`super::homework::CalendarsClass`] instead.
+/// `PartialEq` only: assignments carry attachment sizes as `f64`.
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TeamsClass {
     #[serde(default, deserialize_with = "null_default")]
     pub id: String,
@@ -175,6 +181,12 @@ pub struct TeamsClass {
         skip_serializing
     )]
     pub home_works: Vec<HomeWork>,
+}
+
+impl fmt::Debug for TeamsClass {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("TeamsClass(<redacted>)")
+    }
 }
 
 pub(crate) fn student_operation_endpoint() -> Endpoint<'static, ()> {

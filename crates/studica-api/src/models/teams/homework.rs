@@ -6,8 +6,8 @@
 
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
-use super::classes::TeamsClass;
 use super::common::{TeamsAttachment, TeamsPerson, TeamsTopic};
 use crate::models::Endpoint;
 use crate::models::null_default;
@@ -17,9 +17,43 @@ const CALENDARS_FUNCTION: &str = "/api/CalandersFunction";
 /// `RequestType` value the web app sends for the lesson/homework window.
 pub const REQUEST_TYPE_LESSONS_BY_PAGING: &str = "LessonsByPaging";
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct MemberInfo<'a> {
     pub id: &'a str,
+}
+
+impl fmt::Debug for MemberInfo<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("MemberInfo(<redacted>)")
+    }
+}
+
+/// Privacy-minimal class shape echoed in the CalandersFunction request.
+/// Roster and teacher identities are intentionally excluded.
+#[derive(Debug, Clone, Serialize)]
+pub struct CalendarsClass<'a> {
+    pub id: &'a str,
+    #[serde(rename = "displayName", skip_serializing_if = "str::is_empty")]
+    pub display_name: &'a str,
+    #[serde(rename = "docType", skip_serializing_if = "Option::is_none")]
+    pub doc_type: Option<&'a str>,
+    #[serde(rename = "parentId", skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<&'a str>,
+    #[serde(rename = "externalId", skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<&'a str>,
+    #[serde(
+        rename = "studicaSubjectCourseId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub studica_subject_course_id: Option<&'a str>,
+    #[serde(
+        rename = "StudicaExpectedImmersionTime",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_immersion_time: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub term: Option<&'a super::common::TeamsTerm>,
+    pub topics: &'a [super::common::TeamsTopic],
 }
 
 /// The CalandersFunction request body.
@@ -30,7 +64,7 @@ pub struct CalendarsRequest<'a> {
     #[serde(rename = "Memberinfo")]
     pub memberinfo: MemberInfo<'a>,
     #[serde(rename = "ClassIds")]
-    pub class_ids: &'a [TeamsClass],
+    pub class_ids: &'a [CalendarsClass<'a>],
     #[serde(rename = "StartDateTime")]
     pub start_date_time: &'a str,
     #[serde(rename = "EndDateTime")]
@@ -156,12 +190,18 @@ pub struct HomeworkCitation {
 }
 
 /// Per-class record of which homeworks the current student has completed.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct CompletedHomework {
     #[serde(default, rename = "homeworkId", deserialize_with = "null_default")]
     pub homework_id: String,
     #[serde(default, rename = "studentIds", deserialize_with = "null_default")]
     pub student_ids: Vec<String>,
+}
+
+impl fmt::Debug for CompletedHomework {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("CompletedHomework(<redacted>)")
+    }
 }
 
 pub(crate) fn calendars_endpoint() -> Endpoint<'static, ()> {

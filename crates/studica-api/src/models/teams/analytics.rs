@@ -2,6 +2,7 @@
 
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::models::Endpoint;
 use crate::models::null_default;
@@ -11,9 +12,19 @@ const STUDENT_STATISTICAL_ANALYTICS: &str = "/api/StudentStatisticalAnalytics";
 /// `ActionType` value the web app sends for the student statistics.
 pub const ANALYTICS_ACTION_GET: &str = "Get";
 
+macro_rules! redacted_debug {
+    ($type:ty) => {
+        impl fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(concat!(stringify!($type), "(<redacted>)"))
+            }
+        }
+    };
+}
+
 /// The StudentStatisticalAnalytics request body. `classIds` is one comma-separated string whose
 /// ids are wrapped in literal single quotes, exactly as the web app builds it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct AnalyticsRequest<'a> {
     #[serde(rename = "ActionType")]
     pub action_type: &'static str,
@@ -27,6 +38,12 @@ pub struct AnalyticsRequest<'a> {
     pub class_end_date: &'a str,
 }
 
+impl fmt::Debug for AnalyticsRequest<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AnalyticsRequest(<redacted>)")
+    }
+}
+
 impl AnalyticsRequest<'_> {
     /// Builds the quoted, comma-separated `classIds` string from plain class ids.
     pub fn join_class_ids(ids: &[String]) -> String {
@@ -37,7 +54,7 @@ impl AnalyticsRequest<'_> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 pub struct AnalyticsResponse {
     #[serde(default, rename = "avgGrades", deserialize_with = "null_default")]
     pub avg_grades: i64,
@@ -77,7 +94,7 @@ pub struct AnalyticsResponse {
     pub student_grade_details: Vec<StudentGradeDetail>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 pub struct StudentStatisticalModel {
     #[serde(default, rename = "classId", deserialize_with = "null_default")]
     pub class_id: String,
@@ -118,7 +135,7 @@ pub struct StudentStatisticalModel {
     pub absences: Vec<Absence>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct Absence {
     #[serde(default, rename = "absenceInHours")]
     pub absence_in_hours: Option<String>,
@@ -140,7 +157,7 @@ pub struct Absence {
     pub student_id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct StudentGradeDetail {
     #[serde(default, rename = "subjectCourseId")]
     pub subject_course_id: Option<String>,
@@ -154,7 +171,7 @@ pub struct StudentGradeDetail {
     pub grades_history: Vec<GradeEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct GradeEntry {
     #[serde(default)]
     pub grade: Option<String>,
@@ -169,6 +186,12 @@ pub struct GradeEntry {
     #[serde(default, rename = "markTypeDescription")]
     pub mark_type_description: Option<String>,
 }
+
+redacted_debug!(AnalyticsResponse);
+redacted_debug!(StudentStatisticalModel);
+redacted_debug!(Absence);
+redacted_debug!(StudentGradeDetail);
+redacted_debug!(GradeEntry);
 
 pub(crate) fn analytics_endpoint() -> Endpoint<'static, ()> {
     Endpoint::new(
