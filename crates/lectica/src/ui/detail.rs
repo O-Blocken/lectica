@@ -3,6 +3,7 @@
 //! dimmed area dismisses it; while it is open the rest of the window is inert. All wording
 //! comes from the message catalogs.
 
+use super::assignments::due_line;
 use super::changes::{describe, when_detected};
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, badge, eyebrow_at, glyph, icon_button, muted_badge, rule};
@@ -10,7 +11,7 @@ use crate::app::App;
 use crate::i18n::{self, I18n, k};
 use crate::timeline::{self, Marks};
 use rune::{El, ScrollSpec, col, el, row, text};
-use studica_core::model::Lesson;
+use studica_core::model::{Homework, Lesson};
 
 pub const PANEL_W: f32 = 380.0;
 pub const CLOSE_SIZE: f32 = 32.0;
@@ -169,15 +170,24 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         },
     );
 
+    let linked: Vec<&Homework> = s
+        .homework
+        .iter()
+        .filter(|h| h.lesson_id.as_ref() == Some(&lesson.id))
+        .collect();
     let homework = section(
         t,
         &i18n::t(tr, k::LESSON_HOMEWORK),
-        if lesson.has_homework {
+        if !linked.is_empty() {
+            homework_list(s, t, &linked)
+        } else if lesson.has_homework {
             row()
                 .gap(space::S2)
                 .child(glyph(Glyph::Book, 15.0, t.homework_text))
                 .child(
                     col()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .gap(2.0)
                         .child(
                             text(i18n::t(tr, k::DETAIL_HOMEWORK_ATTACHED))
@@ -187,7 +197,8 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
                         .child(
                             text(i18n::t(tr, k::DETAIL_HOMEWORK_PENDING))
                                 .font(ty::sm(400.0))
-                                .color(t.text_secondary),
+                                .color(t.text_secondary)
+                                .wrap(),
                         ),
                 )
         } else {
@@ -255,6 +266,69 @@ fn fact(tr: &I18n, t: &Theme, label: &str, value: String, g: Glyph) -> El {
                 .font(ty::base(500.0))
                 .color(t.text_primary),
         )
+}
+
+/// The homework linked to the lesson: its text, whether it is done and when it is due.
+fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
+    let tr = s.tr();
+    let mut list = col().role("list").w_full().gap(space::S3);
+    for (i, h) in items.iter().enumerate() {
+        let (status, ink, g, g_ink) = if h.completed {
+            (
+                i18n::t(tr, k::ASSIGNMENTS_STATUS_DONE),
+                t.status_added_text,
+                Glyph::CheckCircle,
+                t.status_added_text,
+            )
+        } else {
+            (
+                i18n::t(tr, k::ASSIGNMENTS_STATUS_TODO),
+                t.homework_text,
+                Glyph::Book,
+                t.homework_text,
+            )
+        };
+        let due = h.due.map(|due| due_line(tr, s.now, Some(due)));
+        let mut meta = row()
+            .gap(space::S2)
+            .center_y()
+            .child(text(status.clone()).font(ty::sm(600.0)).color(ink));
+        if let Some(due) = &due {
+            meta = meta.child(
+                text(format!("· {due}"))
+                    .font(ty::sm(400.0))
+                    .color(t.text_secondary)
+                    .wrap(),
+            );
+        }
+        list = list.child(
+            row()
+                .key(format!("detail/homework/{i}"))
+                .role("listitem")
+                .label(match &due {
+                    Some(due) => format!("{}. {status}. {due}", h.text),
+                    None => format!("{}. {status}", h.text),
+                })
+                .w_full()
+                .gap(space::S2)
+                .child(el().a11y_hidden().child(glyph(g, 15.0, g_ink)))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(h.text.clone())
+                                .a11y_hidden()
+                                .font(ty::base(400.0))
+                                .color(t.text_primary)
+                                .wrap(),
+                        )
+                        .child(meta.a11y_hidden()),
+                ),
+        );
+    }
+    list
 }
 
 fn section(t: &Theme, title: &str, content: El) -> El {

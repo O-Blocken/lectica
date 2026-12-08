@@ -5,9 +5,9 @@
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{
-    ButtonKind, Glyph, button, eyebrow, glyph, rule, segment, segmented, toggle_row,
+    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented, toggle_row,
 };
-use crate::app::{App, Mode, Session};
+use crate::app::{App, MicrosoftStatus, Mode, Session};
 use crate::i18n::{self, I18n, k};
 use crate::settings::LanguagePref;
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
@@ -73,6 +73,7 @@ pub fn settings(s: &App, t: &Theme) -> El {
             )],
         ))
         .child(session_section(s, tr, t))
+        .child(microsoft_section(s, tr, t))
         .child(about_section(tr, t));
 
     col()
@@ -230,6 +231,114 @@ fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
                 .gap(space::S4)
                 .child(info)
                 .child(sign_out),
+        ],
+    )
+}
+
+/// The school Microsoft account behind assignments and homework: its state in words and one
+/// action (Connect, Reconnect, Show code while a sign-in waits, Disconnect once connected).
+fn microsoft_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    let (status, detail, dot_color) = match (&s.microsoft, s.microsoft_expired) {
+        (MicrosoftStatus::SignedIn, _) => (
+            i18n::t(tr, k::SETTINGS_MS_CONNECTED),
+            i18n::t(tr, k::SETTINGS_MS_CONNECTED_DESC),
+            t.status_added,
+        ),
+        (MicrosoftStatus::AwaitingCode { .. }, _) => (
+            i18n::t(tr, k::SETTINGS_MS_PENDING),
+            i18n::t(tr, k::SETTINGS_MS_PENDING_DESC),
+            t.status_changed,
+        ),
+        (MicrosoftStatus::SignedOut, true) => (
+            i18n::t(tr, k::SETTINGS_MS_EXPIRED),
+            i18n::t(tr, k::SETTINGS_MS_EXPIRED_DESC),
+            t.status_changed,
+        ),
+        (MicrosoftStatus::SignedOut, false) => (
+            i18n::t(tr, k::SETTINGS_MS_SIGNED_OUT),
+            i18n::t(tr, k::SETTINGS_MS_SIGNED_OUT_DESC),
+            t.text_secondary,
+        ),
+    };
+    let action = match (&s.microsoft, s.microsoft_expired) {
+        (MicrosoftStatus::SignedIn, _) => button(
+            t,
+            "settings/microsoft",
+            &i18n::t(tr, k::SETTINGS_MS_DISCONNECT),
+            ButtonKind::Ghost,
+        )
+        .label(i18n::t(tr, k::SETTINGS_MS_DISCONNECT_LABEL))
+        .border(1.0, t.border_subtle)
+        .on_press(|s: &mut App| s.disconnect_microsoft()),
+        (MicrosoftStatus::AwaitingCode { .. }, _) => button(
+            t,
+            "settings/microsoft",
+            &i18n::t(tr, k::SETTINGS_MS_SHOW_CODE),
+            ButtonKind::Primary,
+        )
+        .label(i18n::t(tr, k::SETTINGS_MS_SHOW_CODE_LABEL))
+        .on_press(|s: &mut App| s.show_microsoft_code()),
+        (MicrosoftStatus::SignedOut, true) => button(
+            t,
+            "settings/microsoft",
+            &i18n::t(tr, k::SETTINGS_MS_RECONNECT),
+            ButtonKind::Primary,
+        )
+        .label(i18n::t(tr, k::SETTINGS_MS_RECONNECT_LABEL))
+        .on_press(|s: &mut App| s.connect_microsoft()),
+        (MicrosoftStatus::SignedOut, false) => button(
+            t,
+            "settings/microsoft",
+            &i18n::t(tr, k::SETTINGS_MS_CONNECT),
+            ButtonKind::Primary,
+        )
+        .label(i18n::t(tr, k::SETTINGS_MS_CONNECT_LABEL))
+        .on_press(|s: &mut App| s.connect_microsoft()),
+    };
+    let info = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(space::S3)
+        .center_y()
+        .child(glyph(Glyph::CheckSquare, 18.0, t.text_secondary))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    row()
+                        .gap(space::S2)
+                        .center_y()
+                        .child(dot(7.0, dot_color))
+                        .child(
+                            text(status)
+                                .key("settings/microsoft-status")
+                                .font(ty::base(600.0))
+                                .color(t.text_primary),
+                        ),
+                )
+                .child(
+                    text(detail)
+                        .font(ty::sm(400.0))
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        );
+    section(
+        t,
+        "microsoft",
+        &i18n::t(tr, k::SETTINGS_MICROSOFT),
+        vec![
+            row()
+                .w_full()
+                .min_h(52.0)
+                .px(space::S4)
+                .py(space::S3)
+                .center_y()
+                .gap(space::S4)
+                .child(info)
+                .child(action),
         ],
     )
 }
