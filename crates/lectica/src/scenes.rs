@@ -1,10 +1,12 @@
 //! Named headless scenes (`--scene <name>`): each starts from the deterministic demo state and
 //! applies one UI state, so snapshots and element-tree dumps are reproducible.
 
-use crate::app::{App, Mode, Session, View};
+use crate::app::{App, MicrosoftStatus, Mode, Session, View};
 use crate::demo;
+use crate::microsoft::MicrosoftSignInError;
 use crate::real::SchoolChoice;
 use crate::settings::LanguagePref;
+use crate::timeline;
 use crate::ui::login_flow::{DemoStep, LoginError};
 use jiff::civil::Date;
 use studica_core::model::{Lesson, LessonId, LessonStatus, TimeRange};
@@ -103,9 +105,107 @@ pub fn changes(s: &mut App) {
     s.set_view(View::Changes);
 }
 
+/// The school Microsoft account connected, with the synthetic demo hand-ins and homework.
+fn connected_with_work(s: &mut App) {
+    let work = demo::work(timeline::week_start(s.anchor), s.now);
+    s.assignments = work.assignments;
+    s.homework = work.homework;
+    s.microsoft = MicrosoftStatus::SignedIn;
+}
+
+/// Assignments & Homework with every group and status (overdue, today, week, upcoming, done).
 pub fn assignments(s: &mut App) {
     base(s);
+    connected_with_work(s);
     s.set_view(View::Assignments);
+}
+
+/// Hand-ins only, finished work hidden.
+pub fn assignments_open(s: &mut App) {
+    assignments(s);
+    s.assignment_filter = crate::ui::assignments::Filter::HandIns;
+    s.hide_done = true;
+}
+
+/// Never connected to Microsoft: explains why and offers to connect.
+pub fn assignments_empty_disconnected(s: &mut App) {
+    base(s);
+    s.set_view(View::Assignments);
+}
+
+/// Connected, nothing due.
+pub fn assignments_empty_connected(s: &mut App) {
+    base(s);
+    s.microsoft = MicrosoftStatus::SignedIn;
+    s.set_view(View::Assignments);
+}
+
+/// The Microsoft session ran out: reconnect.
+pub fn assignments_expired(s: &mut App) {
+    base(s);
+    s.microsoft_expired = true;
+    s.set_view(View::Assignments);
+}
+
+/// The session ran out while earlier work is still on screen.
+pub fn assignments_expired_with_work(s: &mut App) {
+    assignments(s);
+    s.microsoft = MicrosoftStatus::SignedOut;
+    s.microsoft_expired = true;
+}
+
+/// A sign-in code is waiting while the sheet is closed.
+pub fn assignments_pending(s: &mut App) {
+    microsoft_code(s);
+    s.ms.open = false;
+}
+
+/// The Microsoft sheet while the code is requested.
+pub fn microsoft_starting(s: &mut App) {
+    assignments_empty_disconnected(s);
+    s.ms.open = true;
+}
+
+/// The Microsoft sheet showing the device code: `HK4PXQ7NB` with 14:32 left of its lifetime.
+pub fn microsoft_code(s: &mut App) {
+    assignments_empty_disconnected(s);
+    s.microsoft = MicrosoftStatus::AwaitingCode {
+        user_code: "HK4PXQ7NB".to_owned(),
+        verification_uri: "https://login.microsoft.com/device".to_owned(),
+        expires_at: timeline::add_minutes(s.now, 15).unwrap_or(s.now)
+            - jiff::Span::new().seconds(28),
+    };
+    s.ms.open = true;
+    s.restart_countdown();
+}
+
+/// The Microsoft sheet after a failed sign-in of the given category.
+fn microsoft_failed(s: &mut App, error: MicrosoftSignInError) {
+    assignments_empty_disconnected(s);
+    s.microsoft_error = Some(error);
+    s.ms.open = true;
+}
+
+/// The school's policy blocks device sign-in.
+pub fn microsoft_error(s: &mut App) {
+    microsoft_failed(s, MicrosoftSignInError::Blocked);
+}
+
+/// Studica changed its Teams app.
+pub fn microsoft_error_update(s: &mut App) {
+    microsoft_failed(s, MicrosoftSignInError::FunctionKey);
+}
+
+/// The code expired before it was entered.
+pub fn microsoft_error_expired(s: &mut App) {
+    microsoft_failed(s, MicrosoftSignInError::Expired);
+}
+
+/// The Microsoft sheet after a successful sign-in.
+pub fn microsoft_connected(s: &mut App) {
+    assignments_empty_disconnected(s);
+    s.microsoft = MicrosoftStatus::SignedIn;
+    s.ms.open = true;
 }
 
 pub fn expired(s: &mut App) {
@@ -121,6 +221,13 @@ pub fn week_rail(s: &mut App) {
 
 pub fn settings(s: &mut App) {
     base(s);
+    s.open_settings();
+}
+
+/// Settings with the school Microsoft account connected.
+pub fn settings_microsoft(s: &mut App) {
+    base(s);
+    s.microsoft = MicrosoftStatus::SignedIn;
     s.open_settings();
 }
 
@@ -262,9 +369,28 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("detail", detail),
     ("changes", changes),
     ("assignments", assignments),
+    ("assignments-open", assignments_open),
+    (
+        "assignments-empty-disconnected",
+        assignments_empty_disconnected,
+    ),
+    ("assignments-empty-connected", assignments_empty_connected),
+    ("assignments-expired", assignments_expired),
+    (
+        "assignments-expired-with-work",
+        assignments_expired_with_work,
+    ),
+    ("assignments-pending", assignments_pending),
+    ("microsoft-starting", microsoft_starting),
+    ("microsoft-code", microsoft_code),
+    ("microsoft-error", microsoft_error),
+    ("microsoft-error-update", microsoft_error_update),
+    ("microsoft-error-expired", microsoft_error_expired),
+    ("microsoft-connected", microsoft_connected),
     ("expired", expired),
     ("week-rail", week_rail),
     ("settings", settings),
+    ("settings-microsoft", settings_microsoft),
     ("login-username", login_username),
     ("login-openapp", login_openapp),
     ("login-codeapp", login_codeapp),
