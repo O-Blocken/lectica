@@ -594,6 +594,8 @@ impl App {
     pub fn open_login(&mut self) {
         self.screen = Screen::Login;
         self.selected = None;
+        // The Microsoft sheet belongs to the signed-in app; a pending sign-in keeps running.
+        self.ms.open = false;
     }
 
     /// Jumps the scripted flow to `step`, through the same entry points real poll results use;
@@ -637,6 +639,14 @@ impl App {
         self.login = self.fresh_login();
         self.settings.clear_session_identity();
         self.session = Session::SignedOut;
+        // Signing out covers the school Microsoft account too: the backend drops its credential
+        // and the cached work, so the lists go at once.
+        self.microsoft = crate::app::MicrosoftStatus::SignedOut;
+        self.microsoft_error = None;
+        self.microsoft_expired = false;
+        self.ms.open = false;
+        self.assignments.clear();
+        self.homework.clear();
         self.view = View::Schedule;
         self.selected = None;
         self.screen = Screen::Login;

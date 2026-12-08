@@ -29,6 +29,11 @@ pub enum Glyph {
     SidebarCollapse,
     SidebarExpand,
     Info,
+    Paperclip,
+    Copy,
+    ExternalLink,
+    Check,
+    CheckCircle,
 }
 
 impl Glyph {
@@ -75,6 +80,17 @@ impl Glyph {
                 "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 3v18 M14 9l3 3-3 3"
             }
             Glyph::Info => "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 16v-4 M12 8h.01",
+            Glyph::Paperclip => {
+                "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+            }
+            Glyph::Copy => {
+                "M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+            }
+            Glyph::ExternalLink => {
+                "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3"
+            }
+            Glyph::Check => "M20 6L9 17l-5-5",
+            Glyph::CheckCircle => "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4L12 14.01l-3-3",
             Glyph::Phone => {
                 "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
             }
@@ -106,6 +122,15 @@ pub enum ButtonKind {
 
 /// A text button. Attach the handler with `.on_press(..)`.
 pub fn button(t: &Theme, key: &str, label: &str, kind: ButtonKind) -> El {
+    button_with(t, key, label, kind, None)
+}
+
+/// A text button with a leading glyph in the label's colour.
+pub fn button_icon(t: &Theme, key: &str, label: &str, kind: ButtonKind, g: Glyph) -> El {
+    button_with(t, key, label, kind, Some(g))
+}
+
+fn button_with(t: &Theme, key: &str, label: &str, kind: ButtonKind, g: Option<Glyph>) -> El {
     let (fill, hover, ink, border) = match kind {
         ButtonKind::Primary => (
             t.accent_solid,
@@ -120,7 +145,7 @@ pub fn button(t: &Theme, key: &str, label: &str, kind: ButtonKind) -> El {
             Color::TRANSPARENT,
         ),
     };
-    row()
+    let mut button = row()
         .key(key)
         .role("button")
         .label(label)
@@ -133,8 +158,11 @@ pub fn button(t: &Theme, key: &str, label: &str, kind: ButtonKind) -> El {
         .fill(fill)
         .border(1.0, border)
         .hover_fill(hover)
-        .press_fill(fill.mix(Color::BLACK, 0.15))
-        .child(text(label).font(ty::base(600.0)).color(ink))
+        .press_fill(fill.mix(Color::BLACK, 0.15));
+    if let Some(g) = g {
+        button = button.child(glyph(g, 15.0, ink));
+    }
+    button.child(text(label).font(ty::base(600.0)).color(ink))
 }
 
 /// A square icon-only button; the label is what assistive technology and tooltips read.
@@ -248,8 +276,13 @@ pub fn segment(t: &Theme, key: &str, label: &str, active: bool) -> El {
 /// The track that holds segments. It is one Tab stop (on the active segment); Left and Right
 /// move between the segments and select them, as a native radio group does.
 pub fn segmented(t: &Theme, label: &str, segments: Vec<El>) -> El {
+    segmented_keyed(t, "topbar/segmented", label, segments)
+}
+
+/// [`segmented`] with its own element key, for a second toggle on a page.
+pub fn segmented_keyed(t: &Theme, key: &str, label: &str, segments: Vec<El>) -> El {
     row()
-        .key("topbar/segmented")
+        .key(key)
         .role("radiogroup")
         .label(label)
         .focus_group()
@@ -287,6 +320,18 @@ pub fn eyebrow_at(t: &Theme, label: &str, level: u32) -> El {
         .label(label)
         .font(TextStyle::new(11.0, 600.0).tracking(0.6))
         .color(t.text_secondary)
+}
+
+/// A small numbered disc for steps (decorative: the step's heading carries the order in words).
+pub fn number_disc(t: &Theme, label: &str) -> El {
+    row()
+        .size(24.0, 24.0)
+        .center()
+        .radius(12.0)
+        .fill(t.bg_elevated)
+        .border(1.0, t.border_subtle)
+        .a11y_hidden()
+        .child(text(label).font(ty::sm(650.0)).color(t.text_primary))
 }
 
 /// A horizontal hairline.

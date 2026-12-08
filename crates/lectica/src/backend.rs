@@ -73,8 +73,11 @@ impl ScheduleSource for AppSource {
 
     async fn fetch_work(&self, from: Date, to: Date) -> Result<WorkUpdate, SourceError> {
         match self {
-            // The demo has no Teams data; the default empty update is what it would return.
-            Self::Demo(_) => Ok(WorkUpdate::default()),
+            // The demo serves synthetic assignments and homework around its demo week.
+            Self::Demo(_) => {
+                let now = local_now().map_err(|_| SourceError::Other)?;
+                Ok(demo::work(demo::monday_for(now), now))
+            }
             Self::Real(source) => source.fetch_work(from, to).await,
         }
     }
@@ -168,11 +171,12 @@ pub enum BackendCommand {
     },
     /// Start the Microsoft (Teams) device-code sign-in; the UI gets
     /// [`BackendEvent::MicrosoftSignInCode`] with the code to show.
-    // Constructed by `App::request_microsoft_sign_in` (the UI lane's entry point).
-    #[allow(dead_code)]
     StartMicrosoftSignIn {
         attempt: u64,
     },
+    /// Disconnect the school Microsoft account: the stored credential and the cached
+    /// assignments and homework go; the schedule keeps syncing.
+    MicrosoftSignOut,
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
     MarkSeen(Vec<i64>),
@@ -199,6 +203,7 @@ impl fmt::Debug for BackendCommand {
                 .debug_struct("StartMicrosoftSignIn")
                 .field("attempt", attempt)
                 .finish(),
+            Self::MicrosoftSignOut => formatter.write_str("MicrosoftSignOut"),
             Self::SetNotificationsPaused(paused) => formatter
                 .debug_tuple("SetNotificationsPaused")
                 .field(paused)
@@ -272,8 +277,6 @@ pub struct BackendConnection {
     commands: mpsc::Sender<BackendCommand>,
     events: mpsc::Receiver<BackendEvent>,
     login_cancel: mpsc::Sender<u64>,
-    // Used by `App::cancel_microsoft_sign_in` (the UI lane's entry point).
-    #[allow(dead_code)]
     microsoft_cancel: mpsc::Sender<u64>,
 }
 
@@ -293,8 +296,6 @@ impl BackendConnection {
     }
 
     /// Cancels a pending Microsoft sign-in attempt.
-    // Used by `App::cancel_microsoft_sign_in` (the UI lane's entry point).
-    #[allow(dead_code)]
     pub fn cancel_microsoft_sign_in(&self, attempt: u64) -> bool {
         self.microsoft_cancel.try_send(attempt).is_ok()
     }
@@ -543,6 +544,9 @@ where
                     let delay = self.start_microsoft_sign_in(attempt).await;
                     next_deadline = self.deadline(delay);
                 }
+                WakeReason::Command(Some(BackendCommand::MicrosoftSignOut)) => {
+                    self.microsoft_sign_out().await;
+                }
                 WakeReason::Command(Some(BackendCommand::SetNotificationsPaused(paused))) => {
                     settings::lock(&self.settings).notifications_paused = paused;
                     self.save_settings().await;
@@ -732,6 +736,41 @@ where
                 None
             }
         }
+    }
+
+    /// Drops the Microsoft session: the stored credential, the in-memory tokens and the cached
+    /// assignments and homework. The schedule is untouched, and the poller's work sync pauses
+    /// itself on the next round (no session), which the UI already treats as "not connected".
+    async fn microsoft_sign_out(&mut self) {
+        if let Some(microsoft) = self.microsoft.clone()
+            && let Err(error) = microsoft.sign_out().await
+        {
+            self.emit(BackendEvent::Error(format!(
+                "stored Microsoft session could not be cleared: {}",
+                error.diagnostic()
+            )))
+            .await;
+        }
+        if let Err(error) = self
+            .poller
+            .cache()
+            .save_work(&studica_core::model::WorkUpdate::default())
+        {
+            self.emit(BackendEvent::Error(format!(
+                "cached assignments could not be cleared: {error}"
+            )))
+            .await;
+        }
+        match local_now().and_then(|now| read_snapshot(self.poller.cache(), now)) {
+            Ok(data) => self.publish_snapshot(data).await,
+            Err(error) => {
+                self.emit(BackendEvent::Error(format!(
+                    "cleared assignments could not be published: {error}"
+                )))
+                .await;
+            }
+        }
+        tracing::info!("microsoft session cleared; assignments and homework removed");
     }
 
     /// Runs the Microsoft device-code sign-in and emits its terminal event. Returns the delay

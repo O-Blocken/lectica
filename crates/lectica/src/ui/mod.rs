@@ -6,6 +6,7 @@ pub mod changes;
 pub mod detail;
 pub mod login;
 pub mod login_flow;
+pub mod ms_connect;
 pub mod schedule;
 pub mod settings;
 pub mod shell;
@@ -31,7 +32,7 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     let sidebar_w = shell::sidebar_width(s.settings.sidebar_collapsed || compact);
     let body = match s.view {
         View::Schedule => schedule::schedule(s, t, window, sidebar_w),
-        View::Assignments => assignments::assignments(s.tr(), t),
+        View::Assignments => assignments::assignments(s, t, window, sidebar_w),
         View::Changes => changes::changes(s, t),
         View::Settings => settings::settings(s, t),
     };
@@ -58,6 +59,9 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     );
     if let Some(overlay) = detail::slide_over(s, t) {
         root = root.child(overlay);
+    }
+    if let Some(sheet) = ms_connect::sheet(s, t) {
+        root = root.child(sheet);
     }
     root
 }

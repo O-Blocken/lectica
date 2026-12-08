@@ -10,7 +10,9 @@ use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
 use crate::settings::{LanguagePref, Settings};
 use crate::timeline;
+use crate::ui::assignments::Filter;
 pub use crate::ui::login_flow::{Login, LoginStep};
+use crate::ui::ms_connect::{self, MsPanel, Phase};
 use jiff::civil::{Date, DateTime};
 use rune::{Key, KeyEvent, Mods, Tx};
 use std::time::Duration;
@@ -153,6 +155,18 @@ pub struct App {
     pub microsoft: MicrosoftStatus,
     /// The category of the last failed Microsoft sign-in; cleared on a new attempt or success.
     pub microsoft_error: Option<MicrosoftSignInError>,
+    /// The Microsoft session ran out after having been signed in (as opposed to never being
+    /// connected): the Assignments view then says "reconnect" instead of "connect". Cleared by
+    /// the next successful sign-in or an explicit disconnect.
+    pub microsoft_expired: bool,
+    /// The "Connect your school Microsoft account" sheet (open state, copy feedback, countdown).
+    pub ms: MsPanel,
+    /// Assignments view: which kinds of work the list shows.
+    pub assignment_filter: Filter,
+    /// Assignments view: finished work is left out.
+    pub hide_done: bool,
+    /// Assignments view: the Done group lists every finished item, not just the newest few.
+    pub assignments_done_expanded: bool,
     pub login: Login,
     pub settings: Settings,
     /// The message catalogs and the current locale. Owned per `App` so tests can render any
@@ -217,6 +231,12 @@ impl App {
             grades: Vec::new(),
             microsoft: MicrosoftStatus::SignedOut,
             microsoft_error: None,
+            microsoft_expired: false,
+            // Fixed-clock scenes render the same frame every time: no ticking countdown.
+            ms: MsPanel::new(clock == Clock::System),
+            assignment_filter: Filter::All,
+            hide_done: false,
+            assignments_done_expanded: false,
             login: Login::new(),
             settings: Settings::default(),
             i18n: i18n::translator(),
@@ -260,7 +280,12 @@ impl App {
         app.backend = Some(connection);
         app.tray = tray;
         app.notifications = notifications;
-        app.microsoft = startup_microsoft;
+        // The demo source serves its own assignments and homework: it counts as connected.
+        app.microsoft = if demo_mode {
+            MicrosoftStatus::SignedIn
+        } else {
+            startup_microsoft
+        };
         app.apply_snapshot(initial);
         app.session = startup_session;
         app.screen = if startup_session == Session::Active {
@@ -442,8 +467,6 @@ impl App {
     /// Starts the Microsoft (Teams) device-code sign-in. The backend answers with
     /// `BackendEvent::MicrosoftSignInCode`, then `MicrosoftSignedIn` or
     /// `MicrosoftSignInFailed { error }` (categories in `microsoft::MicrosoftSignInError`).
-    // Kept for the assignments/settings views (the UI lane calls these).
-    #[allow(dead_code)]
     pub fn request_microsoft_sign_in(&mut self) {
         self.microsoft_error = None;
         self.microsoft_attempt = self.microsoft_attempt.wrapping_add(1);
@@ -456,14 +479,141 @@ impl App {
     }
 
     /// Cancels a pending Microsoft sign-in (drops the device-code flow without a failure event).
-    // Kept for the assignments/settings views (the UI lane calls these).
-    #[allow(dead_code)]
     pub fn cancel_microsoft_sign_in(&mut self) {
         if let Some(backend) = &self.backend {
             backend.cancel_microsoft_sign_in(self.microsoft_attempt);
         }
         if matches!(self.microsoft, MicrosoftStatus::AwaitingCode { .. }) {
             self.microsoft = MicrosoftStatus::SignedOut;
+        }
+    }
+
+    // --- The Microsoft connect sheet ----------------------------------------------------------
+
+    /// What the Microsoft sheet shows, or `None` while it is closed. Derived from the session
+    /// state: a code on screen, a category of failure, success, or waiting for the code.
+    pub fn ms_phase(&self) -> Option<Phase> {
+        if !self.ms.open {
+            return None;
+        }
+        Some(match (&self.microsoft, self.microsoft_error) {
+            (MicrosoftStatus::AwaitingCode { .. }, _) => Phase::Code,
+            (MicrosoftStatus::SignedIn, _) => Phase::Connected,
+            (MicrosoftStatus::SignedOut, Some(error)) => Phase::Failed(error),
+            (MicrosoftStatus::SignedOut, None) => Phase::Starting,
+        })
+    }
+
+    /// Connect (or reconnect): opens the sheet and asks Microsoft for a device code. The demo
+    /// source has no Microsoft behind it, so there it connects at once.
+    pub fn connect_microsoft(&mut self) {
+        self.ms.open = true;
+        self.ms.copied = false;
+        self.ms.open_failed = false;
+        if self.demo_mode && self.backend.is_some() {
+            self.microsoft = MicrosoftStatus::SignedIn;
+            self.microsoft_error = None;
+            self.microsoft_expired = false;
+            return;
+        }
+        self.request_microsoft_sign_in();
+    }
+
+    /// Brings the sheet back for a sign-in that is still waiting for its code to be entered.
+    pub fn show_microsoft_code(&mut self) {
+        if matches!(self.microsoft, MicrosoftStatus::AwaitingCode { .. }) {
+            self.ms.open = true;
+            self.ms.copied = false;
+            self.restart_countdown();
+        } else {
+            self.connect_microsoft();
+        }
+    }
+
+    /// Closes the sheet without ending a pending sign-in (Escape, the close button, Done). A
+    /// failure the student has read is cleared so Settings and the empty state start fresh.
+    pub fn dismiss_microsoft_panel(&mut self) {
+        self.ms.open = false;
+        if self.microsoft == MicrosoftStatus::SignedOut {
+            self.microsoft_error = None;
+        }
+    }
+
+    /// The sheet's Cancel: ends the sign-in and closes the sheet.
+    pub fn cancel_microsoft_panel(&mut self) {
+        self.cancel_microsoft_sign_in();
+        self.microsoft_error = None;
+        self.ms.open = false;
+    }
+
+    /// Drops the Microsoft session: the stored credential and the cached assignments and
+    /// homework go, and the schedule keeps syncing.
+    pub fn disconnect_microsoft(&mut self) {
+        if self.matches_pending_sign_in() {
+            self.cancel_microsoft_sign_in();
+        }
+        self.microsoft = MicrosoftStatus::SignedOut;
+        self.microsoft_error = None;
+        self.microsoft_expired = false;
+        self.ms.open = false;
+        self.assignments.clear();
+        self.homework.clear();
+        if !self.demo_mode
+            && let Some(backend) = &self.backend
+        {
+            backend.send(BackendCommand::MicrosoftSignOut);
+        }
+    }
+
+    fn matches_pending_sign_in(&self) -> bool {
+        matches!(self.microsoft, MicrosoftStatus::AwaitingCode { .. })
+    }
+
+    /// Seconds left of the device code at the app clock, counted from `expires_at`.
+    pub(crate) fn restart_countdown(&mut self) {
+        let MicrosoftStatus::AwaitingCode { expires_at, .. } = &self.microsoft else {
+            return;
+        };
+        let reference = if self.clock == Clock::System {
+            system_now()
+        } else {
+            self.now
+        };
+        let left = reference
+            .until((jiff::Unit::Second, *expires_at))
+            .map_or(0, |span| span.get_seconds());
+        self.ms.start_countdown(&self.i18n, left);
+    }
+
+    /// Copies the sign-in code to the clipboard and says so (the button, and a screen reader).
+    pub fn ms_copy_code(&mut self, code: &str, tx: &mut Tx) {
+        tx.copy_then(code.to_owned(), |s: &mut App, result, _| {
+            s.ms.copied = result.is_ok();
+        });
+        self.ms.copied = true;
+        tx.announce(
+            i18n::t(&self.i18n, i18n::k::MS_COPIED_ANNOUNCE),
+            rune::LiveRegion::Polite,
+        );
+    }
+
+    /// Opens Microsoft's sign-in page in the browser. Only HTTPS addresses are ever opened; when
+    /// the browser cannot be started the sheet falls back to the address it already shows.
+    pub fn ms_open_page(&mut self, uri: &str, tx: &mut Tx) {
+        let opened = uri.starts_with("https://") && tx.open_url(uri).is_ok();
+        self.ms.open_failed = !opened;
+    }
+
+    /// Per-frame work of the sheet from `poll`: moves focus when the phase changes and rewrites
+    /// the countdown line once a second. Rebuilds nothing.
+    pub fn ms_tick(&mut self, t: f64, tx: &mut Tx) {
+        let phase = self.ms_phase();
+        if let Some(key) = self.ms.focus_for(phase) {
+            tx.focus_when_shown(key, false);
+        }
+        if phase == Some(Phase::Code) && self.ms.tick {
+            let next = self.ms.step(&self.i18n, t);
+            tx.wake_after_key(ms_connect::WAKE, next);
         }
     }
 
@@ -496,8 +646,19 @@ impl App {
             })
             .collect();
         self.last_sync = data.last_sync;
-        self.assignments = data.assignments;
-        self.homework = data.homework;
+        // The demo source keeps serving its work after a Disconnect; the list only shows it
+        // while the demo is "connected".
+        let demo_disconnected = self.demo_mode && self.microsoft != MicrosoftStatus::SignedIn;
+        self.assignments = if demo_disconnected {
+            Vec::new()
+        } else {
+            data.assignments
+        };
+        self.homework = if demo_disconnected {
+            Vec::new()
+        } else {
+            data.homework
+        };
         self.absence = data.absence;
         self.grades = data.grades;
         // A queued pre-sign-out snapshot must not undo the user's explicit transition.
@@ -617,6 +778,9 @@ impl App {
                             expires_at,
                         };
                         self.microsoft_error = None;
+                        self.ms.copied = false;
+                        self.ms.open_failed = false;
+                        self.restart_countdown();
                         changed = true;
                     }
                 }
@@ -624,6 +788,7 @@ impl App {
                     if !self.demo_mode && self.microsoft_attempt == attempt {
                         self.microsoft = MicrosoftStatus::SignedIn;
                         self.microsoft_error = None;
+                        self.microsoft_expired = false;
                         changed = true;
                     }
                 }
@@ -635,8 +800,14 @@ impl App {
                     }
                 }
                 BackendEvent::MicrosoftSessionExpired => {
-                    self.microsoft = MicrosoftStatus::SignedOut;
-                    changed = true;
+                    // The poller reports this for a student who never connected as well; only
+                    // a session that was signed in has "expired". A sign-in in progress is
+                    // never interrupted by it.
+                    if self.microsoft == MicrosoftStatus::SignedIn {
+                        self.microsoft = MicrosoftStatus::SignedOut;
+                        self.microsoft_expired = true;
+                        changed = true;
+                    }
                 }
                 BackendEvent::SettingsApplied(settings) => {
                     self.settings.school_code = settings.school_code.clone();
@@ -741,6 +912,15 @@ impl App {
             }
             return false;
         }
+        // An open Microsoft sheet is modal: Escape closes it and no shortcut reaches the view
+        // behind it.
+        if self.ms.open {
+            if ev.key == Key::Escape {
+                self.dismiss_microsoft_panel();
+                return true;
+            }
+            return false;
+        }
         let plain = ev.mods == Mods::default()
             || ev.mods
                 == Mods {
@@ -816,6 +996,7 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
 /// rebuilds only for actual state changes; OS tray updates are de-duplicated by TrayController.
 pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
     let changed = app.tick() | app.login_tick(t, tx) | app.drain_backend();
+    app.ms_tick(t, tx);
     if app.settings != app.applied_settings {
         app.queue_settings_save();
     }
@@ -841,6 +1022,7 @@ pub fn system_now() -> DateTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::Span;
     use jiff::civil::date;
 
     fn key(key: Key) -> KeyEvent {
@@ -1134,6 +1316,123 @@ mod tests {
             .unwrap();
         app.drain_backend();
         assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+    }
+
+    #[test]
+    fn only_a_signed_in_session_can_expire_and_the_sheet_follows_the_sign_in() {
+        let (mut app, mut commands, events) = real_app_with_backend();
+        let now = demo::fixed_now();
+        // A student who never connected gets the poller's one expiry message: still "connect".
+        events
+            .try_send(BackendEvent::MicrosoftSessionExpired)
+            .unwrap();
+        app.drain_backend();
+        assert!(!app.microsoft_expired);
+
+        // A signed-in session that runs out becomes "expired".
+        app.microsoft = MicrosoftStatus::SignedIn;
+        events
+            .try_send(BackendEvent::MicrosoftSessionExpired)
+            .unwrap();
+        app.drain_backend();
+        assert!(app.microsoft_expired);
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+
+        // Reconnect opens the sheet and asks the backend for a code; a late expiry message
+        // never interrupts the sign-in under way.
+        app.connect_microsoft();
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(BackendCommand::StartMicrosoftSignIn { attempt: 1 })
+        ));
+        assert_eq!(app.ms_phase(), Some(Phase::Starting));
+        events
+            .try_send(BackendEvent::MicrosoftSignInCode {
+                attempt: 1,
+                user_code: "ABCD1234".to_owned(),
+                verification_uri: "https://login.microsoft.com/device".to_owned(),
+                expires_at: now + Span::new().minutes(15),
+            })
+            .unwrap();
+        events
+            .try_send(BackendEvent::MicrosoftSessionExpired)
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(app.ms_phase(), Some(Phase::Code));
+
+        // Closing the sheet keeps the sign-in; the failure category shows on the open sheet.
+        app.dismiss_microsoft_panel();
+        assert_eq!(app.ms_phase(), None);
+        assert!(matches!(
+            app.microsoft,
+            MicrosoftStatus::AwaitingCode { .. }
+        ));
+        app.show_microsoft_code();
+        events
+            .try_send(BackendEvent::MicrosoftSignInFailed {
+                attempt: 1,
+                error: MicrosoftSignInError::Blocked,
+            })
+            .unwrap();
+        app.drain_backend();
+        assert_eq!(
+            app.ms_phase(),
+            Some(Phase::Failed(MicrosoftSignInError::Blocked))
+        );
+
+        // Success clears the expiry.
+        app.connect_microsoft();
+        events
+            .try_send(BackendEvent::MicrosoftSignedIn { attempt: 2 })
+            .unwrap();
+        app.drain_backend();
+        assert!(!app.microsoft_expired);
+        assert_eq!(app.ms_phase(), Some(Phase::Connected));
+        app.dismiss_microsoft_panel();
+
+        // Disconnect tells the backend and empties the lists at once.
+        app.assignments = demo::work(timeline::week_start(now.date()), now).assignments;
+        while commands.try_recv().is_ok() {}
+        app.disconnect_microsoft();
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(BackendCommand::MicrosoftSignOut)
+        ));
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+        assert!(app.assignments.is_empty());
+    }
+
+    #[test]
+    fn the_demo_backend_connects_at_once() {
+        let (connection, _commands, _events) = BackendConnection::test_connection();
+        let now = demo::fixed_now();
+        let initial = SnapshotData {
+            snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+            changes: Vec::new(),
+            last_sync: None,
+            assignments: Vec::new(),
+            homework: Vec::new(),
+        };
+        let mut app = App::with_backend(
+            initial,
+            Settings::default(),
+            connection,
+            None,
+            NotificationDispatcher::dry_run(),
+            true,
+            Session::Active,
+            MicrosoftStatus::SignedOut,
+        );
+        assert_eq!(
+            app.microsoft,
+            MicrosoftStatus::SignedIn,
+            "demo mode counts as connected"
+        );
+        app.disconnect_microsoft();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedOut);
+        app.connect_microsoft();
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedIn);
+        assert_eq!(app.ms_phase(), Some(Phase::Connected));
     }
 
     #[test]

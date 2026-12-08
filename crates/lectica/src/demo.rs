@@ -8,8 +8,9 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, datetime};
 use studica_core::model::{
-    CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId,
-    ExamType, Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot, TimeRange,
+    Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId, EvaluationForm,
+    Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Homework, HomeworkId, Lesson, LessonId,
+    LessonStatus, ScheduleEvent, ScheduleSnapshot, TimeRange, WorkUpdate,
 };
 
 /// The fixed "now" of every headless snapshot: Wednesday of ISO week 50, mid-morning, so the
@@ -125,6 +126,169 @@ pub fn monday_for(now: DateTime) -> Date {
         shift(monday, 7)
     } else {
         monday
+    }
+}
+
+/// Synthetic Teams work around the demo week starting at `monday`: hand-ins in every status
+/// and homework linked to the demo lessons that carry the homework marker. Relative to the
+/// demo week so every group of the Assignments view (overdue, today, this week, upcoming, done)
+/// has something at the fixed demo "now" (Wednesday 10:20). `_now` keeps the signature aligned
+/// with [`build`].
+pub fn work(monday: Date, _now: DateTime) -> WorkUpdate {
+    let due = |day: i32, h: i8, m: i8| at(shift(monday, day), (h, m));
+    let assignment = |id: &str,
+                      class: &str,
+                      title: &str,
+                      due: DateTime,
+                      status: AssignmentStatus,
+                      grade: Option<i64>,
+                      attachments: bool| Assignment {
+        id: AssignmentId(id.to_owned()),
+        class_name: class.to_owned(),
+        title: title.to_owned(),
+        due,
+        status,
+        grade,
+        has_attachments: attachments,
+    };
+    let homework = |id: &str,
+                    class: &str,
+                    text: &str,
+                    completed: bool,
+                    lesson: Option<LessonId>,
+                    due: Option<DateTime>| Homework {
+        id: HomeworkId(id.to_owned()),
+        class_name: class.to_owned(),
+        text: text.to_owned(),
+        completed,
+        lesson_id: lesson,
+        due,
+    };
+    use AssignmentStatus::{Graded, HandedIn, Late, NotHandedIn};
+    WorkUpdate {
+        assignments: vec![
+            assignment(
+                "demo-a-1",
+                "Dansk A",
+                "Novelleanalyse: tema og virkemidler",
+                due(0, 16, 0),
+                NotHandedIn,
+                None,
+                true,
+            ),
+            assignment(
+                "demo-a-2",
+                "Matematik A",
+                "Aflevering 4: differentialregning",
+                due(2, 14, 0),
+                NotHandedIn,
+                None,
+                true,
+            ),
+            assignment(
+                "demo-a-3",
+                "Fysik B",
+                "Journal: pendulforsøg",
+                due(4, 12, 0),
+                HandedIn,
+                None,
+                false,
+            ),
+            assignment(
+                "demo-a-4",
+                "Historie B",
+                "Synopsis: den kolde krig, udkast",
+                due(8, 12, 0),
+                NotHandedIn,
+                None,
+                true,
+            ),
+            assignment(
+                "demo-a-5",
+                "Dansk A",
+                "Læsereflektion: romanuddrag",
+                due(10, 23, 59),
+                NotHandedIn,
+                None,
+                false,
+            ),
+            assignment(
+                "demo-a-6",
+                "Engelsk B",
+                "Essay: the climate debate",
+                due(-3, 12, 0),
+                Graded,
+                Some(10),
+                false,
+            ),
+            assignment(
+                "demo-a-7",
+                "Kemi C",
+                "Rapport: syretitrering",
+                due(-4, 16, 0),
+                Late,
+                None,
+                true,
+            ),
+        ],
+        homework: vec![
+            homework(
+                "demo-h-1",
+                "Matematik A",
+                "Opgave 3.4–3.9",
+                false,
+                Some(lesson_id(0, 1)),
+                Some(due(0, 10, 5)),
+            ),
+            homework(
+                "demo-h-2",
+                "Matematik A",
+                "Opgave 4.12–4.18. Medbring lommeregner.",
+                true,
+                Some(lesson_id(2, 1)),
+                Some(due(2, 10, 5)),
+            ),
+            homework(
+                "demo-h-3",
+                "Fysik B",
+                "Læs side 112–118 og forbered forsøget med pendulet.",
+                false,
+                Some(lesson_id(2, 2)),
+                Some(due(2, 12, 10)),
+            ),
+            homework(
+                "demo-h-4",
+                "Matematik A",
+                "Lav opgave 5.3 og læs afsnit 5.4.",
+                false,
+                Some(lesson_id(3, 3)),
+                Some(due(3, 13, 55)),
+            ),
+            homework(
+                "demo-h-5",
+                "Engelsk B",
+                "Read chapter 6 and note five key words.",
+                false,
+                None,
+                Some(due(7, 8, 15)),
+            ),
+            homework(
+                "demo-h-6",
+                "Dansk A",
+                "Skriv et resumé af novellen.",
+                true,
+                None,
+                None,
+            ),
+            homework(
+                "demo-h-7",
+                "Historie B",
+                "Forbered en kort fremlæggelse af kilderne.",
+                false,
+                None,
+                None,
+            ),
+        ],
     }
 }
 
