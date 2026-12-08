@@ -1412,6 +1412,8 @@ mod tests {
             last_sync: None,
             assignments: Vec::new(),
             homework: Vec::new(),
+            absence: None,
+            grades: Vec::new(),
         };
         let mut app = App::with_backend(
             initial,

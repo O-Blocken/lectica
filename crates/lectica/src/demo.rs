@@ -289,6 +289,8 @@ pub fn work(monday: Date, _now: DateTime) -> WorkUpdate {
                 None,
             ),
         ],
+        // Demo absence and grades arrive with the Absence & grades view.
+        statistics: None,
     }
 }
 
