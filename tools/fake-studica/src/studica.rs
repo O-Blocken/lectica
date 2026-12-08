@@ -204,3 +204,26 @@ pub async fn room_designations(State(state): State<SharedState>, headers: Header
     };
     Json(guard.studica.room_designations.clone()).into_response()
 }
+
+/// `CalendarEventsPlan`: the fake school has no calendar events, so it answers with an empty
+/// list (the shape `StudicaSource` expects on every window fetch).
+pub async fn calendar_events_plan(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_bearer(&state, &headers) {
+        return resp;
+    }
+    Json(Vec::<serde_json::Value>::new()).into_response()
+}
+
+/// `PublishedExamsForStudent`: no published exams in the fake data, so an empty list.
+pub async fn published_exams_for_student(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_bearer(&state, &headers) {
+        return resp;
+    }
+    Json(Vec::<serde_json::Value>::new()).into_response()
+}

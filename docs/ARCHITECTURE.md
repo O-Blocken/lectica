@@ -161,7 +161,7 @@ Standalone loopback fake of the full login chain and Studica API surface (`tools
 | `src/srp.rs` | Server side of MitID's 4096-bit SRP-6a variant, `flowValueProof` check, and AES-256-GCM signature verification reusing `mitid-auth`'s modulus and crypto helpers |
 | `src/chain.rs` | KMD OAuth2 authorize/token endpoints (PKCE S256 verification, refresh rotation, `invalid_grant`), KMD idpproxy, Unilogin broker, and NemLog-in HTML/SAML hops |
 | `src/mitid.rs` | MitID core-client-backend, code-app-auth (`init-auth`, SRP `init`/`prove`/`verify`), long-polling state notifier (`channel_validation_tqr` -> `channel_verified` -> `OK`), and finalization |
-| `src/studica.rs` | Bearer-protected Studica API endpoints (`AvailableSchools`, `AuthorizationClaims`, `StudentProfileForStudent`, `SessionPlan`, `EmployeeNames`, `MultipleSchoolHourEntryStartAndEndTimes`, `RoomDesignations`) |
+| `src/studica.rs` | Bearer-protected Studica API endpoints (`AvailableSchools`, `AuthorizationClaims`, `StudentProfileForStudent`, `SessionPlan`, `EmployeeNames`, `MultipleSchoolHourEntryStartAndEndTimes`, `RoomDesignations`, and empty `CalendarEventsPlan` / `PublishedExamsForStudent` lists) |
 | `src/control.rs` | `/_fake/approve`, `/_fake/reject`, `/_fake/mutate?kind=cancel\|room\|time\|add`, `/_fake/bot-check`, `/_fake/expire-tokens` |
 | `src/tls.rs` | Ephemeral RFC 5280 local root CA and signed server certificate (`rcgen` + `tokio-rustls`) covering all Studica/MitID hostnames plus `localhost` and `127.0.0.1` |
 | `tests/end_to_end.rs` | Integration tests driving `mitid_auth::StudicaLogin` (real `ReqwestTransport`), `studica_api::auth::OAuthClient`, `studica_api::StudicaClient`, and `studica_core::StudicaSource` against live loopback instances |

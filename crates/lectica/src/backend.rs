@@ -1085,6 +1085,8 @@ mod tests {
                 from,
                 to,
                 lessons: vec![lesson.clone()],
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
             })
             .unwrap();
         let data = read_snapshot(&cache, local_now().unwrap()).unwrap();

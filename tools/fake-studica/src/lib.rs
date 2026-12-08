@@ -144,6 +144,14 @@ pub fn build_router(state: SharedState) -> Router {
             "/api-school-administration/RoomDesignations",
             get(studica::room_designations),
         )
+        .route(
+            "/api-school-administration/CalendarEventsPlan",
+            get(studica::calendar_events_plan),
+        )
+        .route(
+            "/api-xprs-basis/PublishedExamsForStudent",
+            get(studica::published_exams_for_student),
+        )
         // Local control endpoints
         .route("/_fake/approve", post(control::approve))
         .route("/_fake/reject", post(control::reject))
