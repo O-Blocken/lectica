@@ -18,8 +18,8 @@
 | `CHANGELOG.md` | Release history | Keep a Changelog format; maintained with user-visible changes and contributor-relevant improvements |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
 | `CODE_OF_CONDUCT.md` | Contributor Covenant Code of Conduct, version 2.1, with a Lectica enforcement contact | Written |
-| `.gitignore` | Ignore rules: Rust build output, release artifacts in `dist/`, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode | Written |
-| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime services (tray, notifications, Secret Service, XDG autostart), AppImage runtime, headless snapshot setup, optional `cargo deny` pre-PR check, and a pointer to the `fake-studica` guide |
+| `.gitignore` | Ignore rules: Rust build output, release artifacts in `dist/`, agent planning files, `*.har`, `*.db`, `.env`, Python bytecode, Nix `result` links and `.direnv/` | Written |
+| `.github/CONTRIBUTING.md` | Contributor guide: ground rules, checks, conventions, architecture-doc rule, guidance for AI coding agents (point them at `AGENTS.md`) | Includes Ubuntu build, desktop runtime services (tray, notifications, Secret Service, XDG autostart), AppImage runtime, headless snapshot setup, a Nix flake dev-shell and package section, optional `cargo deny` pre-PR check, and a pointer to the `fake-studica` guide |
 | `.github/SECURITY.md` | Security policy: supported versions, private vulnerability reporting methods, in- and out-of-scope reports, response expectations | Written |
 | `.github/ISSUE_TEMPLATE/` | GitHub issue forms for bug reports, feature requests, and Studica API change reports; configuration disables blank issues and links to private security reporting | `bug_report.yml`, `feature_request.yml`, `studica_api_change.yml`, `config.yml` |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist for required gates, architecture updates, commit convention, and data privacy | Written |
@@ -28,6 +28,8 @@
 | `rust-toolchain.toml` | Toolchain pin | Rust 1.99.1, the toolchain the pinned Rune revision builds with |
 | `clippy.toml` | Clippy config | Allows `unwrap`/`expect` in tests only; the workspace warns on them elsewhere |
 | `deny.toml` | `cargo-deny` supply-chain policy | RustSec advisories (`unmaintained = "all"`, four pinned-Rune unmaintained ignores with review dates), GPL-3.0-compatible licences, duplicate-version warnings, crates.io + pinned Rune git sources only |
+| `flake.nix`, `flake.lock` | Nix flake: dev shell, Linux package, formatter and checks | `devShells.default` gives the Rust 1.99.1 toolchain with clippy and rustfmt (read from `rust-toolchain.toml` through a pinned `rust-overlay` input), `pkg-config`, Python 3, `cargo-deny` and the libraries Rune loads on Linux (Vulkan loader, Wayland, X11, xkbcommon, fontconfig, freetype), with `LD_LIBRARY_PATH` and `PKG_CONFIG_PATH` set. `packages.default` builds `lectica` with `rustPlatform.buildRustPackage`, vendoring `Cargo.lock` including the pinned Rune revision (the `importCargoLock` output hash), patches and wraps the binary for NixOS, and installs the desktop file, AppStream metadata and icons. `checks` run `cargo fmt --all -- --check` and the `scripts/tests` suite |
+| `.envrc` | direnv hook for the flake | `use flake` |
 | `docs/ARCHITECTURE.md` | Source of truth for the repository's current state (this file) | Project structure, dependencies, per-crate contents |
 | `docs/screenshots/linux-week.png`, `docs/screenshots/linux-detail.png` | Ubuntu verification screenshots | The `week` and `detail` demo scenes, rendered at scale 1 with Mesa software Vulkan |
 | `docs/DEVELOPING.md` | Local development guide for `fake-studica`: CLI flags, control endpoints, wire-shape notes, end-to-end tests | Written |
