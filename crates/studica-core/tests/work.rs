@@ -114,7 +114,8 @@ fn purge_clears_assignments_and_homework() {
 }
 
 #[test]
-fn migration_from_version_two_adds_the_work_tables() {
+fn migration_from_version_three_adds_the_work_tables() {
+    // 0004 (teams work) applies on a database that already carries 0003 (calendar/exams).
     let database = TestDb::new();
     {
         let connection = rusqlite::Connection::open(database.path()).unwrap();
@@ -124,6 +125,10 @@ fn migration_from_version_two_adds_the_work_tables() {
         connection
             .execute_batch(include_str!("../migrations/0002_bounded_storage.sql"))
             .unwrap();
+        connection
+            .execute_batch(include_str!("../migrations/0003_calendar_exams.sql"))
+            .unwrap();
+        connection.execute_batch("PRAGMA user_version = 3").unwrap();
     }
     let cache = Cache::open(database.path()).unwrap();
     cache.save_work(&work()).unwrap();
@@ -133,7 +138,35 @@ fn migration_from_version_two_adds_the_work_tables() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3, "the migration bumps the tracked schema version");
+    assert_eq!(version, 4, "the migration bumps the tracked schema version");
+}
+
+#[test]
+fn fresh_database_runs_the_whole_migration_chain() {
+    let database = TestDb::new();
+    let cache = Cache::open(database.path()).unwrap();
+    cache.save_work(&work()).unwrap();
+    let connection = rusqlite::Connection::open(database.path()).unwrap();
+    let version: i32 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        version, 4,
+        "a fresh database reaches the latest schema version"
+    );
+    for table in [
+        "lessons",
+        "calendar_events",
+        "exams",
+        "assignments",
+        "homeworks",
+    ] {
+        connection
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap_or_else(|error| panic!("{table} exists after the full chain: {error}"));
+    }
 }
 
 /// A throwaway file-backed database that deletes itself on drop.
