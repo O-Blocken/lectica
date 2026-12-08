@@ -22,7 +22,7 @@ Lectica replaces the browser tab with a lightweight, local-first desktop app des
 - **Minimal Memory Footprint:** Pure Rust with no bundled browser, Electron, or WebView runtime.
 - **Live Schedule Notifications:** Adaptive background polling with deterministic diffing—get native OS notifications when a class is cancelled, moved, or rescheduled, without notification spam.
 - **Instant Local Overview:** Schedules, assignments, and absence data are cached locally in SQLite so the app launches instantaneously and works offline.
-- **Absence Analytics (planned, v1.1+):** Unified per-subject and total absence tracking with a local "what-if" calculator.
+- **Absence & Grades:** Total and per-subject absence with a neutral 10% line, grades on the Danish 7-step scale, and your upcoming exams. A local "what-if" absence calculator is planned for v1.1+.
 - **Local-First Privacy:** Direct device-to-Studica communication. No proxy servers, no telemetry, and no credential collection—authentication runs via native MitID QR code login, and tokens are stored in your OS credential store.
 
 ### Tech Stack & Architecture
@@ -126,7 +126,7 @@ Lectica erstatter browserfanen med en letvægts desktop-app, der kan køre still
 - **Minimalt RAM-forbrug:** Ren Rust uden indbygget browser, Electron eller WebView.
 - **Notifikationer ved skemaændringer:** Kører i baggrunden og sammenligner dit skema lokalt—du får besked direkte i Windows/macOS/Linux, hvis et modul bliver aflyst, flyttet til et andet lokale eller rykket.
 - **Øjeblikkeligt overblik:** Skema, lektier, afleveringer og fravær gemmes lokalt i SQLite, så appen åbner med det samme og virker offline.
-- **Fraværsoverblik (planlagt, v1.1+):** Samlet visning af total- og fagfravær med lokal "hvad nu hvis"-beregner.
+- **Fravær og karakterer:** Samlet fravær og fravær pr. fag med en neutral grænse ved 10 %, karakterer på 7-trinsskalaen og dine kommende eksamener. En lokal "hvad nu hvis"-fraværsberegner er planlagt til v1.1+.
 - **Privatliv først:** Direkte forbindelse fra din computer til Studica. Ingen mellemservere, ingen telemetri og ingen adgangskoder—login sker via MitID QR-kode, og sessionstokens gemmes sikkert i operativsystemets nøglering.
 
 ### Tech Stack & Arkitektur
