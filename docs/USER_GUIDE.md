@@ -8,7 +8,7 @@ This guide describes Lectica as it works today. Lectica is an unofficial, local-
 
 The app shows your Studica timetable on your computer. It can notify you when a lesson is cancelled, moved to another room, or rescheduled. You can pause desktop notifications in Settings or from the system tray. Pausing notifications leaves schedule changes in the Changes view. The app can start when you sign in to your computer, but this is off until you enable it in Settings.
 
-The app currently shows schedule lessons and their subjects, times, rooms, teacher names or initials, and notes. Homework and assignment details, attendance records, and absence analytics are not available in the schedule data currently used by the app. A normal launch needs an internet connection to sign in and sync. The app has no service of its own and sends no telemetry.
+The app currently shows schedule lessons and their subjects, times, rooms, teacher names or initials, and notes. Homework and hand-ins appear once you connect your school Microsoft account (see below). Attendance records and absence analytics are not available in the data currently used by the app. A normal launch needs an internet connection to sign in and sync. The app has no service of its own and sends no telemetry.
 
 ### Install and uninstall
 
@@ -28,15 +28,23 @@ Open the app and enter your MitID username. Follow the prompt in the MitID app. 
 
 If the login shows a STIL security check, the request was challenged by `security-check.stil.dk`. Disable your VPN or proxy and retry the sign-in. Do not try to bypass the security check. If it persists, retry later or contact your school’s IT support.
 
+### Assignments and homework (school Microsoft account)
+
+Homework and hand-ins live in Studica's Microsoft Teams app, not in the timetable, so they need a second sign-in with your school Microsoft account. Open **Assignments** (key `3`) and choose **Connect school Microsoft account**. The app shows a short code and a button that opens `https://login.microsoft.com/device`. Enter the code on that page, sign in with the account you use for Teams at school, and approve the sign-in. The code works for a few minutes; the app counts down the time left. The app never asks for your Microsoft password.
+
+The list groups hand-ins and homework as Overdue, Due today, This week, Upcoming and Done, sorted by due date. Each row shows the class, the title, when it is due, its status (not handed in, handed in, handed in late, graded with the grade, or homework to do and done) and a paperclip when a hand-in has attachments. Use the filter to show only hand-ins or only homework, and **Hide done** to leave finished work out. Homework tied to a lesson opens that lesson, and lessons with homework show it in their details.
+
+The Microsoft sign-in is stored separately in the operating system credential store and refreshes silently. When it expires, Assignments offers **Reconnect**. **Settings** shows the connection under **School Microsoft account**; **Disconnect** removes that sign-in and the cached assignments and homework and leaves your timetable alone. If your school's Microsoft policy blocks this kind of sign-in, the app says so and the timetable keeps working.
+
 ### Where information is stored
 
-The refresh token, and its optional expiry time, are stored in the operating system’s credential store. Access tokens stay in memory while the app runs. Your timetable, detected schedule changes, and cached teacher, room, and lesson-time lookups are stored in a local SQLite database in the OS data folder. Teacher names or initials in that cache relate to lessons on your own timetable. Lesson snapshots are retained from 28 days in the past through 56 days ahead. Schedule-change history is retained for 90 days or the newest 500 entries, whichever keeps more. Unseen high-priority changes inside the retention window are kept. Teacher, room, and lesson-time lookups are refreshed after 7 days and removed after 90 days without refresh. Settings, including your selected school and student entity and your preferences, are in `settings.toml` in the OS configuration folder. No refresh token is written to the settings file or schedule database.
+The refresh token, and its optional expiry time, are stored in the operating system’s credential store. Access tokens stay in memory while the app runs. Your timetable, detected schedule changes, and cached teacher, room, and lesson-time lookups are stored in a local SQLite database in the OS data folder. Teacher names or initials in that cache relate to lessons on your own timetable. Lesson snapshots are retained from 28 days in the past through 56 days ahead. Schedule-change history is retained for 90 days or the newest 500 entries, whichever keeps more. Unseen high-priority changes inside the retention window are kept. Teacher, room, and lesson-time lookups are refreshed after 7 days and removed after 90 days without refresh. Settings, including your selected school and student entity and your preferences, are in `settings.toml` in the OS configuration folder. No refresh token is written to the settings file or schedule database. The Microsoft sign-in keeps its own refresh token as a separate credential-store entry, and the assignments and homework it fetches are cached in the same local database and replaced on every sync.
 
 Default folders are `%LOCALAPPDATA%\lectica\data\` for the schedule database and `%APPDATA%\lectica\settings.toml` for settings on Windows, and `~/.local/share/lectica/` and `~/.config/lectica/settings.toml` on Linux. Exact platform paths follow the OS data-directory conventions. The app sends no telemetry and operates without an app-owned server.
 
 ### Sign out and delete local data
 
-Choose **Sign out** in Settings. This removes the stored refresh token, clears the selected school and student identifiers and the cached timetable and schedule-change history, and stops schedule polling. Your preferences stay in `settings.toml`.
+Choose **Sign out** in Settings. This removes the stored refresh token, clears the selected school and student identifiers and the cached timetable and schedule-change history, removes the Microsoft sign-in and the cached assignments and homework, and stops schedule polling. Your preferences stay in `settings.toml`.
 
 To delete all app data, first sign out and quit the app. Remove its data folder and configuration folder listed above. The refresh token is held separately by the OS credential service, so also remove the app’s `lectica` credential there if sign-out could not clear it. On Linux, removing a source checkout or binary does not remove these user files.
 
@@ -53,6 +61,7 @@ The interface is available in English and Danish. Under **Language** in Settings
 - **MitID sign-in fails:** Check the username and try again. Approve the request in MitID before it expires. For a STIL security check, disable VPN or proxy and retry. Never bypass that check.
 - **No timetable or updates:** Check your internet connection, use **Sync Now**, and confirm the correct school is selected. If your session has expired, sign in again.
 - **Linux tray, notifications, or credentials fail:** Check that your desktop provides a StatusNotifierItem tray host, a notification service, and a Secret Service credential provider. Check the runtime libraries in the contributing guide.
+- **Assignments stay empty or the Microsoft sign-in fails:** Connect your school Microsoft account under **Assignments**. If the code expires, get a new one. If your school blocks the sign-in, ask your school's IT support whether device sign-in can be allowed. If the app says Studica changed its Teams app, look for a newer version of the app.
 - **Autostart does not take effect:** Confirm it is enabled in Settings. Linux desktop support varies.
 - **Still stuck:** Retry later and contact your school’s IT support for account or timetable access issues.
 
@@ -62,7 +71,7 @@ The interface is available in English and Danish. Under **Language** in Settings
 
 Appen viser dit skema fra Studica på computeren. Den kan give dig en notifikation, når et modul bliver aflyst, rykket eller flyttet til et andet lokale. Du kan sætte notifikationer på pause i Indstillinger eller i menuen ved appens ikon. Ændringerne står stadig under Ændringer. Appen kan starte, når du logger på computeren, men autostart er slået fra, indtil du selv aktiverer det.
 
-Appen viser skemamoduler med fag, tid, lokale, lærerens navn eller initialer og eventuelle noter. Lektier, afleveringsdetaljer, fremmøde og fraværsstatistik findes ikke i de skemadata, appen bruger lige nu. Du skal have internet for at logge ind og hente nye skemaoplysninger. Appen sender ingen telemetri og bruger ingen af sine egne servere.
+Appen viser skemamoduler med fag, tid, lokale, lærerens navn eller initialer og eventuelle noter. Lektier og afleveringer vises, når du har forbundet skolens Microsoft-konto (se nedenfor). Fremmøde og fraværsstatistik findes ikke i de data, appen bruger lige nu. Du skal have internet for at logge ind og hente nye skemaoplysninger. Appen sender ingen telemetri og bruger ingen af sine egne servere.
 
 ### Installation og afinstallation
 
@@ -82,15 +91,23 @@ Hvis du selv har bygget appen, så luk den og slet checkout-mappen eller den kom
 
 Hvis login viser et STIL-sikkerhedstjek, er anmodningen blevet stoppet af `security-check.stil.dk`. Slå VPN eller proxy fra, og prøv igen. Forsøg ikke at omgå sikkerhedstjekket. Hvis det stadig sker, så prøv igen senere eller kontakt skolens IT-support.
 
+### Afleveringer og lektier (skolens Microsoft-konto)
+
+Lektier og afleveringer ligger i Studicas Microsoft Teams-app og ikke i skemaet, så de kræver et ekstra login med skolens Microsoft-konto. Åbn **Opgaver** (tast `3`), og vælg **Forbind skolens Microsoft-konto**. Appen viser en kort kode og en knap, der åbner `https://login.microsoft.com/device`. Skriv koden på den side, log ind med den konto, du bruger til Teams på skolen, og godkend loginnet. Koden virker i nogle få minutter, og appen tæller tiden ned. Appen spørger aldrig om din Microsoft-adgangskode.
+
+Listen samler afleveringer og lektier under Overskredet, I dag, I denne uge, Kommende og Færdige, sorteret efter frist. Hver række viser fag, titel, frist, status (ikke afleveret, afleveret, afleveret for sent, bedømt med karakter, eller lektie der skal laves og lavet) og en papirclips, når en aflevering har bilag. Brug filteret til kun at se afleveringer eller kun lektier, og **Skjul færdige** for at udelade det, du er færdig med. En lektie, der hører til en lektion, åbner lektionen, og lektioner med lektier viser dem i detaljerne.
+
+Microsoft-loginnet gemmes særskilt i operativsystemets adgangskodelager og fornyes i baggrunden. Når det udløber, tilbyder Opgaver **Forbind igen**. I **Indstillinger** står forbindelsen under **Skolens Microsoft-konto**; **Afbryd** fjerner loginnet og de gemte afleveringer og lektier og rører ikke ved dit skema. Hvis skolens Microsoft-regler blokerer den slags login, siger appen det, og skemaet virker stadig.
+
 ### Hvor gemmes oplysningerne?
 
-Refresh-tokenet og dets eventuelle udløbstid gemmes i operativsystemets adgangskodelager. Access tokens findes kun i hukommelsen, mens appen kører. Dit skema, registrerede skemaændringer og opslag over lærere, lokaler og lektionslængder gemmes i en lokal SQLite-database i operativsystemets datamappe. Lærernavne og initialer i cachen knytter sig til dit eget skema. Skemamoduler gemmes fra 28 dage tilbage til 56 dage frem. Ændringshistorikken gemmes i 90 dage eller som de nyeste 500 ændringer, alt efter hvad der gemmer flest. Ulæste ændringer med høj prioritet gemmes inden for perioden. Lærer-, lokale- og lektionsoplysninger hentes igen efter 7 dage og slettes efter 90 dage uden opdatering. Indstillinger, blandt andet valgt skole, elev-id og dine valg, ligger i `settings.toml` i operativsystemets konfigurationsmappe. Refresh-tokenet ligger hverken i indstillingsfilen eller skemadatabasen.
+Refresh-tokenet og dets eventuelle udløbstid gemmes i operativsystemets adgangskodelager. Access tokens findes kun i hukommelsen, mens appen kører. Dit skema, registrerede skemaændringer og opslag over lærere, lokaler og lektionslængder gemmes i en lokal SQLite-database i operativsystemets datamappe. Lærernavne og initialer i cachen knytter sig til dit eget skema. Skemamoduler gemmes fra 28 dage tilbage til 56 dage frem. Ændringshistorikken gemmes i 90 dage eller som de nyeste 500 ændringer, alt efter hvad der gemmer flest. Ulæste ændringer med høj prioritet gemmes inden for perioden. Lærer-, lokale- og lektionsoplysninger hentes igen efter 7 dage og slettes efter 90 dage uden opdatering. Indstillinger, blandt andet valgt skole, elev-id og dine valg, ligger i `settings.toml` i operativsystemets konfigurationsmappe. Refresh-tokenet ligger hverken i indstillingsfilen eller skemadatabasen. Microsoft-loginnet har sit eget refresh-token som en separat post i adgangskodelageret, og de afleveringer og lektier, det henter, gemmes i samme lokale database og erstattes ved hver synkronisering.
 
 Standardmapperne er `%LOCALAPPDATA%\lectica\data\` til skemadatabasen og `%APPDATA%\lectica\settings.toml` til indstillinger på Windows. På Linux er det `~/.local/share/lectica/` til data og `~/.config/lectica/settings.toml` til indstillinger. De præcise mapper følger operativsystemets standarder. Appen sender ingen telemetri og bruger ingen server, som projektet selv driver.
 
 ### Log ud og slet lokale data
 
-Vælg **Log ud** i Indstillinger. Det fjerner det gemte refresh-token, sletter de valgte skole- og elev-id'er og den gemte skemacache med ændringshistorik og stopper skemasynkroniseringen. Dine indstillinger bliver liggende i `settings.toml`.
+Vælg **Log ud** i Indstillinger. Det fjerner det gemte refresh-token, sletter de valgte skole- og elev-id'er og den gemte skemacache med ændringshistorik, fjerner Microsoft-loginnet og de gemte afleveringer og lektier og stopper skemasynkroniseringen. Dine indstillinger bliver liggende i `settings.toml`.
 
 Hvis alle appdata skal slettes, så log først ud og luk appen. Slet derefter datamappen og indstillingsmappen nævnt ovenfor. Refresh-tokenet opbevares særskilt af operativsystemets adgangskodetjeneste. Hvis logout ikke kunne fjerne det, skal du også slette appens `lectica`-login dér. På Linux sletter det ikke dine brugerdata, hvis du kun fjerner kildekoden eller programfilen.
 
@@ -107,6 +124,7 @@ Grænsefladen findes på dansk og engelsk. Vælg **System** under **Sprog** i In
 - **MitID-login virker ikke:** Kontrollér brugernavnet, og prøv igen. Godkend anmodningen i MitID, inden den udløber. Ved et STIL-sikkerhedstjek skal du slå VPN eller proxy fra og prøve igen. Omgå ikke sikkerhedstjekket.
 - **Skemaet eller opdateringer mangler:** Kontrollér internetforbindelsen, vælg **Synkroniser nu**, og tjek, at den rigtige skole er valgt. Hvis sessionen er udløbet, skal du logge ind igen.
 - **Proceslinjeikon, notifikationer eller adgangskodelager driller på Linux:** Kontrollér, at skrivebordsmiljøet har en tray-host, en notifikationstjeneste og en Secret Service-udbyder. Se runtime-bibliotekerne i bidragyderguiden.
+- **Opgaver er tomme, eller Microsoft-login virker ikke:** Forbind skolens Microsoft-konto under **Opgaver**. Hvis koden udløber, så hent en ny. Hvis skolen blokerer loginnet, så spørg skolens IT-support, om enhedslogin kan tillades. Hvis appen skriver, at Studica har ændret sin Teams-app, så find en nyere version af appen.
 - **Autostart virker ikke:** Kontrollér, at det er slået til i Indstillinger. Linux-understøttelse afhænger af skrivebordsmiljøet.
 - **Stadig problemer:** Prøv igen senere, og kontakt skolens IT-support, hvis det handler om konto eller adgang til skemaet.
 
@@ -114,9 +132,9 @@ Grænsefladen findes på dansk og engelsk. Vælg **System** under **Sprog** i In
 
 ### English
 
-The app connects directly from your device to Studica and, during sign-in, to KMD identity services, Unilogin, NemLog-in, and MitID. Login and schedule requests use those providers to authenticate you and retrieve your own school timetable. The project does not operate an intermediary server, and the app sends no telemetry. Requests to the named identity and school services occur only as part of sign-in and Studica access.
+The app connects directly from your device to Studica and, during sign-in, to KMD identity services, Unilogin, NemLog-in, and MitID. Login and schedule requests use those providers to authenticate you and retrieve your own school timetable. The project does not operate an intermediary server, and the app sends no telemetry. Requests to the named identity and school services occur only as part of sign-in and Studica access. If you connect assignments and homework, the app also talks to Microsoft's sign-in service and to Studica's Microsoft Teams service, again directly from your device.
 
-The app stores a refresh token in the operating system credential store, a local schedule and change-history cache, teacher names or initials and room/lesson-time lookups needed to show your own timetable, and preferences plus selected school/student identifiers in a settings file. Access tokens stay in memory. Cache retention follows the limits described above. Signing out clears the refresh token, the selected identity and the cached schedule; deleting all local data also requires removing the OS credential and the data and configuration folders.
+The app stores a refresh token in the operating system credential store (a second one if you connect your school Microsoft account), a local schedule and change-history cache, cached assignments and homework, teacher names or initials and room/lesson-time lookups needed to show your own timetable, and preferences plus selected school/student identifiers in a settings file. Access tokens stay in memory. Cache retention follows the limits described above. Signing out clears the refresh token, the selected identity and the cached schedule; deleting all local data also requires removing the OS credential and the data and configuration folders.
 
 You can review, correct, or delete local app data yourself using the steps in this guide. Access to or correction of information held by Studica, your school, or identity providers is handled by those organisations under their own processes. The app does not provide a separate account or server-side profile.
 
@@ -124,9 +142,9 @@ This is an unofficial independent project. It is not affiliated with or endorsed
 
 ### Dansk
 
-Appen forbinder direkte fra din enhed til Studica og, under login, til KMD's identitetstjenester, Unilogin, NemLog-in og MitID. Tjenesterne bruges til at bekræfte dit login og hente skemaet fra din skole. Projektet driver ingen mellemserver, og appen sender ingen telemetri. Forbindelser til de nævnte login- og skematjenester sker kun i forbindelse med login og adgang til Studica.
+Appen forbinder direkte fra din enhed til Studica og, under login, til KMD's identitetstjenester, Unilogin, NemLog-in og MitID. Tjenesterne bruges til at bekræfte dit login og hente skemaet fra din skole. Projektet driver ingen mellemserver, og appen sender ingen telemetri. Forbindelser til de nævnte login- og skematjenester sker kun i forbindelse med login og adgang til Studica. Hvis du forbinder afleveringer og lektier, taler appen også direkte fra din enhed med Microsofts loginsystem og med Studicas Microsoft Teams-tjeneste.
 
-Appen gemmer et refresh-token i operativsystemets adgangskodelager, en lokal cache med skema og ændringshistorik, lærernavne eller initialer samt lokale- og lektionsoplysninger, der skal bruges til at vise dit eget skema, og dine valg samt valgte skole- og elev-id i en indstillingsfil. Access tokens findes kun i hukommelsen. Cachen slettes efter tidsgrænserne beskrevet ovenfor. Når du logger ud, fjernes refresh-tokenet, det valgte skole- og elev-id og den gemte skemacache. Hvis alle lokale data skal væk, skal du også slette adgangskoden fra operativsystemets lager og fjerne data- og indstillingsmapperne.
+Appen gemmer et refresh-token i operativsystemets adgangskodelager (et ekstra, hvis du forbinder skolens Microsoft-konto), en lokal cache med skema, ændringshistorik, afleveringer og lektier, lærernavne eller initialer samt lokale- og lektionsoplysninger, der skal bruges til at vise dit eget skema, og dine valg samt valgte skole- og elev-id i en indstillingsfil. Access tokens findes kun i hukommelsen. Cachen slettes efter tidsgrænserne beskrevet ovenfor. Når du logger ud, fjernes refresh-tokenet, det valgte skole- og elev-id og den gemte skemacache. Hvis alle lokale data skal væk, skal du også slette adgangskoden fra operativsystemets lager og fjerne data- og indstillingsmapperne.
 
 Du kan selv se, rette eller slette appens lokale data ved at følge denne guides trin. Hvis du vil se eller rette oplysninger, som Studica, skolen eller loginudbyderne har, skal du kontakte organisationerne efter deres egne procedurer. Appen har ingen separat konto eller serverprofil.
 

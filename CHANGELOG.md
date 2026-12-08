@@ -9,6 +9,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Sign in through the Studica MitID route and sync the real schedule, with school selection, refresh handling, and offline replay coverage.
 - Danish and English interface catalogs, system-language selection, and a language preference in Settings.
 - Keyboard and screen-reader support across the main views, including focus management, live regions, and layouts for narrow windows.
+- Assignments and homework: a unified list of hand-ins and homework grouped by urgency (overdue, due today, this week, upcoming, done) with filters, due dates, status and attachment marks, in English and Danish. A second sign-in with the school Microsoft account (device code, shown large with a copy button, a countdown and a clear message for every failure, such as a school policy blocking it) connects it; Settings shows the connection and can disconnect it, and lessons list their homework in the detail panel.
 - Windows installer and portable package, application and tray icons, and a release checklist.
 - Persisted Studica lookups and bounded cache retention, with maintenance scheduled after successful syncs.
 - Property-based tests for schedule diffing, notification coalescing, and SRP encoding, plus schema-drift tests for API models.
