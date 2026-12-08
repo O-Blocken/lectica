@@ -34,7 +34,8 @@ use studica_api::models::teams::classes::{
     STUDILY_SCHEDULE_ENTITY_ID, StudentOperationBody, StudentOperationResponse, TeamsClass,
 };
 use studica_api::models::teams::homework::{
-    CalendarsRequest, ClassWithHomeworks, HomeWork, MemberInfo, REQUEST_TYPE_LESSONS_BY_PAGING,
+    CalendarsClass, CalendarsRequest, ClassWithHomeworks, HomeWork, MemberInfo,
+    REQUEST_TYPE_LESSONS_BY_PAGING,
 };
 use studica_api::teams::{TeamsClient, TeamsError};
 
@@ -151,12 +152,26 @@ impl TeamsSource {
         from: Date,
         to: Date,
     ) -> Result<Vec<Homework>, SourceError> {
+        let class_ids: Vec<CalendarsClass<'_>> = classes
+            .iter()
+            .map(|class| CalendarsClass {
+                id: &class.id,
+                display_name: &class.display_name,
+                doc_type: class.doc_type.as_deref(),
+                parent_id: class.parent_id.as_deref(),
+                external_id: class.external_id.as_deref(),
+                studica_subject_course_id: class.studica_subject_course_id.as_deref(),
+                expected_immersion_time: class.studica_expected_immersion_time,
+                term: class.term.as_ref(),
+                topics: &class.topics,
+            })
+            .collect();
         let body = CalendarsRequest {
             request_type: REQUEST_TYPE_LESSONS_BY_PAGING,
             memberinfo: MemberInfo {
                 id: &self.student_id,
             },
-            class_ids: classes,
+            class_ids: &class_ids,
             start_date_time: &day_start_utc(from),
             end_date_time: &day_end_utc(to),
             preferences_start_date: &day_start_utc(from),
@@ -244,13 +259,12 @@ fn map_statistics(response: &AnalyticsResponse, student_id: &str) -> StatisticsU
         .student_statstical_models
         .iter()
         .map(|model| {
-            // The roster echo may carry several students; take the current one's row, else the
-            // first (the endpoint is queried for the signed-in student only).
-            let absence = model
+            // Only a unique, explicitly identified row is safe to attribute to this student.
+            let mut matching = model
                 .absences
                 .iter()
-                .find(|entry| entry.student_id.as_deref() == Some(student_id))
-                .or_else(|| model.absences.first());
+                .filter(|entry| entry.student_id.as_deref() == Some(student_id));
+            let absence = matching.next().filter(|_| matching.next().is_none());
             SubjectAbsence {
                 class_name: model.class_name.clone(),
                 subject: model.subject.clone(),
@@ -268,7 +282,9 @@ fn map_statistics(response: &AnalyticsResponse, student_id: &str) -> StatisticsU
         .collect();
     StatisticsUpdate {
         absence: AbsenceSummary {
-            overall_percent: response.total_absense_percentage,
+            overall_percent: response
+                .total_absense_percentage
+                .filter(|percent| percent.is_finite() && (0.0..=100.0).contains(percent)),
             // The response has no total absence duration; per-class `HH:MM` values overlap and
             // must not be summed (see `crate::model::AbsenceSummary`).
             overall_hours: None,
@@ -304,13 +320,13 @@ fn map_grades(details: &[StudentGradeDetail]) -> Vec<Grade> {
 }
 
 /// Parses the wire's percentage strings ("12,5", "12.5", possibly with a `%` suffix) on the
-/// 0–100 scale the field name claims. Anything unparsable becomes `None`.
+/// 0–100 scale the field name claims. Unparsable, non-finite and out-of-range values become `None`.
 fn parse_percent(value: &str) -> Option<f64> {
     let normalized = value.trim().trim_end_matches('%').trim().replace(',', ".");
     normalized
         .parse::<f64>()
         .ok()
-        .filter(|percent| percent.is_finite())
+        .filter(|percent| percent.is_finite() && (0.0..=100.0).contains(percent))
 }
 
 /// Parses the wire's `HH:MM` absence durations into fractional hours ("12:45" -> 12.75).
@@ -375,16 +391,16 @@ fn map_assignment(
     })
 }
 
-/// The student's own hand-in group: the group they are a member of, else the only/first group.
+/// The student's own hand-in group, only when membership is explicitly proven.
 fn own_group<'a>(
     assignment: &'a studica_api::models::teams::assignments::Assignment,
     student_id: &str,
 ) -> Option<&'a studica_api::models::teams::assignments::AssignmentGroup> {
-    assignment
+    let mut matching = assignment
         .groups
         .iter()
-        .find(|group| group.students.iter().any(|person| person.id == student_id))
-        .or_else(|| assignment.groups.first())
+        .filter(|group| group.students.iter().any(|person| person.id == student_id));
+    matching.next().filter(|_| matching.next().is_none())
 }
 
 fn assignment_status(
@@ -460,6 +476,7 @@ fn day_end_utc(date: Date) -> String {
 fn map_error(error: TeamsError) -> SourceError {
     match error {
         TeamsError::Unauthorized => SourceError::MicrosoftUnauthorized,
+        TeamsError::Http { status: 403, .. } => SourceError::Other,
         TeamsError::RateLimited { .. } => SourceError::RateLimited,
         TeamsError::Network { endpoint, .. } => {
             tracing::debug!(endpoint, "teams work request failed: network");

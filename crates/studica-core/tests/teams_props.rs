@@ -129,9 +129,17 @@ async fn assignment_status_mapping_matches_the_precedence_reference_model() {
                 continue;
             };
             let due = parse_wire_time(due_text);
-            let group = assignment["groups"]
+            let matching_groups: Vec<_> = assignment["groups"]
                 .as_array()
-                .and_then(|groups| groups.first());
+                .into_iter()
+                .flatten()
+                .filter(|group| {
+                    group["students"].as_array().is_some_and(|students| {
+                        students.iter().any(|student| student["id"] == "student-1")
+                    })
+                })
+                .collect();
+            let group = (matching_groups.len() == 1).then(|| matching_groups[0]);
             let status = if group.is_some_and(|g| !g["gradeAssigned"].is_null()) {
                 AssignmentStatus::Graded
             } else if let Some(handin) = group.and_then(|g| g["studentHandin"].as_object()) {

@@ -76,6 +76,10 @@ async fn mount_teams_core(server: &MockServer) {
 }
 
 fn source(server: &MockServer) -> TeamsSource {
+    source_for_student(server, "student-1")
+}
+
+fn source_for_student(server: &MockServer, student_id: &str) -> TeamsSource {
     let client = TeamsClient::new(
         TeamsClientConfig::build(&server.uri(), &server.uri())
             .expect("client config")
@@ -83,11 +87,122 @@ fn source(server: &MockServer) -> TeamsSource {
         Session::with_bearer("test-access-token"),
     )
     .expect("client");
-    TeamsSource::new(client, "student-1")
+    TeamsSource::new(client, student_id)
+}
+
+fn fixture_student_id() -> String {
+    serde_json::from_str::<serde_json::Value>(STATISTICS)
+        .expect("statistics fixture")
+        ["studentStatsticalModels"][0]["absences"][0]["studentId"]
+        .as_str()
+        .expect("fixture student id")
+        .to_owned()
 }
 
 fn date(value: &str) -> Date {
     value.parse().expect("date")
+}
+
+async fn mount_custom_statistics(
+    server: &MockServer,
+    assignment_response: serde_json::Value,
+    statistics: serde_json::Value,
+) {
+    mount_teams_core(server).await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentAssignments"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(assignment_response))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentStatisticalAnalytics"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(statistics))
+        .mount(server)
+        .await;
+}
+
+fn statistics_with_absences(absences: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "studentStatsticalModels": [{
+            "className": "Synthetic class", "subject": "Synthetic subject", "absences": absences
+        }],
+        "studentGradeDetails": []
+    })
+}
+
+fn empty_assignment_response() -> serde_json::Value {
+    serde_json::json!({"Classwithassignments": []})
+}
+
+#[tokio::test]
+async fn absence_maps_only_a_unique_row_with_the_signed_in_student_id() {
+    for (absences, expected) in [
+        (
+            serde_json::json!([
+                {"studentId":"other-student", "absenceInPercent":"88", "absenceInHours":"8:00", "absenceRegistrations":9},
+                {"studentId":"student-1", "absenceInPercent":"12.5", "absenceInHours":"1:30", "absenceRegistrations":2}
+            ]),
+            Some(12.5),
+        ),
+        (
+            serde_json::json!([{"absenceInPercent":"88", "absenceInHours":"8:00", "absenceRegistrations":9}]),
+            None,
+        ),
+        (
+            serde_json::json!([
+                {"studentId":"student-1", "absenceInPercent":"12", "absenceRegistrations":2},
+                {"studentId":"student-1", "absenceInPercent":"88", "absenceRegistrations":9}
+            ]),
+            None,
+        ),
+    ] {
+        let server = MockServer::start().await;
+        mount_custom_statistics(
+            &server,
+            empty_assignment_response(),
+            statistics_with_absences(absences),
+        )
+        .await;
+        let update = source(&server)
+            .fetch_work(date("2026-12-07"), date("2026-12-20"))
+            .await
+            .expect("work update");
+        let absence = &update.statistics.expect("statistics").absence.per_subject[0];
+        assert_eq!(absence.percent, expected);
+        if expected.is_none() {
+            assert_eq!(absence.hours, None);
+            assert_eq!(absence.registrations, 0);
+            assert_eq!(absence.partial_registrations, 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn assignment_without_a_group_for_the_current_student_has_no_other_groups_data() {
+    let server = MockServer::start().await;
+    let assignments = serde_json::json!({"Classwithassignments": [{
+        "id":"class-1", "displayName":"Synthetic class", "Assignment": [{
+            "id":"assignment-1", "title":"Synthetic assignment", "dueDate":"2026-12-10T12:00:00Z",
+            "groups": [{
+                "groupId":"other-group", "gradeAssigned":{"grade":12},
+                "studentHandin":{"dateTime":"2026-12-10T10:00:00Z"},
+                "students":[{"id":"other-student"}]
+            }]
+        }]
+    }]});
+    mount_custom_statistics(
+        &server,
+        assignments,
+        statistics_with_absences(serde_json::json!([])),
+    )
+    .await;
+    let update = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect("work update");
+    let assignment = &update.assignments[0];
+    assert_eq!(assignment.status, AssignmentStatus::NotHandedIn);
+    assert_eq!(assignment.grade, None);
 }
 
 #[tokio::test]
@@ -98,10 +213,35 @@ async fn the_fixture_data_maps_into_the_domain_model() {
         assignments,
         homework,
         statistics,
-    } = source(&server)
+    } = source_for_student(&server, &fixture_student_id())
         .fetch_work(date("2026-12-07"), date("2026-12-20"))
         .await
         .expect("work update");
+    let requests = server.received_requests().await.expect("recorded requests");
+    let homework_body: serde_json::Value = serde_json::from_slice(
+        &requests
+            .iter()
+            .find(|request| request.url.path() == "/api/CalandersFunction")
+            .expect("homework request")
+            .body,
+    )
+    .expect("homework request JSON");
+    let class_ids = homework_body["ClassIds"].as_array().expect("class list");
+    assert!(!class_ids.is_empty());
+    assert!(
+        class_ids
+            .iter()
+            .all(|class| !class.as_object().unwrap().contains_key("students"))
+    );
+    assert!(
+        class_ids
+            .iter()
+            .all(|class| !class.as_object().unwrap().contains_key("teachers"))
+    );
+    assert!(
+        class_ids[0].get("displayName").is_some(),
+        "non-personal class shape is retained"
+    );
 
     assert!(!assignments.is_empty());
     let mut graded = 0;
@@ -176,10 +316,35 @@ async fn a_microsoft_unauthorized_maps_to_its_own_source_error() {
 }
 
 #[tokio::test]
+async fn a_persistent_teams_forbidden_is_not_mapped_to_expired_session() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/index.html"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(INDEX_HTML.to_owned()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/main.db5b86ee53be1cdbd897.bundle.js"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(BUNDLE_JS.to_owned()))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentOperation"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let error = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect_err("forbidden response");
+    assert_eq!(error, SourceError::Other);
+}
+
+#[tokio::test]
 async fn the_statistics_fixture_maps_into_absence_and_grades() {
     let server = MockServer::start().await;
     mount_teams(&server).await;
-    let update = source(&server)
+    let update = source_for_student(&server, &fixture_student_id())
         .fetch_work(date("2026-12-07"), date("2026-12-20"))
         .await
         .expect("work update");
@@ -296,6 +461,7 @@ async fn statistics_response_tolerates_missing_null_and_unknown_fields() {
                 "unknownModelKey": true,
                 "absences": [
                     {
+                        "studentId": "student-1",
                         "absenceInPercent": "12,5 %",
                         "absenceInHours": "3:30",
                         "absenceRegistrations": 4,
