@@ -41,12 +41,16 @@ fn short_lessons(s: &mut App) {
     }
 }
 
-fn runtime_sized(scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
+pub(super) fn runtime_sized(scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
     runtime_sized_in(LanguagePref::English, scene, size)
 }
 
 /// The same, in an explicit interface language (Danish accessibility names need this).
-fn runtime_sized_in(language: LanguagePref, scene: fn(&mut App), size: (f32, f32)) -> Runtime<App> {
+pub(super) fn runtime_sized_in(
+    language: LanguagePref,
+    scene: fn(&mut App),
+    size: (f32, f32),
+) -> Runtime<App> {
     let mut app = App::fixed_demo();
     scene(&mut app);
     // `App::fixed_demo` is English already; only a forced language needs switching (which also
@@ -65,34 +69,34 @@ fn runtime_sized_in(language: LanguagePref, scene: fn(&mut App), size: (f32, f32
     rt
 }
 
-fn runtime_for(scene: fn(&mut App)) -> Runtime<App> {
+pub(super) fn runtime_for(scene: fn(&mut App)) -> Runtime<App> {
     runtime_sized(scene, VIEWPORT)
 }
 
-fn runtime_in(language: LanguagePref, scene: fn(&mut App)) -> Runtime<App> {
+pub(super) fn runtime_in(language: LanguagePref, scene: fn(&mut App)) -> Runtime<App> {
     runtime_sized_in(language, scene, VIEWPORT)
 }
 
-fn settle(rt: &mut Runtime<App>) {
+pub(super) fn settle(rt: &mut Runtime<App>) {
     for _ in 0..90 {
         rt.frame(1.0 / 60.0);
     }
 }
 
-fn press_with(rt: &mut Runtime<App>, key: Key, mods: Mods) {
+pub(super) fn press_with(rt: &mut Runtime<App>, key: Key, mods: Mods) {
     rt.key(KeyEvent { key, mods });
     settle(rt);
 }
 
-fn press(rt: &mut Runtime<App>, key: Key) {
+pub(super) fn press(rt: &mut Runtime<App>, key: Key) {
     press_with(rt, key, Mods::default());
 }
 
-fn tab(rt: &mut Runtime<App>) {
+pub(super) fn tab(rt: &mut Runtime<App>) {
     press(rt, Key::Tab);
 }
 
-fn shift_tab(rt: &mut Runtime<App>) {
+pub(super) fn shift_tab(rt: &mut Runtime<App>) {
     let mods = Mods {
         shift: true,
         ..Mods::default()
@@ -100,21 +104,21 @@ fn shift_tab(rt: &mut Runtime<App>) {
     press_with(rt, Key::Tab, mods);
 }
 
-fn click(rt: &mut Runtime<App>, key: &str) {
+pub(super) fn click(rt: &mut Runtime<App>, key: &str) {
     rt.click(key);
     settle(rt);
 }
 
-fn focused(rt: &Runtime<App>) -> Option<ElementInfo> {
+pub(super) fn focused(rt: &Runtime<App>) -> Option<ElementInfo> {
     rt.elements().into_iter().find(|e| e.focused && !e.exiting)
 }
 
-fn focused_key(rt: &Runtime<App>) -> Option<String> {
+pub(super) fn focused_key(rt: &Runtime<App>) -> Option<String> {
     focused(rt).and_then(|e| e.key)
 }
 
 /// Tabs `n` times and returns the key focused after each press.
-fn tab_order(rt: &mut Runtime<App>, n: usize) -> Vec<String> {
+pub(super) fn tab_order(rt: &mut Runtime<App>, n: usize) -> Vec<String> {
     (0..n)
         .map(|_| {
             tab(rt);
@@ -125,7 +129,7 @@ fn tab_order(rt: &mut Runtime<App>, n: usize) -> Vec<String> {
 
 // --- accessibility tree helpers -----------------------------------------------------------------
 
-fn walk<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+pub(super) fn walk<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
     out.push(node);
     if let Some(children) = node.get("children").and_then(Value::as_array) {
         for child in children {
@@ -134,33 +138,33 @@ fn walk<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
     }
 }
 
-fn nodes(tree: &Value) -> Vec<&Value> {
+pub(super) fn nodes(tree: &Value) -> Vec<&Value> {
     let mut out = Vec::new();
     walk(tree, &mut out);
     out
 }
 
-fn key_of(node: &Value) -> &str {
+pub(super) fn key_of(node: &Value) -> &str {
     node.get("key").and_then(Value::as_str).unwrap_or("")
 }
 
-fn node_by_key<'a>(tree: &'a Value, key: &str) -> Option<&'a Value> {
+pub(super) fn node_by_key<'a>(tree: &'a Value, key: &str) -> Option<&'a Value> {
     nodes(tree).into_iter().find(|n| key_of(n) == key)
 }
 
-fn node<'a>(tree: &'a Value, key: &str) -> &'a Value {
+pub(super) fn node<'a>(tree: &'a Value, key: &str) -> &'a Value {
     node_by_key(tree, key).unwrap_or_else(|| panic!("no accessibility node keyed {key}"))
 }
 
-fn name(node: &Value) -> &str {
+pub(super) fn name(node: &Value) -> &str {
     node.get("name").and_then(Value::as_str).unwrap_or("")
 }
 
-fn role(node: &Value) -> &str {
+pub(super) fn role(node: &Value) -> &str {
     node.get("role").and_then(Value::as_str).unwrap_or("")
 }
 
-fn level(node: &Value) -> Option<u64> {
+pub(super) fn level(node: &Value) -> Option<u64> {
     node.get("level").and_then(Value::as_u64)
 }
 
@@ -168,19 +172,19 @@ fn is_current_page(node: &Value) -> bool {
     node.get("current").and_then(Value::as_str) == Some("page")
 }
 
-fn has_state(node: &Value, state: &str) -> bool {
+pub(super) fn has_state(node: &Value, state: &str) -> bool {
     node.get("states")
         .and_then(Value::as_array)
         .is_some_and(|s| s.iter().any(|v| v.as_str() == Some(state)))
 }
 
-fn description(node: &Value) -> &str {
+pub(super) fn description(node: &Value) -> &str {
     node.get("description")
         .and_then(Value::as_str)
         .unwrap_or("")
 }
 
-fn can_focus(node: &Value) -> bool {
+pub(super) fn can_focus(node: &Value) -> bool {
     node.get("actions")
         .and_then(Value::as_array)
         .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("focus")))
@@ -301,7 +305,7 @@ fn landmarks_frame_every_view() {
         let t = rt.accessibility_json();
         let all = nodes(&t);
         let count = |r: &str| all.iter().filter(|n| role(n) == r).count();
-        if *scene_name == "detail" {
+        if *scene_name == "detail" || scene_name.starts_with("microsoft-") {
             // The modal dialog is all assistive technology sees while it is open.
             assert_eq!(count("dialog"), 1);
             assert_eq!(count("main") + count("banner") + count("navigation"), 0);
@@ -615,6 +619,7 @@ fn tab_order_in_the_other_views() {
                 "settings/language/system",
                 "settings/week-view",
                 "settings/sign-out",
+                "settings/microsoft",
             ]
             .map(str::to_owned),
         )
