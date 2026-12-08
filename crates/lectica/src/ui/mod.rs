@@ -1,6 +1,7 @@
 //! Rune views. `view` is the single entry point: it picks the sign-in screen or the app shell
 //! and layers the lesson slide-over on top.
 
+pub mod absence;
 pub mod assignments;
 pub mod changes;
 pub mod detail;
@@ -34,6 +35,7 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
         View::Schedule => schedule::schedule(s, t, window, sidebar_w),
         View::Assignments => assignments::assignments(s, t, window, sidebar_w),
         View::Changes => changes::changes(s, t),
+        View::Absence => absence::absence(s, t, window, sidebar_w),
         View::Settings => settings::settings(s, t),
     };
     let content = col()

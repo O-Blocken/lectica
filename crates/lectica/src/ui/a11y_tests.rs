@@ -276,7 +276,10 @@ fn the_week_grid_is_a_list_of_lessons_per_day_under_day_headings() {
     assert_eq!(role(head), "heading");
     assert_eq!(name(head), "Wednesday, Dec 9, today");
     assert_eq!(level(head), Some(2));
-    assert_eq!(name(node(&t, "day-head/2026-12-10")), "Thursday, Dec 10");
+    assert_eq!(
+        name(node(&t, "day-head/2026-12-10")),
+        "Thursday, Dec 10; exam: Matematik A"
+    );
     let title = node(&t, "topbar/title");
     assert_eq!(role(title), "heading");
     assert_eq!(level(title), Some(1));
@@ -371,6 +374,7 @@ fn the_rail_names_every_icon_only_button() {
         ("nav/schedule", "Schedule (press 2)"),
         ("nav/assignments", "Assignments (press 3)"),
         ("nav/changes", "Changes, 4 high priority (press 4)"),
+        ("nav/absence", "Absence & grades (press 5)"),
         ("sync/refresh", "Sync now (R)"),
         ("settings", "Settings"),
         ("session", "Session active"),
@@ -493,7 +497,7 @@ fn settings_switches_have_names_descriptions_and_state() {
     assert!(rt.state.settings.notifications_paused);
     // Enter and Space both flip a focused switch.
     let mut rt = runtime_for(scenes::settings);
-    let order = tab_order(&mut rt, 9);
+    let order = tab_order(&mut rt, 10);
     assert_eq!(
         order.last().map(String::as_str),
         Some("settings/pause-notifications")
@@ -554,6 +558,7 @@ fn tab_order_follows_the_visual_order_of_the_schedule() {
         "nav/schedule",
         "nav/assignments",
         "nav/changes",
+        "nav/absence",
         "sync/refresh",
         "settings",
         "session",
@@ -593,6 +598,7 @@ fn tab_order_in_the_other_views() {
         "nav/schedule",
         "nav/assignments",
         "nav/changes",
+        "nav/absence",
         "sync/refresh",
         "settings",
         "session",
@@ -637,7 +643,7 @@ fn tab_order_in_the_other_views() {
 #[test]
 fn the_segmented_toggle_is_one_tab_stop_that_arrows_operate() {
     let mut rt = runtime_for(scenes::week);
-    let order = tab_order(&mut rt, 8);
+    let order = tab_order(&mut rt, 9);
     assert_eq!(order.last().map(String::as_str), Some("mode/week"));
     press(&mut rt, Key::Right);
     assert_eq!(rt.state.mode, Mode::Day, "Right selects Day");
@@ -671,7 +677,7 @@ fn a_click_on_the_toggle_leaves_left_and_right_stepping_the_period() {
 fn enter_and_space_open_a_lesson_and_focus_moves_in_then_back() {
     let mut rt = runtime_for(scenes::week);
     // Tab to the second lesson of Monday.
-    let order = tab_order(&mut rt, 13);
+    let order = tab_order(&mut rt, 14);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-1"));
     press(&mut rt, Key::Enter);
     assert_eq!(
@@ -710,7 +716,7 @@ fn enter_and_space_open_a_lesson_and_focus_moves_in_then_back() {
 #[test]
 fn focus_returns_to_the_change_entry_after_the_slide_over() {
     let mut rt = runtime_for(scenes::changes);
-    let order = tab_order(&mut rt, 9);
+    let order = tab_order(&mut rt, 10);
     assert_eq!(order.last().map(String::as_str), Some("change/1"));
     press(&mut rt, Key::Enter);
     assert!(rt.state.selected.is_some());
@@ -729,7 +735,7 @@ fn focus_returns_to_the_change_entry_after_the_slide_over() {
 fn keyboard_focus_scrolls_a_lesson_into_view() {
     // A short window: the afternoon lessons start below the fold.
     let mut rt = runtime_sized(scenes::week, (1100.0, 400.0));
-    let order = tab_order(&mut rt, 15);
+    let order = tab_order(&mut rt, 16);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-3"));
     let f = focused(&rt).expect("a focused lesson");
     assert!(

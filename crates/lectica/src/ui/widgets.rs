@@ -34,6 +34,8 @@ pub enum Glyph {
     ExternalLink,
     Check,
     CheckCircle,
+    GraduationCap,
+    ClipboardList,
 }
 
 impl Glyph {
@@ -91,6 +93,10 @@ impl Glyph {
             }
             Glyph::Check => "M20 6L9 17l-5-5",
             Glyph::CheckCircle => "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4L12 14.01l-3-3",
+            Glyph::GraduationCap => "M22 10v6 M2 10l10-5 10 5-10 5z M6 12v5c3 3 9 3 12 0v-5",
+            Glyph::ClipboardList => {
+                "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M9 12h6 M9 16h4"
+            }
             Glyph::Phone => {
                 "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
             }

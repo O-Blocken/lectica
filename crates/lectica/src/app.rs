@@ -28,27 +28,44 @@ pub enum Screen {
     Login,
 }
 
-/// Primary views in the sidebar. Shortcut numbers are fixed by DESIGN §6 (1 and 5 are reserved
-/// for the v1.1 Space and Absence views).
+/// Primary views in the sidebar. Shortcut numbers are fixed by DESIGN §6 (1 is reserved for
+/// the v1.1 Space view).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     Schedule,
     Assignments,
     Changes,
+    /// Absence, grades and upcoming exams (shortcut 5).
+    Absence,
     /// Reached from the sidebar's Settings button; has no shortcut number.
     Settings,
 }
 
 impl View {
     /// The numbered primary views (Settings is reached from the utility strip).
-    pub const ALL: [View; 3] = [View::Schedule, View::Assignments, View::Changes];
+    pub const ALL: [View; 4] = [
+        View::Schedule,
+        View::Assignments,
+        View::Changes,
+        View::Absence,
+    ];
 
     pub fn title_key(self) -> crate::i18n::Key {
         match self {
             View::Schedule => i18n::k::VIEW_SCHEDULE,
             View::Assignments => i18n::k::VIEW_ASSIGNMENTS,
             View::Changes => i18n::k::VIEW_CHANGES,
+            View::Absence => i18n::k::VIEW_ABSENCE,
             View::Settings => i18n::k::VIEW_SETTINGS,
+        }
+    }
+
+    /// The sidebar's visible label. Absence & grades is too long for the 200 px sidebar, so it
+    /// shows the short word; its accessible name and the page title stay in full.
+    pub fn nav_key(self) -> crate::i18n::Key {
+        match self {
+            View::Absence => i18n::k::VIEW_ABSENCE_SHORT,
+            other => other.title_key(),
         }
     }
 
@@ -57,6 +74,7 @@ impl View {
             View::Schedule => Some('2'),
             View::Assignments => Some('3'),
             View::Changes => Some('4'),
+            View::Absence => Some('5'),
             View::Settings => None,
         }
     }
@@ -70,6 +88,7 @@ impl View {
             View::Schedule => "nav/schedule",
             View::Assignments => "nav/assignments",
             View::Changes => "nav/changes",
+            View::Absence => "nav/absence",
             View::Settings => "settings",
         }
     }
@@ -1085,8 +1104,11 @@ mod tests {
         assert!(app.handle_key(&text("2")));
         assert_eq!(app.view, View::Schedule);
         assert!(!app.handle_key(&text("1")));
-        assert!(!app.handle_key(&text("5")));
         assert_eq!(app.view, View::Schedule);
+        assert!(app.handle_key(&text("5")));
+        assert_eq!(app.view, View::Absence);
+        assert!(!app.handle_key(&text("6")));
+        assert_eq!(app.view, View::Absence);
     }
 
     #[test]

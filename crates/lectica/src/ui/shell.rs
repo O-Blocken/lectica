@@ -88,6 +88,7 @@ fn nav_glyph(view: View) -> Glyph {
         View::Schedule => Glyph::Calendar,
         View::Assignments => Glyph::CheckSquare,
         View::Changes => Glyph::Swap,
+        View::Absence => Glyph::GraduationCap,
         View::Settings => Glyph::Sliders,
     }
 }
@@ -148,7 +149,7 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
         item = item.w_full().center().help(title);
     } else {
         item = item.px(space::S3).center_y().gap(space::S3).child(
-            text(view_name)
+            text(i18n::t(tr, view.nav_key()))
                 .font(ty::base(if active { 600.0 } else { 500.0 }))
                 .color(ink)
                 .grow(1.0),
@@ -500,7 +501,7 @@ pub fn topbar(s: &App, t: &Theme) -> El {
                 .color(t.text_secondary),
             );
         }
-        View::Assignments => {}
+        View::Assignments | View::Absence => {}
         View::Settings => {
             right = right.child(
                 row()

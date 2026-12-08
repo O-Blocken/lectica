@@ -237,6 +237,7 @@ fn the_list_is_one_tab_stop_and_the_arrows_rove_the_rows() {
         "nav/schedule",
         "nav/assignments",
         "nav/changes",
+        "nav/absence",
         "sync/refresh",
         "settings",
         "session",
@@ -381,7 +382,7 @@ fn the_sheet_is_a_modal_dialog_with_the_code_spelled_out() {
     assert_eq!(name(dialog), "Connect your school Microsoft account");
     assert_eq!(
         description(dialog),
-        "Your assignments and homework live in Studica's Microsoft Teams app, so Lectica needs a second sign-in there."
+        "Your assignments, homework, absence and grades live in Studica's Microsoft Teams app, so Lectica needs a second sign-in there."
     );
     // Everything behind it leaves the accessibility tree.
     assert!(node_by_key(&t, "nav/schedule").is_none());

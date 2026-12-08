@@ -307,6 +307,8 @@ fn day_headers(s: &App, t: &Theme, days: &[Date], m: &Metrics) -> El {
     let mut r = row().w_full().h(m.header_h).child(el().w(m.gutter_w));
     for &d in days {
         let is_today = d == today;
+        // A published exam on this day gets a small marker next to the date.
+        let exam_subjects = super::absence::exam_subjects_on(tr, &s.snapshot.exams, d);
         let number = if is_today {
             row()
                 .size(disc, disc)
@@ -330,7 +332,17 @@ fn day_headers(s: &App, t: &Theme, days: &[Date], m: &Metrics) -> El {
                 .key(format!("day-head/{d}"))
                 .role("heading")
                 .level(2)
-                .label(day_label(tr, d, is_today))
+                .label(match exam_subjects.is_empty() {
+                    true => day_label(tr, d, is_today),
+                    false => i18n::fmt(
+                        tr,
+                        k::SCHEDULE_DAY_EXAM,
+                        &[
+                            ("day", &day_label(tr, d, is_today)),
+                            ("subjects", &exam_subjects.join(", ")),
+                        ],
+                    ),
+                })
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
@@ -346,7 +358,22 @@ fn day_headers(s: &App, t: &Theme, days: &[Date], m: &Metrics) -> El {
                         })
                         .a11y_hidden(),
                 )
-                .child(number.a11y_hidden()),
+                .child(number.a11y_hidden())
+                .children((!exam_subjects.is_empty()).then(|| {
+                    row()
+                        .key(format!("day-head/{d}/exam"))
+                        .a11y_hidden()
+                        .help(i18n::fmt(
+                            tr,
+                            k::SCHEDULE_EXAM_MARKER,
+                            &[("subjects", &exam_subjects.join(", "))],
+                        ))
+                        .child(glyph(
+                            Glyph::ClipboardList,
+                            m.size.pick(14.0, 16.0, 18.0),
+                            t.status_changed_text,
+                        ))
+                })),
         );
     }
     r

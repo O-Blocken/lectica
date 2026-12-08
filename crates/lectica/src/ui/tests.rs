@@ -84,9 +84,12 @@ fn number_keys_switch_views() {
     type_char(&mut rt, '2');
     assert_eq!(rt.state.view, View::Schedule);
     assert!(has(&rt, "schedule"));
-    // 1 and 5 are reserved for the v1.1 Space and Absence views.
     type_char(&mut rt, '5');
-    assert_eq!(rt.state.view, View::Schedule);
+    assert_eq!(rt.state.view, View::Absence);
+    assert!(has(&rt, "absence") && !has(&rt, "schedule"));
+    // 1 is reserved for the v1.1 Space view.
+    type_char(&mut rt, '1');
+    assert_eq!(rt.state.view, View::Absence);
 }
 
 #[test]
@@ -660,6 +663,7 @@ fn rail_icons_keep_their_names_as_tooltips_and_stay_in_the_rail() {
         "nav/schedule",
         "nav/assignments",
         "nav/changes",
+        "nav/absence",
         "sync/refresh",
         "settings",
         "session",

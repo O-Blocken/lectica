@@ -8,9 +8,10 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, datetime};
 use studica_core::model::{
-    Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId, EvaluationForm,
-    Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Homework, HomeworkId, Lesson, LessonId,
-    LessonStatus, ScheduleEvent, ScheduleSnapshot, TimeRange, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId,
+    EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Grade, GradeKind,
+    Homework, HomeworkId, Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot,
+    StatisticsUpdate, SubjectAbsence, TimeRange, WorkUpdate,
 };
 
 /// The fixed "now" of every headless snapshot: Wednesday of ISO week 50, mid-morning, so the
@@ -289,8 +290,104 @@ pub fn work(monday: Date, _now: DateTime) -> WorkUpdate {
                 None,
             ),
         ],
-        // Demo absence and grades arrive with the Absence & grades view.
-        statistics: None,
+        statistics: Some(statistics(monday)),
+    }
+}
+
+/// Synthetic absence and grades for the Absence & grades view, dated relative to the demo week
+/// starting at `monday`. The figures are invented: two subjects sit above the 10 % line while
+/// the total stays below it, one subject has no percentage or hours at all (the "–" case), and
+/// every grade kind plus an empty label and an unmapped code appear in the histories.
+pub fn statistics(monday: Date) -> StatisticsUpdate {
+    let subject = |name: &str, percent: Option<f64>, hours: Option<f64>, full: i64, part: i64| {
+        SubjectAbsence {
+            class_name: name.to_owned(),
+            subject: name.to_owned(),
+            percent,
+            hours,
+            registrations: full,
+            partial_registrations: part,
+        }
+    };
+    let grade = |name: &str,
+                 label: &str,
+                 kind: GradeKind,
+                 code: Option<&str>,
+                 days_back: i32,
+                 comment: Option<&str>| Grade {
+        class_name: name.to_owned(),
+        subject: name.to_owned(),
+        grade_label: label.to_owned(),
+        kind,
+        exam_type: code.map(str::to_owned),
+        given_at: Some(shift(monday, -days_back).at(0, 0, 0, 0)),
+        comment: comment.map(str::to_owned),
+    };
+    use GradeKind::{Annual, Exam as ExamGrade, Other, Term};
+    StatisticsUpdate {
+        absence: AbsenceSummary {
+            overall_percent: Some(8.1),
+            overall_hours: None,
+            overall_registrations: 14,
+            overall_partial_registrations: 5,
+            per_subject: vec![
+                subject("Dansk A", Some(7.5), Some(6.0), 3, 1),
+                subject("Matematik A", Some(12.4), Some(9.5), 5, 2),
+                subject("Engelsk B", Some(3.2), Some(2.25), 1, 0),
+                subject("Kemi C", Some(14.8), Some(7.0), 3, 1),
+                subject("Fysik B", Some(5.0), Some(3.75), 2, 1),
+                subject("Historie B", Some(0.0), Some(0.0), 0, 0),
+                subject("Idræt C", None, None, 0, 0),
+            ],
+        },
+        grades: vec![
+            grade("Matematik A", "7", Term, Some("GST"), 52, None),
+            grade(
+                "Matematik A",
+                "10",
+                Term,
+                Some("GST"),
+                3,
+                Some("God fremgang i algebra. Øv gerne flere opgaver uden hjælpemidler."),
+            ),
+            grade(
+                "Matematik A",
+                "10",
+                ExamGrade,
+                Some("EKS"),
+                178,
+                Some("Mundtlig prøve i andet semester."),
+            ),
+            grade(
+                "Dansk A",
+                "12",
+                Term,
+                Some("GST"),
+                19,
+                Some("Meget sikker analyse og et stærkt sprog."),
+            ),
+            grade("Dansk A", "7", Term, Some("GST"), 67, None),
+            grade("Dansk A", "10", Annual, Some("STA"), 170, None),
+            grade("Engelsk B", "10", Term, Some("GST"), 12, None),
+            grade(
+                "Fysik B",
+                "4",
+                Term,
+                Some("GST"),
+                26,
+                Some("Øv opstilling af forsøgsrapporter."),
+            ),
+            grade("Historie B", "02", Term, Some("GST"), 33, None),
+            grade("Kemi C", "7", Term, Some("GST"), 40, None),
+            grade(
+                "Kemi C",
+                "",
+                Other,
+                Some("IPR"),
+                82,
+                Some("Journal afleveret til tiden."),
+            ),
+        ],
     }
 }
 
@@ -437,27 +534,47 @@ pub fn build(monday: Date, now: DateTime) -> Demo {
         start_date: shift(monday, 2),
         end_date: shift(monday, 3),
     }];
-    let exams = vec![Exam {
-        id: ExamId("demo-exam-1".to_owned()),
-        subject: "Matematik A".to_owned(),
-        exam_type: ExamType::Exam,
-        evaluation_form: EvaluationForm::Written,
-        examination_rooms: vec!["214".to_owned()],
-        preparation_rooms: vec!["112".to_owned()],
-        activities: vec![
-            ExamActivity {
+    let exams = vec![
+        Exam {
+            id: ExamId("demo-exam-1".to_owned()),
+            subject: "Matematik A".to_owned(),
+            exam_type: ExamType::Exam,
+            evaluation_form: EvaluationForm::Written,
+            examination_rooms: vec!["214".to_owned()],
+            preparation_rooms: vec!["112".to_owned()],
+            activities: vec![
+                ExamActivity {
+                    kind: ExamActivityKind::Exam,
+                    time: TimeRange::new(
+                        at(shift(monday, 3), (13, 55)),
+                        at(shift(monday, 3), (15, 25)),
+                    ),
+                },
+                ExamActivity {
+                    kind: ExamActivityKind::Exam,
+                    time: TimeRange::new(
+                        at(shift(monday, 4), (8, 15)),
+                        at(shift(monday, 4), (8, 45)),
+                    ),
+                },
+            ],
+        },
+        Exam {
+            id: ExamId("demo-exam-2".to_owned()),
+            subject: "Engelsk B".to_owned(),
+            exam_type: ExamType::InternalTest,
+            evaluation_form: EvaluationForm::Oral,
+            examination_rooms: vec!["B12".to_owned()],
+            preparation_rooms: Vec::new(),
+            activities: vec![ExamActivity {
                 kind: ExamActivityKind::Exam,
                 time: TimeRange::new(
-                    at(shift(monday, 3), (13, 55)),
-                    at(shift(monday, 3), (15, 25)),
+                    at(shift(monday, 4), (10, 0)),
+                    at(shift(monday, 4), (10, 30)),
                 ),
-            },
-            ExamActivity {
-                kind: ExamActivityKind::Exam,
-                time: TimeRange::new(at(shift(monday, 4), (8, 15)), at(shift(monday, 4), (8, 45))),
-            },
-        ],
-    }];
+            }],
+        },
+    ];
 
     Demo {
         snapshot: ScheduleSnapshot {
