@@ -546,8 +546,8 @@ impl App {
         self.ms.open = false;
     }
 
-    /// Drops the Microsoft session: the stored credential and the cached assignments and
-    /// homework go, and the schedule keeps syncing.
+    /// Drops the Microsoft session: the stored credential and every cached Teams artefact
+    /// (assignments, homework, absence, grades) go, and the schedule keeps syncing.
     pub fn disconnect_microsoft(&mut self) {
         if self.matches_pending_sign_in() {
             self.cancel_microsoft_sign_in();
@@ -558,6 +558,8 @@ impl App {
         self.ms.open = false;
         self.assignments.clear();
         self.homework.clear();
+        self.absence = None;
+        self.grades.clear();
         if !self.demo_mode
             && let Some(backend) = &self.backend
         {
@@ -646,8 +648,8 @@ impl App {
             })
             .collect();
         self.last_sync = data.last_sync;
-        // The demo source keeps serving its work after a Disconnect; the list only shows it
-        // while the demo is "connected".
+        // The demo source keeps serving its work after a Disconnect; the lists and the
+        // statistics only show it while the demo is "connected".
         let demo_disconnected = self.demo_mode && self.microsoft != MicrosoftStatus::SignedIn;
         self.assignments = if demo_disconnected {
             Vec::new()
@@ -659,8 +661,16 @@ impl App {
         } else {
             data.homework
         };
-        self.absence = data.absence;
-        self.grades = data.grades;
+        self.absence = if demo_disconnected {
+            None
+        } else {
+            data.absence
+        };
+        self.grades = if demo_disconnected {
+            Vec::new()
+        } else {
+            data.grades
+        };
         // A queued pre-sign-out snapshot must not undo the user's explicit transition.
         if self.session != Session::SignedOut {
             self.session = Session::Active;
@@ -1490,5 +1500,72 @@ mod tests {
         assert_eq!(absence.overall_percent, Some(5.5));
         assert_eq!(app.grades.len(), 1);
         assert_eq!(app.grades[0].grade_label, "12");
+    }
+
+    #[test]
+    fn demo_disconnect_clears_absence_and_grades_immediately_and_for_later_snapshots() {
+        let (connection, _commands, events) = BackendConnection::test_connection();
+        let now = demo::fixed_now();
+        let with_statistics = SnapshotData {
+            snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+            changes: Vec::new(),
+            last_sync: Some(now),
+            assignments: Vec::new(),
+            homework: Vec::new(),
+            absence: Some(studica_core::model::AbsenceSummary {
+                overall_percent: Some(5.5),
+                overall_hours: None,
+                overall_registrations: 12,
+                overall_partial_registrations: 3,
+                per_subject: Vec::new(),
+            }),
+            grades: vec![studica_core::model::Grade {
+                class_name: "Matematik A".to_owned(),
+                subject: "Matematik".to_owned(),
+                grade_label: "12".to_owned(),
+                kind: studica_core::model::GradeKind::Exam,
+                exam_type: Some("EKS".to_owned()),
+                given_at: Some(now),
+                comment: None,
+            }],
+        };
+        let mut app = App::with_backend(
+            with_statistics.clone(),
+            Settings::default(),
+            connection,
+            None,
+            NotificationDispatcher::dry_run(),
+            true,
+            Session::Active,
+            MicrosoftStatus::SignedOut,
+        );
+        assert_eq!(app.microsoft, MicrosoftStatus::SignedIn);
+        assert!(app.absence.is_some());
+        assert_eq!(app.grades.len(), 1);
+
+        // Disconnect drops the statistics at once ...
+        app.disconnect_microsoft();
+        assert!(
+            app.absence.is_none(),
+            "disconnect clears the absence summary immediately"
+        );
+        assert!(
+            app.grades.is_empty(),
+            "disconnect clears the grades immediately"
+        );
+
+        // ... and the demo source's later snapshots cannot bring them back.
+        events
+            .try_send(BackendEvent::Snapshot(with_statistics))
+            .unwrap();
+        app.drain_backend();
+        assert!(
+            app.absence.is_none(),
+            "no absence comes back while disconnected"
+        );
+        assert!(
+            app.grades.is_empty(),
+            "no grades come back while disconnected"
+        );
     }
 }

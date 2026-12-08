@@ -235,6 +235,50 @@ fn purge_clears_assignments_and_homework() {
 }
 
 #[test]
+fn clear_work_removes_every_teams_artefact_but_keeps_the_schedule() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut marked = lesson("lesson-1", "2026-12-07T08:00:00", "2026-12-07T08:45:00");
+    marked.has_homework = true;
+    cache
+        .save_snapshot(&snapshot(
+            "2026-12-07",
+            "2026-12-20",
+            vec![
+                marked,
+                lesson("lesson-2", "2026-12-08T08:00:00", "2026-12-08T08:45:00"),
+            ],
+        ))
+        .unwrap();
+    let mut update = work();
+    update.statistics = Some(statistics());
+    cache.save_work(&update).unwrap();
+
+    cache.clear_work().unwrap();
+
+    assert!(cache.load_assignments().unwrap().is_empty());
+    assert!(cache.load_homeworks().unwrap().is_empty());
+    assert_eq!(cache.load_absence().unwrap(), None);
+    assert!(cache.load_grades().unwrap().is_empty());
+    let kept = cache
+        .load_snapshot(date("2026-12-07"), date("2026-12-20"))
+        .unwrap();
+    let ids: Vec<&str> = kept
+        .lessons
+        .iter()
+        .map(|lesson| lesson.id.0.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["lesson-1", "lesson-2"],
+        "the schedule itself survives the Teams clear"
+    );
+    assert!(
+        kept.lessons.iter().all(|lesson| !lesson.has_homework),
+        "every lesson homework marker is reset"
+    );
+}
+
+#[test]
 fn migration_from_version_three_adds_the_work_tables() {
     // 0004 (teams work) and 0005 (absence/grades) apply on a database that already carries
     // 0003 (calendar/exams).
@@ -572,6 +616,104 @@ async fn homework_links_set_the_lesson_homework_flag_and_survive_work_failures()
             ("lesson-2".to_owned(), true)
         ],
         "markers survive a failed work sync"
+    );
+    let _ = drain(&mut receiver).await;
+}
+
+#[tokio::test]
+async fn homework_markers_do_not_come_back_once_the_work_is_cleared() {
+    let cache = Cache::open_in_memory().unwrap();
+    let (messages, mut receiver) = mpsc::channel(16);
+    let lessons = vec![
+        lesson("lesson-1", "2026-12-07T08:00:00", "2026-12-07T08:45:00"),
+        lesson("lesson-2", "2026-12-08T08:00:00", "2026-12-08T08:45:00"),
+    ];
+    let source = FakeSource::with(
+        vec![
+            Ok(snapshot("2026-12-07", "2026-12-20", lessons.clone())),
+            Ok(snapshot("2026-12-07", "2026-12-20", lessons)),
+        ],
+        vec![
+            Ok(WorkUpdate {
+                assignments: Vec::new(),
+                homework: vec![homework("h-1", Some("lesson-2"), false)],
+                statistics: None,
+            }),
+            Err(SourceError::Transient),
+        ],
+    );
+    let mut rng = StdRng::seed_from_u64(13);
+    let mut poller = Poller::new(source, cache, messages);
+
+    poller.sync(now(), &mut rng).await.unwrap();
+    let flags = |poller: &Poller<FakeSource>| -> Vec<(String, bool)> {
+        poller
+            .cache()
+            .load_snapshot(date("2026-12-07"), date("2026-12-20"))
+            .unwrap()
+            .lessons
+            .iter()
+            .map(|lesson| (lesson.id.0.clone(), lesson.has_homework))
+            .collect()
+    };
+    assert_eq!(
+        flags(&poller),
+        vec![
+            ("lesson-1".to_owned(), false),
+            ("lesson-2".to_owned(), true)
+        ]
+    );
+
+    // Microsoft sign-out clears the work data; the next sync cannot fetch work either.
+    poller.cache().clear_work().unwrap();
+    poller.sync(now(), &mut rng).await.unwrap();
+    assert_eq!(
+        flags(&poller),
+        vec![
+            ("lesson-1".to_owned(), false),
+            ("lesson-2".to_owned(), false)
+        ],
+        "markers cleared with the work data never come back while work is unavailable"
+    );
+    assert!(poller.cache().load_homeworks().unwrap().is_empty());
+    assert!(poller.cache().load_assignments().unwrap().is_empty());
+    let _ = drain(&mut receiver).await;
+}
+
+#[tokio::test]
+async fn stale_cached_homework_markers_are_not_reused_without_homework_rows() {
+    // A cache where the lesson markers survived a disconnect that only cleared the work tables
+    // (the pre-fix behaviour) must not have those markers re-applied on the next sync.
+    let cache = Cache::open_in_memory().unwrap();
+    let mut stale = lesson("lesson-1", "2026-12-07T08:00:00", "2026-12-07T08:45:00");
+    stale.has_homework = true;
+    cache
+        .save_snapshot(&snapshot("2026-12-07", "2026-12-20", vec![stale]))
+        .unwrap();
+    let (messages, mut receiver) = mpsc::channel(16);
+    let source = FakeSource::with(
+        vec![Ok(snapshot(
+            "2026-12-07",
+            "2026-12-20",
+            vec![lesson(
+                "lesson-1",
+                "2026-12-07T08:00:00",
+                "2026-12-07T08:45:00",
+            )],
+        ))],
+        vec![Err(SourceError::MicrosoftUnauthorized)],
+    );
+    let mut rng = StdRng::seed_from_u64(17);
+    let mut poller = Poller::new(source, cache, messages);
+
+    poller.sync(now(), &mut rng).await.unwrap();
+    let snapshot = poller
+        .cache()
+        .load_snapshot(date("2026-12-07"), date("2026-12-20"))
+        .unwrap();
+    assert!(
+        !snapshot.lessons[0].has_homework,
+        "a stale marker with no homework row behind it is not reused"
     );
     let _ = drain(&mut receiver).await;
 }

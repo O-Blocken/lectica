@@ -23,8 +23,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::model::{
-    AbsenceSummary, Assignment, CalendarEvent, Exam, Grade, Homework, Priority, ScheduleEvent,
-    ScheduleSnapshot, WorkUpdate,
+    AbsenceSummary, Assignment, CalendarEvent, Exam, Grade, Homework, Lesson, Priority,
+    ScheduleEvent, ScheduleSnapshot, WorkUpdate,
 };
 
 const MIGRATIONS: &[(i32, &str)] = &[
@@ -505,6 +505,44 @@ impl Cache {
         transaction.commit()?;
         self.connection
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum")?;
+        Ok(())
+    }
+
+    /// Delete every Teams-derived row — assignments, homework, the absence summary and grades —
+    /// and reset the homework marker on every cached lesson, in one immediate transaction.
+    ///
+    /// This is the Microsoft sign-out counterpart to [`Self::purge`]: the schedule stays, but
+    /// nothing the Teams session produced may survive the disconnect. The lesson markers are
+    /// part of that: the poller derives them from the homework table this empties, so a
+    /// disconnected account's markers can neither persist nor come back. Values are
+    /// personal-ish and never logged.
+    pub fn clear_work(&self) -> Result<(), CoreError> {
+        let transaction = write_transaction(&self.connection)?;
+        for table in ["assignments", "homeworks", "absence_summary", "grades"] {
+            transaction.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        let mut cleared = Vec::new();
+        {
+            let mut statement =
+                transaction.prepare_cached("SELECT lesson_pk, payload FROM lessons")?;
+            let rows = statement.query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (lesson_pk, payload) = row?;
+                let mut lesson: Lesson = serde_json::from_str(&payload)?;
+                lesson.has_homework = false;
+                cleared.push((lesson_pk, serde_json::to_string(&lesson)?));
+            }
+        }
+        {
+            let mut statement = transaction
+                .prepare_cached("UPDATE lessons SET payload = ?2 WHERE lesson_pk = ?1")?;
+            for (lesson_pk, payload) in &cleared {
+                statement.execute(params![lesson_pk, payload])?;
+            }
+        }
+        transaction.commit()?;
         Ok(())
     }
 

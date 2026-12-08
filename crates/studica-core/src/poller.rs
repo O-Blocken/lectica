@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use crate::cache::{Cache, CoreError};
 use crate::diff::{compare_events, diff};
-use crate::model::{ScheduleSnapshot, WorkUpdate};
+use crate::model::{Homework, ScheduleSnapshot, WorkUpdate};
 use crate::notify::{Notification, coalesce};
 
 const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
@@ -296,8 +296,12 @@ impl<S: ScheduleSource> Poller<S> {
         // added to it later are still detected.
         let covered = self.cache.covered_ranges(from, to)?;
         let baseline = covered.is_empty();
-        let previous = self.cache.load_snapshot(from, to)?;
-        let next = merge_homework_flags(next, work.as_ref(), &previous);
+        // Homework markers come from the fetched homework links, or — while work data is
+        // unavailable — from the cached homework table (see `merge_homework_flags`).
+        let next = match &work {
+            Some(work) => merge_homework_flags(next, &work.homework),
+            None => merge_homework_flags(next, &self.cache.load_homeworks()?),
+        };
         let mut events = Vec::new();
         for (covered_from, covered_to) in &covered {
             let previous = self.cache.load_snapshot(*covered_from, *covered_to)?;
@@ -467,35 +471,18 @@ fn local_now() -> Result<DateTime, CoreError> {
 
 /// Applies homework markers to the fetched snapshot before it is diffed and stored.
 ///
-/// With fresh work data the flags come from the homework's lesson links; without it (work sync
-/// paused or failed) the flags the cache already knows are preserved, so an unavailable Teams
-/// session never silently clears the markers. The merge is pure and order-independent.
-fn merge_homework_flags(
-    mut next: ScheduleSnapshot,
-    work: Option<&WorkUpdate>,
-    previous: &ScheduleSnapshot,
-) -> ScheduleSnapshot {
-    match work {
-        Some(work) => {
-            let linked: std::collections::BTreeSet<&str> = work
-                .homework
-                .iter()
-                .filter_map(|homework| homework.lesson_id.as_ref().map(|id| id.0.as_str()))
-                .collect();
-            for lesson in &mut next.lessons {
-                lesson.has_homework = linked.contains(lesson.id.0.as_str());
-            }
-        }
-        None => {
-            let mut known: std::collections::BTreeMap<&str, bool> = previous
-                .lessons
-                .iter()
-                .map(|lesson| (lesson.id.0.as_str(), lesson.has_homework))
-                .collect();
-            for lesson in &mut next.lessons {
-                lesson.has_homework = known.remove(lesson.id.0.as_str()).unwrap_or(false);
-            }
-        }
+/// The markers are the homework entries' lesson links. A successful work sync passes its fresh
+/// list; while work data is unavailable (paused or failed) the cached homework table is passed
+/// instead — the last successful sync's links, so a temporarily missing Teams session never
+/// silently clears the markers. [`Cache::clear_work`] empties that table on Microsoft sign-out,
+/// which is what makes the markers of a disconnected account stay gone. The merge is pure.
+fn merge_homework_flags(mut next: ScheduleSnapshot, homework: &[Homework]) -> ScheduleSnapshot {
+    let linked: std::collections::BTreeSet<&str> = homework
+        .iter()
+        .filter_map(|homework| homework.lesson_id.as_ref().map(|id| id.0.as_str()))
+        .collect();
+    for lesson in &mut next.lessons {
+        lesson.has_homework = linked.contains(lesson.id.0.as_str());
     }
     next
 }

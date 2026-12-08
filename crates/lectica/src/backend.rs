@@ -174,8 +174,9 @@ pub enum BackendCommand {
     StartMicrosoftSignIn {
         attempt: u64,
     },
-    /// Disconnect the school Microsoft account: the stored credential and the cached
-    /// assignments and homework go; the schedule keeps syncing.
+    /// Disconnect the school Microsoft account: the stored credential and every cached Teams
+    /// artefact (assignments, homework, absence, grades, lesson homework markers) go; the
+    /// schedule keeps syncing.
     MicrosoftSignOut,
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
@@ -738,9 +739,10 @@ where
         }
     }
 
-    /// Drops the Microsoft session: the stored credential, the in-memory tokens and the cached
-    /// assignments and homework. The schedule is untouched, and the poller's work sync pauses
-    /// itself on the next round (no session), which the UI already treats as "not connected".
+    /// Drops the Microsoft session: the stored credential, the in-memory tokens and every cached
+    /// Teams artefact (assignments, homework, absence, grades and the lesson homework markers).
+    /// The schedule is untouched, and the poller's work sync pauses itself on the next round (no
+    /// session), which the UI already treats as "not connected".
     async fn microsoft_sign_out(&mut self) {
         if let Some(microsoft) = self.microsoft.clone()
             && let Err(error) = microsoft.sign_out().await
@@ -751,13 +753,9 @@ where
             )))
             .await;
         }
-        if let Err(error) = self
-            .poller
-            .cache()
-            .save_work(&studica_core::model::WorkUpdate::default())
-        {
+        if let Err(error) = self.poller.cache().clear_work() {
             self.emit(BackendEvent::Error(format!(
-                "cached assignments could not be cleared: {error}"
+                "cached Teams data could not be cleared: {error}"
             )))
             .await;
         }
@@ -765,12 +763,12 @@ where
             Ok(data) => self.publish_snapshot(data).await,
             Err(error) => {
                 self.emit(BackendEvent::Error(format!(
-                    "cleared assignments could not be published: {error}"
+                    "cleared Teams state could not be published: {error}"
                 )))
                 .await;
             }
         }
-        tracing::info!("microsoft session cleared; assignments and homework removed");
+        tracing::info!("microsoft session cleared; cached Teams data removed");
     }
 
     /// Runs the Microsoft device-code sign-in and emits its terminal event. Returns the delay
@@ -1291,7 +1289,9 @@ mod tests {
     use super::*;
     use crate::platform::keyring::SessionToken;
     use studica_core::diff;
-    use studica_core::model::{Lesson, TimeRange};
+    use studica_core::model::{
+        AssignmentId, AssignmentStatus, GradeKind, HomeworkId, Lesson, StatisticsUpdate, TimeRange,
+    };
 
     fn window() -> (Date, Date) {
         fetch_window(local_now().unwrap()).unwrap()
@@ -1501,6 +1501,122 @@ mod tests {
             assert!(
                 restarted.changes.is_empty(),
                 "the purged cache starts a fresh baseline without bogus changes"
+            );
+            connection.send(BackendCommand::Shutdown);
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            let _ = tokio::join!(worker.run(Arc::new(|| {})), driver);
+        })
+        .await
+        .unwrap();
+    }
+
+    /// A connected account's view of one window: a lesson, linked homework, an assignment and
+    /// statistics — everything a Microsoft disconnect has to clear.
+    struct ConnectedTeams;
+
+    impl ScheduleSource for ConnectedTeams {
+        async fn fetch(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
+            Ok(ScheduleSnapshot {
+                from,
+                to,
+                lessons: vec![Lesson {
+                    id: LessonId("lesson-1".to_owned()),
+                    subject: "Matematik A".to_owned(),
+                    time: TimeRange::new(from.at(8, 15, 0, 0), from.at(9, 45, 0, 0)),
+                    rooms: vec!["214".to_owned()],
+                    teachers: vec!["ABC".to_owned()],
+                    status: LessonStatus::Normal,
+                    note: None,
+                    has_homework: false,
+                }],
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
+            })
+        }
+
+        async fn fetch_work(&self, from: Date, _to: Date) -> Result<WorkUpdate, SourceError> {
+            Ok(WorkUpdate {
+                assignments: vec![Assignment {
+                    id: AssignmentId("a-1".to_owned()),
+                    class_name: "Matematik A".to_owned(),
+                    title: "Opgave 1".to_owned(),
+                    due: from.at(12, 0, 0, 0),
+                    status: AssignmentStatus::NotHandedIn,
+                    grade: None,
+                    has_attachments: false,
+                }],
+                homework: vec![Homework {
+                    id: HomeworkId("h-1".to_owned()),
+                    class_name: "Matematik A".to_owned(),
+                    text: "Læs kapitel 3".to_owned(),
+                    completed: false,
+                    lesson_id: Some(LessonId("lesson-1".to_owned())),
+                    due: None,
+                }],
+                statistics: Some(StatisticsUpdate {
+                    absence: AbsenceSummary {
+                        overall_percent: Some(5.5),
+                        overall_hours: None,
+                        overall_registrations: 12,
+                        overall_partial_registrations: 3,
+                        per_subject: Vec::new(),
+                    },
+                    grades: vec![Grade {
+                        class_name: "Matematik A".to_owned(),
+                        subject: "Matematik".to_owned(),
+                        grade_label: "12".to_owned(),
+                        kind: GradeKind::Exam,
+                        exam_type: Some("EKS".to_owned()),
+                        given_at: Some(from.at(12, 0, 0, 0)),
+                        comment: None,
+                    }],
+                }),
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn microsoft_sign_out_clears_every_teams_artefact_and_publishes_an_empty_snapshot() {
+        let (pending, mut connection, _initial) = PendingBackend::new(
+            ConnectedTeams,
+            Cache::open_in_memory().unwrap(),
+            Settings::default(),
+            None,
+            TokenStore::in_memory(),
+            None,
+        )
+        .unwrap();
+        let mut worker = pending.worker;
+        worker.periodic = false;
+        let driver = async move {
+            let connected = next_snapshot(&mut connection.events).await;
+            assert!(!connected.assignments.is_empty());
+            assert!(!connected.homework.is_empty());
+            assert!(connected.absence.is_some());
+            assert!(!connected.grades.is_empty());
+            assert!(
+                connected
+                    .snapshot
+                    .lessons
+                    .iter()
+                    .any(|lesson| lesson.has_homework),
+                "the linked lesson carries the homework marker while connected"
+            );
+
+            connection.send(BackendCommand::MicrosoftSignOut);
+            let cleared = next_snapshot(&mut connection.events).await;
+            assert!(cleared.assignments.is_empty(), "assignments are gone");
+            assert!(cleared.homework.is_empty(), "homework is gone");
+            assert_eq!(cleared.absence, None, "the absence summary is gone");
+            assert!(cleared.grades.is_empty(), "grades are gone");
+            assert!(
+                cleared
+                    .snapshot
+                    .lessons
+                    .iter()
+                    .all(|lesson| !lesson.has_homework),
+                "no lesson keeps a homework marker after the disconnect"
             );
             connection.send(BackendCommand::Shutdown);
         };
