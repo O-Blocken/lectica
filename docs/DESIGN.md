@@ -2,7 +2,7 @@
 
 > **Status:** Draft — defines visual language, theme engine, configurable dashboard architecture, shareable configs, and interaction patterns for the Rune desktop client.
 >
-> **Scope:** [`IDEA.md`](IDEA.md) owns the roadmap. v1.0 ships the semantic theme tokens (Dark Mode default), the Schedule, Assignments and Changes views, the login view, and the tray. Light Mode, the density toggle, community themes, hot-reload, the configurable dashboard and shareable configs are **v1.1+**, and are marked as such below.
+> **Scope:** [`IDEA.md`](IDEA.md) owns the roadmap. v1.0 ships the semantic theme tokens (Dark Mode default), the Schedule, Assignments, Changes and Absence & grades views, the login view, and the tray. Light Mode, the density toggle, community themes, hot-reload, the configurable dashboard, the absence "What-If" simulator and shareable configs are **v1.1+**, and are marked as such below.
 
 ## 1. Design Philosophy
 
@@ -178,7 +178,7 @@ h = 5
 
 ### App Shell
 - **Left Sidebar (`200px` fixed, collapsible to `56px` icon rail):**
-  - Navigation: **Space / Dashboard** (`1`, v1.1+), **Schedule** (`2`), **Assignments** (`3`), **Changes** (`4`), **Absence** (`5`, v1.1+). Shortcut numbers stay fixed so they do not shift when v1.1 views arrive.
+  - Navigation: **Space / Dashboard** (`1`, v1.1+), **Schedule** (`2`), **Assignments** (`3`), **Changes** (`4`), **Absence & grades** (`5`). Shortcut numbers stay fixed so they do not shift when v1.1 views arrive.
   - Bottom utility strip: Sync status indicator (last synced timestamp + manual refresh), Theme/Space quick-switcher (v1.1+), Settings, and Session status.
 - **Top Context Bar (`48px` height):**
   - View title, context controls (e.g., `Week` / `Day` toggle and period selector `<` · `Today` · `>` on Schedule, or Preset/Edit controls on Space), and density toggle (v1.1+).
@@ -207,6 +207,12 @@ h = 5
 ### 6.4 Change Log View
 - Reverse-chronological feed of all diffs detected by `studica-core`: high priority (`LessonCancelled`, `RoomChanged`, `TimeShifted`, `LessonAdded`) and low priority (`TeacherChanged`, `NoteUpdated`, shown with the muted treatment from §2).
 - Ensures students can review every change even after dismissing an OS toast notification.
+
+### 6.5 Absence & Grades View (`5`)
+- Renders the app state's `absence` and `grades` (fetched from Studica's Teams statistics; field meanings and assumptions in [`docs/research/STUDICA_API.md`](research/STUDICA_API.md)).
+- **Absence overview:** the total absence percentage and full/partial registration counts at the top, then a per-subject table (class/subject, percent, hours, registrations) with tabular figures (§3). A small warning badge marks subjects whose absence crosses the warning threshold (v1.0 ships fixed thresholds; configurability follows the dashboard in v1.1+).
+- **Grades section:** grades grouped per subject, newest first: the label on the Danish 7-step scale (`12`/`10`/`7`/`4`/`02`/`00`/`-3`, tabular figures), a kind badge (term / annual / exam), the date, and the teacher comment where present. Unknown grade kinds render as their raw code instead of a guessed label.
+- Empty state: explains that absence and grades need a Microsoft (Teams) sign-in (same state as §6.3) and stay empty until the first statistics sync. The absence "What-If" simulator is v1.1+ (§4's `absence_meter` dashboard widget likewise).
 
 ---
 

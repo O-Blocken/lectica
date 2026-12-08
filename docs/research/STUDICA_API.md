@@ -6,8 +6,8 @@
 > Tests use loopback mocks and anonymised fixtures, never live Studica.
 
 `crates/studica-api` implements OAuth/token exchange, bearer requests and the typed calls below.
-`crates/studica-core::StudicaSource` turns a student's `SessionPlan` into lessons.
-Assignments/homework and absence-overview endpoints remain unmapped.
+`crates/studica-core::StudicaSource` turns a student's `SessionPlan` into lessons. Assignments,
+homework, absence and grades live on the separate Studica Teams surface, mapped below.
 
 ## Capture and sanitize
 
@@ -244,9 +244,10 @@ after extraction.
 
 ## Still unmapped / open questions
 
-- Assignments, homework, topics and absence/grades: mapped from the Teams surface capture — see
+- Assignments, homework, topics, absence and grades: mapped from the Teams surface capture — see
   "Studica Teams surface" below.
-- Absence overview and per-subject totals: no capture. `absenceRegistered` alone is insufficient.
+- The school-portal side (`app.studica.dk`) has no absence overview: `absenceRegistered` alone is
+  insufficient, and the per-session values are not summed anywhere in Lectica.
 - Refresh-token lifetime and how often MitID is forced: value redacted; needs later observation.
 - Live stale-session behaviour (401 versus login redirect): handled defensively, not observed.
 - School-specific login variations beyond the captured MitID route: deferred by the v1.0 roadmap.
@@ -284,7 +285,39 @@ and a live owner probe (2026-12):
   student's own hand-in group (grade present -> Graded, hand-in after due -> Late, hand-in ->
   HandedIn, else NotHandedIn); the numeric `assignmentStatus`/`groupHandinStatus` enums are not
   interpreted yet.
+- **Statistics (`StudentStatisticalAnalytics`):** grades and absence for the student's classes.
+  The request body is `ActionType` `"Get"`, `currentUserId`, `classIds` (one comma-separated
+  string of single-quoted class ids, like `StudentAssignments`), `classStartDate` and
+  `classEndDate`. The response carries top-level totals (`avgGrades`,
+  `totalAbsensePercentage` (number or null), `totalAbsenseRegistrations`, `totalPartialAbsense`,
+  `sumImmersionTime`), `studentStatsticalModels[]` (per class: `className`, `subject`,
+  `avgGrades`, `handin`, `absences[]` with `absenceInPercent` (string), `absenceInHours`
+  (string, `HH:MM`), `absenceRegistrations`, `partialAbsenceRegistrations`, `studentId`) and
+  `studentGradeDetails[]` (per subject: `subjectName`, `subjectLevel`, `subjectCourseId`,
+  `gradeDetails[]` + `gradesHistory[]` each with `grade` (string label), `date` (`YYYY-MM-DD`),
+  `evaluationType` (number), `examType` (code string), `markTypeDescription`, `comment`).
+  Values are personal data (grades, comments, absence); they are stored in the local cache and
+  never logged. Mapping decisions and assumptions (all not live-verified):
+  - The request range is the school-year bounds from `StudentOperation`'s `totalTerm[].startDate`
+    / `endDate` (naive local date-times), sent as `YYYY-MM-DDTHH:MM:SSZ` day bounds like the
+    other request bodies. What the web app actually sends here is not capture-verified.
+  - `absenceInPercent` is treated as a percentage on the 0–100 scale its name claims (parsed
+    tolerantly: decimal comma or point, optional `%`); the anonymised fixture pseudonymised the
+    string, so the scale is unverified. `absenceInHours` is an `HH:MM` duration, parsed to
+    fractional hours. Unparsable values map to `None`, never guessed. The response has no total
+    absence duration, so Lectica shows none instead of summing overlapping per-class values.
+  - The grades payload has no class name and its `subjectCourseId` does **not** join
+    `StudentStatsticalModels.studicaSubjectCourseId` (verified in the anonymised fixture, whose
+    hashes preserve joins), so a grade's class label falls back to `subjectName`.
+  - `examType` codes map to grade kinds using the public Danish grade-type code vocabulary
+    (Studie+ / EASY code tables): `EKS` (eksamenskarakter) -> exam, `STA` (final
+    standpunktskarakter = årskarakter) -> annual, `GST` (non-final gymnasial standpoint) and
+    `TER` (terminskarakter) -> term, `ÅRS` (årskarakter) -> annual. Everything else (observed:
+    `IPR`) stays "other" and the raw code is kept on the domain grade. `evaluationType` (0/1/2)
+    and `markTypeDescription` are not interpreted.
 
 Not live-verified yet: tolerance of the API for reduced request bodies (empty `ClassIds`, fewer
-class-object fields than the web app echoes), and the exact meaning of the numeric hand-in
-status enums. Fixtures: `fixtures/teams-*.json` (see `fixtures/README.md`).
+class-object fields than the web app echoes), the exact meaning of the numeric hand-in
+status enums, the exact `classStartDate`/`classEndDate` semantics and format the statistics
+endpoint expects, and the scale of `absenceInPercent`. Fixtures: `fixtures/teams-*.json`
+(see `fixtures/README.md`).

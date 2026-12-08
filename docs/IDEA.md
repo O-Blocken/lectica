@@ -54,6 +54,9 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - Clear visual distinction for cancelled lessons, room/teacher changes, and attached homework.
 - **Unified Assignments & Homework:**
   - Single filterable list sorted by actual due date, pulling together homework and hand-ins.
+- **Absence & Grades Overview:**
+  - Unified view combining total absence (percent and registrations), per-subject absence (percent, hours, registrations) and warning thresholds, from Studica's Teams statistics.
+  - Grades on the Danish 7-step scale with kind (term / annual / exam), date and teacher comment, grouped per subject.
 
 ### v1.1+ — Post-Launch Enhancements
 
@@ -61,8 +64,7 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - Studica's school-email route redirects to each school's own identity provider (AD FS, Entra ID or similar), each with its own login pages and a password prompt.
   - Needs per-provider handling and a decision on how Lectica treats school passwords (it never asks for or stores a password in v1.0).
 
-- **Absence Analytics & "What-If" Calculator:**
-  - Unified dashboard combining total absence, per-subject percentages, and warning thresholds.
+- **Absence "What-If" Calculator:**
   - Local simulator: toggle upcoming blocks to see the exact impact on total and per-subject absence.
 - **Calendar Sync (`.ics` Export):**
   - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
