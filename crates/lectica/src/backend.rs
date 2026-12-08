@@ -27,8 +27,8 @@ use std::time::Duration;
 use studica_core::Notification;
 use studica_core::cache::{Cache, ChangeLogEntry, CoreError};
 use studica_core::model::{
-    Assignment, Homework, LessonId, LessonStatus, Priority, ScheduleEvent, ScheduleSnapshot,
-    WorkUpdate,
+    AbsenceSummary, Assignment, Grade, Homework, LessonId, LessonStatus, Priority, ScheduleEvent,
+    ScheduleSnapshot, WorkUpdate,
 };
 use studica_core::poller::{
     PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, fetch_window,
@@ -128,7 +128,8 @@ pub struct ChangeRecord {
 }
 
 /// Everything the UI needs for stale-while-revalidate rendering and tray alert state.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `PartialEq` only: the absence summary carries `f64` percentages and hours.
+#[derive(Debug, Clone, PartialEq)]
 pub struct SnapshotData {
     pub snapshot: ScheduleSnapshot,
     pub changes: Vec<ChangeRecord>,
@@ -137,6 +138,10 @@ pub struct SnapshotData {
     pub assignments: Vec<Assignment>,
     /// Homework from the Teams surface (empty until a Microsoft session syncs).
     pub homework: Vec<Homework>,
+    /// Absence summary from the Teams statistics call (`None` until it has synced).
+    pub absence: Option<AbsenceSummary>,
+    /// Grades from the Teams statistics call (empty until it has synced).
+    pub grades: Vec<Grade>,
 }
 
 impl SnapshotData {
@@ -990,6 +995,8 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
         last_sync: cache.last_successful_sync()?,
         assignments: cache.load_assignments()?,
         homework: cache.load_homeworks()?,
+        absence: cache.load_absence()?,
+        grades: cache.load_grades()?,
     })
 }
 
@@ -1007,6 +1014,8 @@ fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
         last_sync: None,
         assignments: Vec::new(),
         homework: Vec::new(),
+        absence: None,
+        grades: Vec::new(),
     })
 }
 

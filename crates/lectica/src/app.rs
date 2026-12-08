@@ -15,7 +15,8 @@ use jiff::civil::{Date, DateTime};
 use rune::{Key, KeyEvent, Mods, Tx};
 use std::time::Duration;
 use studica_core::model::{
-    Assignment, Homework, Lesson, LessonId, Priority, ScheduleEvent, ScheduleSnapshot,
+    AbsenceSummary, Assignment, Grade, Homework, Lesson, LessonId, Priority, ScheduleEvent,
+    ScheduleSnapshot,
 };
 
 /// Top-level screen: the app shell, or the sign-in flow that replaces it.
@@ -144,6 +145,10 @@ pub struct App {
     pub assignments: Vec<Assignment>,
     /// Homework from the Teams surface (empty until a Microsoft session syncs).
     pub homework: Vec<Homework>,
+    /// Absence summary from the Teams statistics call (`None` until it has synced).
+    pub absence: Option<AbsenceSummary>,
+    /// Grades from the Teams statistics call (empty until it has synced).
+    pub grades: Vec<Grade>,
     /// The Microsoft (Teams) session state behind `assignments`/`homework`.
     pub microsoft: MicrosoftStatus,
     /// The category of the last failed Microsoft sign-in; cleared on a new attempt or success.
@@ -208,6 +213,8 @@ impl App {
             session: Session::Active,
             assignments: Vec::new(),
             homework: Vec::new(),
+            absence: None,
+            grades: Vec::new(),
             microsoft: MicrosoftStatus::SignedOut,
             microsoft_error: None,
             login: Login::new(),
@@ -491,6 +498,8 @@ impl App {
         self.last_sync = data.last_sync;
         self.assignments = data.assignments;
         self.homework = data.homework;
+        self.absence = data.absence;
+        self.grades = data.grades;
         // A queued pre-sign-out snapshot must not undo the user's explicit transition.
         if self.session != Session::SignedOut {
             self.session = Session::Active;
@@ -858,6 +867,8 @@ mod tests {
             last_sync: None,
             assignments: Vec::new(),
             homework: Vec::new(),
+            absence: None,
+            grades: Vec::new(),
         };
         let app = App::with_backend(
             initial,
@@ -1126,7 +1137,7 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_delivers_assignments_and_homework_to_the_app_state() {
+    fn snapshot_delivers_work_and_statistics_to_the_app_state() {
         let (mut app, _commands, events) = real_app_with_backend();
         let now = demo::fixed_now();
         events
@@ -1151,6 +1162,22 @@ mod tests {
                     lesson_id: None,
                     due: None,
                 }],
+                absence: Some(studica_core::model::AbsenceSummary {
+                    overall_percent: Some(5.5),
+                    overall_hours: None,
+                    overall_registrations: 12,
+                    overall_partial_registrations: 3,
+                    per_subject: Vec::new(),
+                }),
+                grades: vec![studica_core::model::Grade {
+                    class_name: "Matematik A".to_owned(),
+                    subject: "Matematik".to_owned(),
+                    grade_label: "12".to_owned(),
+                    kind: studica_core::model::GradeKind::Exam,
+                    exam_type: Some("EKS".to_owned()),
+                    given_at: Some(now),
+                    comment: None,
+                }],
             }))
             .unwrap();
         app.drain_backend();
@@ -1158,5 +1185,9 @@ mod tests {
         assert_eq!(app.assignments[0].id.0, "a-1");
         assert_eq!(app.homework.len(), 1);
         assert_eq!(app.homework[0].id.0, "h-1");
+        let absence = app.absence.as_ref().expect("absence delivered");
+        assert_eq!(absence.overall_percent, Some(5.5));
+        assert_eq!(app.grades.len(), 1);
+        assert_eq!(app.grades[0].grade_label, "12");
     }
 }
