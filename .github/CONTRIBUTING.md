@@ -93,6 +93,41 @@ sudo apt install libvulkan1 mesa-vulkan-drivers
 
 Pass `--list-scenes` for the other scenes.
 
+### NixOS and other systems with Nix
+
+`flake.nix` provides the same environment as the Ubuntu section: the pinned Rust 1.99.1
+toolchain with `clippy` and `rustfmt` (read from `rust-toolchain.toml`, not a second version
+pin), `pkg-config`, `cargo-deny`, Python 3 and the libraries Rune loads at run time — the
+Vulkan loader, Wayland, X11, xkbcommon and fontconfig. `LD_LIBRARY_PATH` is set, so the app
+and the snapshot renderer find them without further setup. An `.envrc` with `use flake` is
+included if you use [direnv](https://direnv.net/).
+
+```bash
+nix develop
+cargo run -p lectica
+cargo run -p lectica -- --snap week.png --scene week --scale 1
+```
+
+`nix build` (or `nix run .`) builds the release binary with that toolchain and wraps it in
+`LD_LIBRARY_PATH` for the libraries it `dlopen`s, so the result runs on NixOS; the desktop file,
+metadata and icons are installed next to it. The shell brings Mesa's software Vulkan driver
+along for headless `--snap` runs on machines without a GPU driver. The desktop services above
+still apply: the flake supplies libraries, not your session's notification daemon, Secret
+Service provider or StatusNotifierItem host.
+
+`nix flake check` runs the gates that need neither network access nor a full Rune compile:
+`cargo fmt --all -- --check` and the `scripts/tests` suite. The rest run from the shell, as in
+the Ubuntu section:
+
+```bash
+nix develop -c bash -c 'cargo check --workspace && cargo test --workspace \
+  && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --all -- --check'
+```
+
+Dependencies are vendored from `Cargo.lock`, including the pinned Rune git revision. When you
+bump that revision, refresh the hash in `flake.nix` (the `outputHashes` of its
+`importCargoLock` call) from the `got:` line of `nix build`.
+
 ## Before you open a pull request
 
 Everything below must pass:
