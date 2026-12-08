@@ -301,9 +301,9 @@ and a live owner probe (2026-12):
   - The request range is the school-year bounds from `StudentOperation`'s `totalTerm[].startDate`
     / `endDate` (naive local date-times), sent as `YYYY-MM-DDTHH:MM:SSZ` day bounds like the
     other request bodies. What the web app actually sends here is not capture-verified.
-  - `absenceInPercent` is treated as a percentage on the 0–100 scale its name claims (parsed
-    tolerantly: decimal comma or point, optional `%`); the anonymised fixture pseudonymised the
-    string, so the scale is unverified. `absenceInHours` is an `HH:MM` duration, parsed to
+  - `absenceInPercent` is treated as a percentage on a 0–100 scale (decimal comma or point,
+    optional `%`); non-finite, unparsable and out-of-range values map to `None`. The anonymised
+    fixture pseudonymised the string, so the scale is unverified. `absenceInHours` is an `HH:MM` duration, parsed to
     fractional hours. Unparsable values map to `None`, never guessed. The response has no total
     absence duration, so Lectica shows none instead of summing overlapping per-class values.
   - The grades payload has no class name and its `subjectCourseId` does **not** join
@@ -316,8 +316,10 @@ and a live owner probe (2026-12):
     `IPR`) stays "other" and the raw code is kept on the domain grade. `evaluationType` (0/1/2)
     and `markTypeDescription` are not interpreted.
 
-Not live-verified yet: tolerance of the API for reduced request bodies (empty `ClassIds`, fewer
-class-object fields than the web app echoes), the exact meaning of the numeric hand-in
+Not live-verified yet: tolerance of reduced request bodies (empty `ClassIds`, fewer class-object
+fields than the web app echoes), including the Lectica CalandersFunction request's omission of
+`students` and `teachers`; this privacy-minimal shape is an implementation choice, not a confirmed
+live contract. Also unverified are the exact meaning of the numeric hand-in
 status enums, the exact `classStartDate`/`classEndDate` semantics and format the statistics
 endpoint expects, and the scale of `absenceInPercent`. Fixtures: `fixtures/teams-*.json`
 (see `fixtures/README.md`).
