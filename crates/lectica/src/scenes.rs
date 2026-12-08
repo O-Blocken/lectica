@@ -105,6 +105,14 @@ pub fn changes(s: &mut App) {
     s.set_view(View::Changes);
 }
 
+/// The school Microsoft account connected, with the synthetic demo absence and grades.
+fn connected_with_statistics(s: &mut App) {
+    let stats = demo::statistics(timeline::week_start(s.anchor));
+    s.absence = Some(stats.absence);
+    s.grades = stats.grades;
+    s.microsoft = MicrosoftStatus::SignedIn;
+}
+
 /// The school Microsoft account connected, with the synthetic demo hand-ins and homework.
 fn connected_with_work(s: &mut App) {
     let work = demo::work(timeline::week_start(s.anchor), s.now);
@@ -206,6 +214,66 @@ pub fn microsoft_connected(s: &mut App) {
     assignments_empty_disconnected(s);
     s.microsoft = MicrosoftStatus::SignedIn;
     s.ms.open = true;
+}
+
+/// Absence & grades with everything: two upcoming exams, the total below the marked line with
+/// two subjects above it, a subject with no figures, and a grade history per subject.
+pub fn absence(s: &mut App) {
+    base(s);
+    connected_with_statistics(s);
+    s.set_view(View::Absence);
+}
+
+/// Never connected to Microsoft and no exams published: explains why and offers to connect.
+pub fn absence_empty_disconnected(s: &mut App) {
+    base(s);
+    s.snapshot.exams.clear();
+    s.set_view(View::Absence);
+}
+
+/// Connected, but the first statistics sync has not delivered anything.
+pub fn absence_empty_connected(s: &mut App) {
+    base(s);
+    s.snapshot.exams.clear();
+    s.microsoft = MicrosoftStatus::SignedIn;
+    s.set_view(View::Absence);
+}
+
+/// The Microsoft session ran out while earlier absence and grades are still on screen.
+pub fn absence_expired(s: &mut App) {
+    absence(s);
+    s.microsoft = MicrosoftStatus::SignedOut;
+    s.microsoft_expired = true;
+}
+
+/// The session ran out and nothing was ever synced.
+pub fn absence_expired_empty(s: &mut App) {
+    absence_empty_disconnected(s);
+    s.microsoft_expired = true;
+}
+
+/// A sign-in code is waiting while the sheet is closed.
+pub fn absence_pending(s: &mut App) {
+    microsoft_code(s);
+    s.set_view(View::Absence);
+    s.ms.open = false;
+}
+
+/// The grades with their histories: no exams and no absence figures yet, so the page opens on
+/// the grades.
+pub fn grades_history(s: &mut App) {
+    base(s);
+    connected_with_statistics(s);
+    s.snapshot.exams.clear();
+    s.absence = None;
+    s.set_view(View::Absence);
+}
+
+/// Published exams without the Microsoft account: they come from the schedule, so they show
+/// above the connect prompt.
+pub fn exams(s: &mut App) {
+    base(s);
+    s.set_view(View::Absence);
 }
 
 pub fn expired(s: &mut App) {
@@ -387,6 +455,14 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("microsoft-error-update", microsoft_error_update),
     ("microsoft-error-expired", microsoft_error_expired),
     ("microsoft-connected", microsoft_connected),
+    ("absence", absence),
+    ("absence-empty-disconnected", absence_empty_disconnected),
+    ("absence-empty-connected", absence_empty_connected),
+    ("absence-expired", absence_expired),
+    ("absence-expired-empty", absence_expired_empty),
+    ("absence-pending", absence_pending),
+    ("grades-history", grades_history),
+    ("exams", exams),
     ("expired", expired),
     ("week-rail", week_rail),
     ("settings", settings),
