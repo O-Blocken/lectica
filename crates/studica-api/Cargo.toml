@@ -25,6 +25,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 wiremock = { workspace = true }
 tokio = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true
