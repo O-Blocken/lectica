@@ -223,11 +223,13 @@ async fn teams_source_maps_401_and_client_rediscovers_a_stale_function_key() {
     )
     .unwrap();
     let rejected_school = TeamsSource::new(wrong_school, "0b5c093f-8d43-6522-d22e-57e60d50e8d4");
+    // A persistent 403 (wrong school code) is a policy error, not an expired session: it must not
+    // pause work sync behind a Microsoft re-sign-in (issue #14, finding 6).
     assert!(matches!(
         rejected_school
             .fetch_work(Date::constant(2026, 11, 9), Date::constant(2026, 11, 15))
             .await,
-        Err(SourceError::MicrosoftUnauthorized)
+        Err(SourceError::Other)
     ));
 
     let expired = TeamsSource::new(
