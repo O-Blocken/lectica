@@ -17,7 +17,7 @@ pub fn to_ical(
     );
     let stamp = dtstamp.strftime("%Y%m%dT%H%M%SZ").to_string();
     for lesson in &snapshot.lessons {
-        append_event(&mut output, lesson, &stamp);
+        append_event(&mut output, lesson, &stamp, lesson.is_cancelled());
     }
     for change in changes {
         if let ScheduleEvent::LessonCancelled { lesson } = change
@@ -26,14 +26,14 @@ pub fn to_ical(
                 .iter()
                 .any(|current| current.id == lesson.id)
         {
-            append_event(&mut output, lesson, &stamp);
+            append_event(&mut output, lesson, &stamp, true);
         }
     }
     output.push_str("END:VCALENDAR\r\n");
     output
 }
 
-fn append_event(output: &mut String, lesson: &Lesson, stamp: &str) {
+fn append_event(output: &mut String, lesson: &Lesson, stamp: &str, cancelled: bool) {
     let digest = Sha256::digest(lesson.id.0.as_bytes());
     let uid = digest
         .iter()
@@ -73,7 +73,7 @@ fn append_event(output: &mut String, lesson: &Lesson, stamp: &str) {
     if !description.is_empty() {
         push_line(output, &format!("DESCRIPTION:{}", escape(&description)));
     }
-    if lesson.is_cancelled() {
+    if cancelled {
         push_line(output, "STATUS:CANCELLED");
     }
     output.push_str("END:VEVENT\r\n");
@@ -181,12 +181,10 @@ mod tests {
 
     #[test]
     fn includes_removed_cancelled_lesson_from_change_state() {
-        let cancelled = lesson(29, LessonStatus::Cancelled, None);
-        let output = to_ical(
-            &snapshot(Vec::new()),
-            &[ScheduleEvent::LessonCancelled { lesson: cancelled }],
-            Timestamp::UNIX_EPOCH,
-        );
+        let previous = snapshot(vec![lesson(29, LessonStatus::Normal, None)]);
+        let current = snapshot(Vec::new());
+        let changes = crate::diff::diff(&previous, &current);
+        let output = to_ical(&current, &changes, Timestamp::UNIX_EPOCH);
         assert!(output.contains("STATUS:CANCELLED\r\n"));
         assert_eq!(output.matches("BEGIN:VEVENT").count(), 1);
     }

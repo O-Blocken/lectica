@@ -33,6 +33,10 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (3, include_str!("../migrations/0003_calendar_exams.sql")),
     (4, include_str!("../migrations/0004_teams_work.sql")),
     (5, include_str!("../migrations/0005_absence_grades.sql")),
+    (
+        6,
+        include_str!("../migrations/0006_unique_schedule_items.sql"),
+    ),
 ];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
@@ -173,7 +177,7 @@ impl Cache {
     /// Replace all cached lessons, calendar events and exams in the snapshot's inclusive window.
     ///
     /// Lessons outside that window are ignored, and lessons in other cached windows are retained.
-    /// Calendar events and exams are replaced per overlapping span, see below.
+    /// Calendar events and exams are replaced per overlapping span and updated by stable ID.
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
         let transaction = write_transaction(&self.connection)?;
@@ -201,6 +205,7 @@ impl Cache {
         // Calendar events and exams span whole days, so the window replaces every row that
         // *overlaps* it: a fetch returns everything touching its window, and the row for an
         // event shared with an adjacent window is rewritten by that window's save as well.
+        // An item rescheduled from outside the window still replaces its previous row by ID.
         {
             transaction.execute(
                 "DELETE FROM calendar_events WHERE start_date <= ?2 AND end_date >= ?1",
@@ -208,7 +213,10 @@ impl Cache {
             )?;
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO calendar_events (event_id, start_date, end_date, payload)
-                 VALUES (?1, ?2, ?3, ?4)",
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(event_id) DO UPDATE SET
+                    start_date = excluded.start_date, end_date = excluded.end_date,
+                    payload = excluded.payload",
             )?;
             for event in &snapshot.calendar_events {
                 statement.execute(params![
@@ -226,7 +234,10 @@ impl Cache {
             )?;
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO exams (exam_id, first_start, last_end, payload)
-                 VALUES (?1, ?2, ?3, ?4)",
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(exam_id) DO UPDATE SET
+                    first_start = excluded.first_start, last_end = excluded.last_end,
+                    payload = excluded.payload",
             )?;
             for exam in &snapshot.exams {
                 let Some((first_start, last_end)) = exam.span() else {
