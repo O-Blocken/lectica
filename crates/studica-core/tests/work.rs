@@ -305,7 +305,7 @@ fn migration_from_version_three_adds_the_work_tables() {
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
     assert_eq!(
-        version, 5,
+        version, 6,
         "the migration chain bumps the tracked schema version"
     );
 }
@@ -342,7 +342,7 @@ fn migration_from_version_four_adds_the_absence_and_grade_tables() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5, "the migration bumps the tracked schema version");
+    assert_eq!(version, 6, "the migration bumps the tracked schema version");
 }
 
 #[test]
@@ -355,7 +355,7 @@ fn fresh_database_runs_the_whole_migration_chain() {
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
     assert_eq!(
-        version, 5,
+        version, 6,
         "a fresh database reaches the latest schema version"
     );
     for table in [

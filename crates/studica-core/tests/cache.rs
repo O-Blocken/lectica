@@ -666,7 +666,7 @@ fn a_version_one_database_upgrades_in_place_without_losing_data() {
     let version: i32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 5, "the migrations bump the tracked schema version");
+    assert_eq!(version, 6, "the migrations bump the tracked schema version");
     let (priority, seen): (i64, i64) = connection
         .query_row("SELECT priority, seen FROM change_events", [], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -961,6 +961,87 @@ fn calendar_events_and_exams_roundtrip_and_replace_by_overlapping_window() {
         .unwrap();
     assert_eq!(january.exams.len(), 1);
     assert_eq!(january.exams[0].id.0, "exam-jan");
+}
+
+#[test]
+fn rescheduled_calendar_events_and_exams_replace_rows_in_disjoint_windows() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut before = snapshot("2026-12-07", "2026-12-13", vec![]);
+    let unchanged_event = calendar_event("cal-stays", "2026-12-08", "2026-12-08");
+    let unchanged_exam = exam_with_slots(
+        "exam-stays",
+        &[("2026-12-08T08:15:00", "2026-12-08T09:45:00")],
+    );
+    before.calendar_events = vec![
+        unchanged_event.clone(),
+        calendar_event("cal-moves", "2026-12-09", "2026-12-10"),
+    ];
+    before.exams = vec![
+        unchanged_exam.clone(),
+        exam_with_slots(
+            "exam-moves",
+            &[("2026-12-09T08:15:00", "2026-12-09T09:45:00")],
+        ),
+    ];
+    cache.save_snapshot(&before).unwrap();
+
+    let mut after = snapshot("2026-12-14", "2026-12-20", vec![]);
+    after.calendar_events = vec![calendar_event("cal-moves", "2026-12-15", "2026-12-16")];
+    after.exams = vec![exam_with_slots(
+        "exam-moves",
+        &[("2026-12-15T08:15:00", "2026-12-15T09:45:00")],
+    )];
+    cache.save_snapshot(&after).unwrap();
+
+    let old_window = cache.load_snapshot(before.from, before.to).unwrap();
+    assert_eq!(old_window.calendar_events, vec![unchanged_event]);
+    assert_eq!(old_window.exams, vec![unchanged_exam]);
+    assert_eq!(cache.load_snapshot(after.from, after.to).unwrap(), after);
+}
+
+#[test]
+fn migration_keeps_the_last_saved_calendar_event_and_exam_for_each_id() {
+    let path = TestDb::new();
+    let connection = rusqlite::Connection::open(path.path()).unwrap();
+    for migration in [
+        include_str!("../migrations/0001_init.sql"),
+        include_str!("../migrations/0002_bounded_storage.sql"),
+        include_str!("../migrations/0003_calendar_exams.sql"),
+        include_str!("../migrations/0004_teams_work.sql"),
+        include_str!("../migrations/0005_absence_grades.sql"),
+    ] {
+        connection.execute_batch(migration).unwrap();
+    }
+
+    // The latest save moved both items earlier. Keep the last inserted copy, regardless of date.
+    let mut latest = snapshot("2026-12-07", "2026-12-20", vec![]);
+    for day in ["2026-12-15", "2026-12-08"] {
+        let event = calendar_event("cal-moves", day, day);
+        let exam = exam_with_slots(
+            "exam-moves",
+            &[(&format!("{day}T08:15:00"), &format!("{day}T09:45:00"))],
+        );
+        connection
+            .execute(
+                "INSERT INTO calendar_events (event_id, start_date, end_date, payload)
+                 VALUES (?1, ?2, ?2, ?3)",
+                rusqlite::params![event.id.0, day, serde_json::to_string(&event).unwrap()],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO exams (exam_id, first_start, last_end, payload)
+                 VALUES (?1, ?2, ?2, ?3)",
+                rusqlite::params![exam.id.0, day, serde_json::to_string(&exam).unwrap()],
+            )
+            .unwrap();
+        latest.calendar_events = vec![event];
+        latest.exams = vec![exam];
+    }
+    drop(connection);
+
+    let cache = Cache::open(path.path()).unwrap();
+    assert_eq!(cache.load_snapshot(latest.from, latest.to).unwrap(), latest);
 }
 
 #[test]
