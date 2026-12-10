@@ -65,7 +65,7 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - Needs per-provider handling and a decision on how Lectica treats school passwords (it never asks for or stores a password in v1.0).
 
 - **Absence "What-If" Calculator:**
-  - Local simulator: toggle upcoming blocks to see the exact impact on total and per-subject absence.
+  - Local simulator: toggle upcoming blocks to see an estimate of the impact on total and per-subject absence (shipped; the estimate and its assumptions are described in DESIGN §6.5; Studica does not publish its formula, so it is never "exact").
 - **Calendar Sync (`.ics` Export):**
   - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
 - **Command Palette (`Ctrl+K`):**

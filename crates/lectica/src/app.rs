@@ -18,6 +18,7 @@ pub use crate::ui::login_flow::{Login, LoginStep};
 use crate::ui::ms_connect::{self, MsPanel, Phase};
 use jiff::civil::{Date, DateTime};
 use rune::{Key, KeyEvent, Mods, Tx};
+use std::collections::BTreeSet;
 use std::time::Duration;
 use studica_core::model::{
     AbsenceSummary, Assignment, Grade, Homework, Lesson, LessonId, Priority, ScheduleEvent,
@@ -209,6 +210,9 @@ pub struct App {
     pub hide_done: bool,
     /// Assignments view: the Done group lists every finished item, not just the newest few.
     pub assignments_done_expanded: bool,
+    /// Absence view: the coming lessons the student marked as missed in the "what if"
+    /// calculator. Purely local and never stored: any navigation away from the view clears it.
+    pub whatif_missed: BTreeSet<LessonId>,
     pub login: Login,
     pub settings: Settings,
     /// The message catalogs and the current locale. Owned per `App` so tests can render any
@@ -291,6 +295,7 @@ impl App {
             assignment_filter: Filter::All,
             hide_done: false,
             assignments_done_expanded: false,
+            whatif_missed: BTreeSet::new(),
             login: Login::new(),
             settings: Settings::default(),
             i18n: i18n::translator(),
@@ -386,6 +391,9 @@ impl App {
     // --- Navigation -------------------------------------------------------------------
 
     pub fn set_view(&mut self, view: View) {
+        if self.view != view {
+            self.whatif_missed.clear();
+        }
         self.view = view;
         self.selected = None;
         self.picker.close();
@@ -409,8 +417,16 @@ impl App {
             self.settings_from = self.view;
         }
         self.view = View::Settings;
+        self.whatif_missed.clear();
         self.selected = None;
         self.picker.close();
+    }
+
+    /// Marks a coming lesson as missed in the absence calculator, or takes the mark off.
+    pub fn toggle_whatif(&mut self, id: LessonId) {
+        if !self.whatif_missed.remove(&id) {
+            self.whatif_missed.insert(id);
+        }
     }
 
     /// Leaves Settings for the view it was opened from.

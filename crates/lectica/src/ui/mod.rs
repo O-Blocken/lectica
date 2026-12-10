@@ -128,6 +128,8 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
 #[cfg(test)]
 mod a11y_tests;
 #[cfg(test)]
+mod absence_insights_tests;
+#[cfg(test)]
 mod absence_tests;
 #[cfg(test)]
 mod assignments_tests;
