@@ -4,6 +4,7 @@
 //! `model` is the contract the UI (`lectica`) and the diff engine share. Studica DTOs from
 //! `studica-api` are mapped into it here, never used directly by the UI.
 
+pub mod alerts;
 pub mod cache;
 pub mod calendar;
 pub mod diff;
@@ -14,6 +15,9 @@ pub mod poller;
 pub mod studica_source;
 pub mod teams_source;
 
+pub use alerts::{
+    Alert, AlertOptions, DeadlineItem, DeadlineKind, DeadlineStage, NewGrade, WeeklyPreview,
+};
 pub use cache::{Cache, ChangeLogEntry, CoreError, PruneReport, lookup_is_fresh};
 pub use calendar::to_ical;
 pub use diff::diff;

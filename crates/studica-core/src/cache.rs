@@ -10,7 +10,7 @@
 //! designations and school-hour times are personal-ish, so their values are never logged, printed or
 //! put into an error message.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::time::Duration;
 
@@ -37,10 +37,14 @@ const MIGRATIONS: &[(i32, &str)] = &[
         6,
         include_str!("../migrations/0006_unique_schedule_items.sql"),
     ),
+    (7, include_str!("../migrations/0007_announced_alerts.sql")),
 ];
 const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
 const ROOMS_FETCHED_AT_KEY: &str = "lookup_rooms_fetched_at";
+const GRADES_SEEDED_KEY: &str = "grades_seeded";
+/// Deadline and weekly "already announced" rows older than this are dropped by [`Cache::prune`].
+pub const ANNOUNCED_RETENTION_DAYS: i64 = 60;
 const SNAPSHOT_WINDOW_KEY_PREFIX: &str = "snapshot_window:";
 
 /// How far back lesson snapshots are kept, in days.
@@ -520,6 +524,7 @@ impl Cache {
             "homeworks",
             "absence_summary",
             "grades",
+            "announced",
             "sync_metadata",
         ] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
@@ -544,6 +549,16 @@ impl Cache {
         for table in ["assignments", "homeworks", "absence_summary", "grades"] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
         }
+        // Grade and deadline notices belong to the disconnected account: reconnecting seeds the
+        // grades silently again instead of announcing the whole history.
+        transaction.execute(
+            "DELETE FROM announced WHERE kind IN ('grade', 'deadline')",
+            [],
+        )?;
+        transaction.execute(
+            "DELETE FROM sync_metadata WHERE key = ?1",
+            params![GRADES_SEEDED_KEY],
+        )?;
         let mut cleared = Vec::new();
         {
             let mut statement =
@@ -633,6 +648,14 @@ impl Cache {
                 changelog_cutoff.to_string(),
                 CHANGELOG_MIN_ROWS,
                 priority_high(),
+            ],
+        )?;
+        transaction.execute(
+            "DELETE FROM announced WHERE kind IN ('deadline', 'weekly') AND announced_at < ?1",
+            params![
+                today
+                    .saturating_sub(days(ANNOUNCED_RETENTION_DAYS))
+                    .to_string()
             ],
         )?;
         let mut lookups = 0;
@@ -992,6 +1015,53 @@ impl Cache {
             grades.push(serde_json::from_str(&row?)?);
         }
         Ok(grades)
+    }
+
+    /// The keys already announced for one alert kind (`alerts::KIND_*`).
+    pub fn load_announced(&self, kind: &str) -> Result<BTreeSet<String>, CoreError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT item_key FROM announced WHERE kind = ?1")?;
+        let rows = statement.query_map(params![kind], |row| row.get::<_, String>(0))?;
+        let mut keys = BTreeSet::new();
+        for row in rows {
+            keys.insert(row?);
+        }
+        Ok(keys)
+    }
+
+    /// Record keys as announced (idempotent), in one transaction.
+    pub fn mark_announced(
+        &self,
+        kind: &str,
+        keys: &[String],
+        at: DateTime,
+    ) -> Result<(), CoreError> {
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let transaction = write_transaction(&self.connection)?;
+        {
+            let mut statement = transaction.prepare_cached(
+                "INSERT OR IGNORE INTO announced (kind, item_key, announced_at)
+                 VALUES (?1, ?2, ?3)",
+            )?;
+            for key in keys {
+                statement.execute(params![kind, key, at.to_string()])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Whether the grades baseline was taken (so later new grades are announced, not seeded).
+    pub fn grades_seeded(&self) -> Result<bool, CoreError> {
+        Ok(self.metadata_value(GRADES_SEEDED_KEY)?.is_some())
+    }
+
+    /// Record that the grades baseline was taken.
+    pub fn set_grades_seeded(&self, at: DateTime) -> Result<(), CoreError> {
+        self.set_metadata_time(GRADES_SEEDED_KEY, at)
     }
 
     fn metadata_value(&self, key: &str) -> Result<Option<String>, CoreError> {
