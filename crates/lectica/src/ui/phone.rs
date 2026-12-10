@@ -16,7 +16,7 @@ use crate::i18n::{self, k, p};
 use crate::timeline::{self, Marks};
 use jiff::civil::Date;
 use rune::tok::TextStyle;
-use rune::{Color, Current, El, ScrollSpec, col, el, row, text};
+use rune::{Color, Current, Drag, El, Haptic, Phase, ScrollSpec, Tx, col, el, row, text};
 use studica_core::model::{Lesson, ScheduleEvent};
 
 /// A window whose shorter side is below this (layout points) is a phone, in either orientation.
@@ -118,7 +118,10 @@ fn tab(s: &App, t: &Theme, view: View) -> El {
         .gap(3.0)
         .radius(radius::MD)
         .press_fill(t.bg_elevated)
-        .on_press(move |s: &mut App| {
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            if s.view != view {
+                tx.haptic(Haptic::Selection);
+            }
             if view == View::Settings {
                 s.open_settings();
             } else {
@@ -194,12 +197,16 @@ pub fn agenda(s: &App, t: &Theme) -> El {
         }
     }
 
+    // A sideways swipe anywhere on the agenda turns to the next or previous day (Day mode) or
+    // week; a vertical one still scrolls the list.
     let mut root = col()
         .key("schedule")
         .w_full()
         .h_full()
         .min_h(0.0)
-        .fill(t.bg_base);
+        .fill(t.bg_base)
+        .claims_drag_axis(true)
+        .on_drag(swipe);
     if s.mode == Mode::Day {
         root = root.child(day_strip(s, t));
     }
@@ -215,6 +222,20 @@ pub fn agenda(s: &App, t: &Theme) -> El {
             .scroll(ScrollSpec::default())
             .child(list),
     )
+}
+
+/// How far a sideways swipe travels before it turns the page, in points.
+pub const SWIPE_MIN: f32 = 56.0;
+
+/// Ends a sideways swipe on the agenda: right to left is forward in time.
+fn swipe(s: &mut App, d: &mut Drag, tx: &mut Tx) {
+    if d.phase != Phase::Up || d.cancelled() {
+        return;
+    }
+    if d.dx.abs() >= SWIPE_MIN && d.dx.abs() > d.dy.abs() * 1.5 {
+        s.step(if d.dx < 0.0 { 1 } else { -1 });
+        tx.haptic(Haptic::Selection);
+    }
 }
 
 /// Day mode: the week's five school days as tappable chips, the shown day filled.
@@ -251,7 +272,12 @@ fn day_strip(s: &App, t: &Theme) -> El {
             .gap(2.0)
             .radius(radius::LG)
             .press_fill(t.bg_elevated)
-            .on_press(move |s: &mut App| s.pick_date(d))
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                if s.anchor != d {
+                    tx.haptic(Haptic::Selection);
+                }
+                s.pick_date(d);
+            })
             .child(
                 text(timeline::short_weekday(tr, d).to_uppercase())
                     .font(TextStyle::new(11.0, 600.0).tracking(0.6))

@@ -4,7 +4,7 @@
 use super::view;
 use crate::app::{self, App, Mode, View};
 use crate::scenes;
-use rune::{ElementInfo, Env, Runtime};
+use rune::{ElementInfo, Env, Haptic, Key, KeyEvent, Mods, Runtime, TouchPhase};
 
 /// A Pixel 7 in portrait, in layout points.
 const PHONE: (f32, f32) = (412.0, 915.0);
@@ -176,4 +176,84 @@ fn no_phone_scene_cuts_text() {
             }
         }
     }
+}
+
+fn back(rt: &mut Runtime<App>) {
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    settle(rt);
+}
+
+/// A one-finger swipe across the middle of the agenda, `dx` points sideways.
+fn swipe(rt: &mut Runtime<App>, dx: f32) {
+    let (x, y) = (PHONE.0 / 2.0, PHONE.1 / 2.0);
+    rt.touch(1, TouchPhase::Started, x, y, 0.0);
+    for i in 1..=8 {
+        let f = i as f32 / 8.0;
+        rt.touch(1, TouchPhase::Moved, x + dx * f, y, 0.02 * f64::from(i));
+        rt.frame(1.0 / 60.0);
+    }
+    rt.touch(1, TouchPhase::Ended, x + dx, y, 0.2);
+    settle(rt);
+}
+
+#[test]
+fn back_returns_to_the_schedule_before_leaving() {
+    let mut rt = runtime(scenes::phone_changes, PHONE);
+    assert_eq!(rt.state.view, View::Changes);
+    back(&mut rt);
+    assert_eq!(rt.state.view, View::Schedule);
+    // On the schedule Back is not consumed, so Android leaves the app.
+    let consumed = rt.state.handle_key(&KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    assert!(!consumed);
+}
+
+#[test]
+fn back_closes_the_lesson_panel_first() {
+    let mut rt = runtime(scenes::phone_detail, PHONE);
+    assert!(has(&rt, "detail"));
+    back(&mut rt);
+    assert!(!has(&rt, "detail"));
+    assert_eq!(rt.state.view, View::Schedule);
+}
+
+#[test]
+fn swiping_turns_the_day_and_ticks() {
+    let mut rt = runtime(scenes::phone_day, PHONE);
+    let day = rt.state.anchor;
+    let _ = rt.take_haptics();
+    swipe(&mut rt, -160.0);
+    assert!(rt.state.anchor > day, "right to left goes forward");
+    assert!(rt.take_haptics().contains(&Haptic::Selection));
+    let next = rt.state.anchor;
+    swipe(&mut rt, 160.0);
+    assert!(rt.state.anchor < next, "left to right goes back");
+    // A short nudge is not a swipe.
+    let here = rt.state.anchor;
+    swipe(&mut rt, -20.0);
+    assert_eq!(rt.state.anchor, here);
+}
+
+#[test]
+fn switching_tabs_ticks() {
+    let mut rt = runtime(scenes::phone_day, PHONE);
+    let _ = rt.take_haptics();
+    rt.click("tab/nav/changes");
+    settle(&mut rt);
+    assert_eq!(rt.take_haptics(), vec![Haptic::Selection]);
+}
+
+#[test]
+fn the_desktop_keeps_escape_on_the_view() {
+    // Without the phone flag, Escape on a view other than Settings is left to the window.
+    let mut rt = runtime(scenes::day, DESKTOP);
+    rt.click("nav/changes");
+    settle(&mut rt);
+    back(&mut rt);
+    assert_eq!(rt.state.view, View::Changes);
 }

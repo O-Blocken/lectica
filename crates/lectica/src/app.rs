@@ -1148,6 +1148,12 @@ impl App {
                     self.close_settings();
                     return true;
                 }
+                // Android's Back (which arrives as Escape) steps out of a tab to the schedule
+                // first, as tab bars there do, and only then leaves the app.
+                if self.phone && self.view != View::Schedule {
+                    self.set_view(View::Schedule);
+                    return true;
+                }
                 false
             }
             Key::Left | Key::Right if ev.mods == Mods::default() => {
