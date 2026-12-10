@@ -453,5 +453,17 @@
   "phone.tab_alerts": "{{view}}، {{count}} عالية الأهمية",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "مزامنة الآن",
-  "phone.now": "الآن"
+  "phone.now": "الآن",
+  "widget.next": "التالي",
+  "widget.no_lessons": "لا دروس اليوم",
+  "widget.room": "القاعة {{rooms}}",
+  "widget.signed_out": "تم تسجيل الخروج. افتح {{app}} لتسجيل الدخول.",
+  "widget.expired": "انتهت الجلسة. افتح {{app}} لتسجيل الدخول مجددًا.",
+  "widget.no_data": "افتح {{app}} لتحميل جدولك.",
+  "widget.changes.zero": "لا تغييرات اليوم",
+  "widget.changes.one": "تغيير واحد اليوم",
+  "widget.changes.two": "تغييران اليوم",
+  "widget.changes.few": "{{count}} تغييرات اليوم",
+  "widget.changes.many": "{{count}} تغييرًا اليوم",
+  "widget.changes.other": "{{count}} تغيير اليوم"
 }

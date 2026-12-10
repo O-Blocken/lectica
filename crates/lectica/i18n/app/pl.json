@@ -427,5 +427,15 @@
   "phone.tab_alerts": "{{view}}, ważne zmiany: {{count}}",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Synchronizuj",
-  "phone.now": "Teraz"
+  "phone.now": "Teraz",
+  "widget.next": "Następna",
+  "widget.no_lessons": "Dziś nie ma lekcji",
+  "widget.room": "Sala {{rooms}}",
+  "widget.signed_out": "Wylogowano. Otwórz {{app}}, aby się zalogować.",
+  "widget.expired": "Sesja wygasła. Otwórz {{app}}, aby zalogować się ponownie.",
+  "widget.no_data": "Otwórz {{app}}, aby wczytać plan lekcji.",
+  "widget.changes.one": "{{count}} zmiana dziś",
+  "widget.changes.few": "{{count}} zmiany dziś",
+  "widget.changes.many": "{{count}} zmian dziś",
+  "widget.changes.other": "{{count}} zmiany dziś"
 }

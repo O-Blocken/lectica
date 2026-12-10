@@ -60,6 +60,10 @@ To delete all app data, first sign out and quit the app. Remove its data folder 
 
 Turn **Pause notifications** on in Settings, or choose **Pause Notifications** from the tray menu. Changes continue to be recorded in the Changes view. Turn the setting off to resume desktop alerts. Enable **Start Lectica when I log in** in Settings if you want the app to start with your computer. Autostart is off by default.
 
+### Android home-screen widget
+
+On Android, long-press the home screen, choose Widgets and add **Lectica**. It shows the lesson in progress or the next one with its room and times, and below it the rest of today (drag its corner taller to see more lessons). Cancelled lessons are struck through and marked in red, room changes and moved lessons in amber or blue, new lessons in green, and a small badge counts today's changes. It follows your phone's light or dark theme and the app's language. It updates after every sync and when a lesson starts or ends (Android may delay that by a few minutes). If you are signed out or your session has expired it asks you to open the app; tapping the widget opens Lectica.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.
@@ -130,6 +134,10 @@ Hvis alle appdata skal slettes, så log først ud og luk appen. Slet derefter da
 ### Notifikationer og autostart
 
 Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt notifikationer på pause** i menuen ved proceslinjeikonet. Skemaændringer står fortsat under Ændringer. Slå indstillingen fra igen for at få notifikationer. Aktivér **Start Lectica, når jeg logger ind** i Indstillinger, hvis appen skal åbne sammen med computeren. Autostart er slået fra som standard.
+
+### Widget på Android-hjemmeskærmen
+
+På Android: tryk længe på hjemmeskærmen, vælg Widgets og tilføj **Lectica**. Den viser den igangværende eller næste lektion med lokale og tider og under den resten af dagen (træk i hjørnet for at se flere lektioner). Aflyste lektioner er streget over og markeret med rødt, lokaleskift og flyttede lektioner med gult eller blåt, nye lektioner med grønt, og et lille mærke tæller dagens ændringer. Den følger telefonens lyse eller mørke tema og appens sprog. Den opdateres efter hver synkronisering og når en lektion begynder eller slutter (Android kan forsinke det et par minutter). Er du logget ud, eller er sessionen udløbet, beder den dig åbne appen; tryk på widgetten for at åbne Lectica.
 
 ### Sprog
 

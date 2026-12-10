@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}، {{count}} مورد مهم",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "همگام‌سازی",
-  "phone.now": "اکنون"
+  "phone.now": "اکنون",
+  "widget.next": "بعدی",
+  "widget.no_lessons": "امروز کلاسی نیست",
+  "widget.room": "اتاق {{rooms}}",
+  "widget.signed_out": "از حساب خارج شده‌اید. برای ورود، {{app}} را باز کنید.",
+  "widget.expired": "نشست منقضی شده است. برای ورود دوباره، {{app}} را باز کنید.",
+  "widget.no_data": "برای بارگیری برنامهٔ خود، {{app}} را باز کنید.",
+  "widget.changes.one": "{{count}} تغییر امروز",
+  "widget.changes.other": "{{count}} تغییر امروز"
 }

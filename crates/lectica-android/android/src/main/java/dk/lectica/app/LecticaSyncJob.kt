@@ -21,6 +21,8 @@ class LecticaSyncJob : JobService() {
                 LecticaNative.initialize(context, context.filesDir.absolutePath)
                 result = LecticaNative.backgroundSync()
             } finally {
+                // The cache moved on, or the session ended: bring the widget along either way.
+                LecticaWidget.refreshNow(context)
                 if (result == LecticaNative.SYNC_STOP) {
                     cancel(context)
                 }

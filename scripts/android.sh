@@ -89,7 +89,7 @@ ANDROID_JAR="$PLATFORM_DIR/android.jar"
 echo "Building lectica-android ($TARGET, $PROFILE)..."
 cargo build --target "$TARGET" -p lectica-android "${CARGO_PROFILE_ARGS[@]}"
 SO_NAME="liblectica_android.so"
-SO_PATH="$ROOT/target/$TARGET/$PROFILE/$SO_NAME"
+SO_PATH="${CARGO_TARGET_DIR:-$ROOT/target}/$TARGET/$PROFILE/$SO_NAME"
 
 # The Kotlin host comes from the pinned Rune checkout that Cargo resolved.
 RUNE_DIR="$(cargo metadata --format-version 1 --locked 2>/dev/null \

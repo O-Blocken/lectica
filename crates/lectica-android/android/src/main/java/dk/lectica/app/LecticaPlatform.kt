@@ -137,6 +137,12 @@ object LecticaPlatform {
         if (enabled) LecticaSyncJob.schedule(context) else LecticaSyncJob.cancel(context)
     }
 
+    /** Redraws every home-screen widget with the latest cached schedule (asynchronously). */
+    @JvmStatic
+    fun updateWidgets(context: Context) {
+        LecticaWidget.refreshAll(context)
+    }
+
     private fun ensureChannel(context: Context, manager: NotificationManager) {
         val channel = NotificationChannel(
             CHANNEL_CHANGES,

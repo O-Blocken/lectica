@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} med høj prioritet",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Synkroniser nu",
-  "phone.now": "Nu"
+  "phone.now": "Nu",
+  "widget.next": "Næste",
+  "widget.no_lessons": "Ingen lektioner i dag",
+  "widget.room": "Lok. {{rooms}}",
+  "widget.signed_out": "Logget ud. Åbn {{app}} for at logge ind.",
+  "widget.expired": "Sessionen er udløbet. Åbn {{app}} for at logge ind igen.",
+  "widget.no_data": "Åbn {{app}} for at hente dit skema.",
+  "widget.changes.one": "{{count}} ændring i dag",
+  "widget.changes.other": "{{count}} ændringer i dag"
 }

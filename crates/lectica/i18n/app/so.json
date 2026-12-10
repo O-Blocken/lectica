@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} muhiimad sare",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Cusboonaysii",
-  "phone.now": "Hadda"
+  "phone.now": "Hadda",
+  "widget.next": "Xiga",
+  "widget.no_lessons": "Maanta cashar ma jiro",
+  "widget.room": "Qolka {{rooms}}",
+  "widget.signed_out": "Waad ka baxday. Fur {{app}} si aad u gashid.",
+  "widget.expired": "Fadhiga wuu dhacay. Fur {{app}} si aad mar kale u gashid.",
+  "widget.no_data": "Fur {{app}} si aad u soo raro jadwalkaaga.",
+  "widget.changes.one": "{{count}} isbeddel maanta",
+  "widget.changes.other": "{{count}} isbeddel maanta"
 }

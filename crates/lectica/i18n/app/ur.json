@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}، {{count}} اہم تبدیلیاں",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "ابھی سنک کریں",
-  "phone.now": "ابھی"
+  "phone.now": "ابھی",
+  "widget.next": "اگلی",
+  "widget.no_lessons": "آج کوئی کلاس نہیں",
+  "widget.room": "کمرہ {{rooms}}",
+  "widget.signed_out": "سائن آؤٹ ہو گیا۔ سائن اِن کرنے کے لیے {{app}} کھولیں۔",
+  "widget.expired": "سیشن ختم ہو گیا۔ دوبارہ سائن اِن کرنے کے لیے {{app}} کھولیں۔",
+  "widget.no_data": "اپنا شیڈول لوڈ کرنے کے لیے {{app}} کھولیں۔",
+  "widget.changes.one": "آج {{count}} تبدیلی",
+  "widget.changes.other": "آج {{count}} تبدیلیاں"
 }

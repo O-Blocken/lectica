@@ -3,4 +3,6 @@
     <string name="app_name">Lectica</string>
     <string name="channel_changes">Schedule changes</string>
     <string name="channel_changes_desc">Cancelled lessons, room changes, moved and added lessons.</string>
+    <string name="widget_label">Schedule widget</string>
+    <string name="widget_description">Your next lesson and the rest of today, with cancelled, moved and new lessons marked.</string>
 </resources>

@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} high priority",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Sync now",
-  "phone.now": "Now"
+  "phone.now": "Now",
+  "widget.next": "Next",
+  "widget.no_lessons": "No lessons today",
+  "widget.room": "Room {{rooms}}",
+  "widget.signed_out": "Signed out. Open {{app}} to sign in.",
+  "widget.expired": "Session expired. Open {{app}} to sign in again.",
+  "widget.no_data": "Open {{app}} to load your schedule.",
+  "widget.changes.one": "{{count}} change today",
+  "widget.changes.other": "{{count}} changes today"
 }

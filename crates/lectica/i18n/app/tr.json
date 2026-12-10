@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} yüksek öncelikli",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Şimdi eşitle",
-  "phone.now": "Şimdi"
+  "phone.now": "Şimdi",
+  "widget.next": "Sonraki",
+  "widget.no_lessons": "Bugün ders yok",
+  "widget.room": "Derslik {{rooms}}",
+  "widget.signed_out": "Oturum kapatıldı. Giriş yapmak için {{app}} uygulamasını açın.",
+  "widget.expired": "Oturum süresi doldu. Yeniden giriş yapmak için {{app}} uygulamasını açın.",
+  "widget.no_data": "Programınızı yüklemek için {{app}} uygulamasını açın.",
+  "widget.changes.one": "Bugün {{count}} değişiklik",
+  "widget.changes.other": "Bugün {{count}} değişiklik"
 }

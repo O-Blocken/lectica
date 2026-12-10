@@ -1193,6 +1193,8 @@ where
     }
 
     async fn emit(&self, event: BackendEvent) {
+        #[cfg(target_os = "android")]
+        crate::android::widget::on_backend_event(&event);
         if self.event_sender.send(event).await.is_ok()
             && let Some(wake) = &self.wake
         {
@@ -1292,7 +1294,7 @@ fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
     })
 }
 
-fn local_now() -> Result<DateTime, CoreError> {
+pub(crate) fn local_now() -> Result<DateTime, CoreError> {
     let zone = TimeZone::get("Europe/Copenhagen")?;
     Ok(ZonedDateTime::now().with_time_zone(zone).datetime())
 }
