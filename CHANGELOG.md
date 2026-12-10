@@ -23,6 +23,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Optional API fields accept explicit `null`, and Studica session normalization accepts numeric values.
 - The first schedule snapshot is treated as a baseline, so initial sync does not report existing lessons as changes; poller pause and resume controls live in `studica-core`.
 - Schedule notifications are structured in the core and rendered in the selected interface language.
+- Teams work syncs reuse one HTTP client and function-key cache per school instead of rediscovering them on every poll; bounded response reads reserve only an announced length that already fits their cap.
 - Build and contributor guidance now covers the full workspace, offline HAR tests, Ubuntu setup, and dependency auditing.
 
 ### Fixed
