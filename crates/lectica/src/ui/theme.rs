@@ -1,21 +1,24 @@
 //! Semantic design tokens (DESIGN §2–§3). Views never contain hex values: they ask the `Theme`
 //! for a role (`bg_surface`, `status_cancelled`, …) so Light Mode and community themes (v1.1+)
-//! only have to supply another `Theme`.
+//! only have to supply another `Theme`. [`ThemeMode`] picks the palette; the Settings preference
+//! ([`crate::settings::ThemePref`]) resolves to it, following the OS appearance by default.
 
 use rune::color::{self, oklch};
 use rune::tok::TextStyle;
 use rune::{Color, Cx};
 
-/// Which palette is active. Only Dark ships in v1.0; the Light column of DESIGN §2 is already
-/// in the token set, so adding it later is one more arm in [`Theme::new`].
+/// Which palette is active: the Dark and Light columns of DESIGN §2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemeMode {
     #[default]
     Dark,
+    Light,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
+    /// Which palette this is.
+    pub mode: ThemeMode,
     /// Main window background.
     pub bg_base: Color,
     /// Cards, sidebar, schedule grid.
@@ -63,6 +66,7 @@ impl Theme {
     pub fn new(mode: ThemeMode) -> Theme {
         match mode {
             ThemeMode::Dark => Theme {
+                mode,
                 bg_base: hex("#0F1115"),
                 bg_surface: hex("#161920"),
                 bg_elevated: hex("#1F242E"),
@@ -84,9 +88,41 @@ impl Theme {
                 qr_ink: hex("#000000"),
                 qr_paper: hex("#FFFFFF"),
             },
+            // DESIGN §2's Light column. The status colours darken so the ones that serve as ink
+            // (the amber of a time delta) and the `*_text` siblings keep 4.5:1 on white and on the
+            // pale tinted lesson fills; the siblings flip from pastel to deep.
+            ThemeMode::Light => Theme {
+                mode,
+                bg_base: hex("#F8F9FA"),
+                bg_surface: hex("#FFFFFF"),
+                bg_elevated: hex("#F1F3F5"),
+                border_subtle: hex("#E2E6EC"),
+                text_primary: hex("#111827"),
+                text_secondary: hex("#4B5563"),
+                accent_primary: hex("#2563EB"),
+                accent_solid: hex("#2563EB"),
+                on_accent: hex("#FFFFFF"),
+                status_cancelled: hex("#DC2626"),
+                status_changed: hex("#A04A0B"),
+                status_added: hex("#059669"),
+                homework: hex("#7C3AED"),
+                status_cancelled_text: hex("#B91C1C"),
+                status_changed_text: hex("#92400E"),
+                status_added_text: hex("#065F46"),
+                homework_text: hex("#6D28D9"),
+                scrim: Color::BLACK.alpha(0.4),
+                qr_ink: hex("#000000"),
+                qr_paper: hex("#FFFFFF"),
+            },
         }
     }
 
+    #[cfg(test)]
+    pub fn light() -> Theme {
+        Theme::new(ThemeMode::Light)
+    }
+
+    #[cfg(test)]
     pub fn dark() -> Theme {
         Theme::new(ThemeMode::Dark)
     }
@@ -97,7 +133,11 @@ impl Theme {
             (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
         });
         let hue = (hash % 360) as f32;
-        oklch(0.68, 0.09, hue)
+        match self.mode {
+            ThemeMode::Dark => oklch(0.68, 0.09, hue),
+            // A deeper tone so the strip and dots stay visible on white.
+            ThemeMode::Light => oklch(0.58, 0.10, hue),
+        }
     }
 }
 
@@ -109,6 +149,8 @@ pub const CURRENT_MIX: f32 = 0.08;
 /// OS text-size preference (Windows Settings > Accessibility > Text size) as a page zoom, so every
 /// size, target and gap grows with the text and the layout reflows into the room left.
 pub fn install(cx: &mut Cx<crate::app::App>, t: &Theme) {
+    // Text and fields that name no colour follow the palette (white by default).
+    cx.foreground(t.text_primary);
     cx.focus_ring(2.0, 1.0, t.accent_primary);
     cx.press_on_return();
     cx.zoom(cx.system_text_scale());
@@ -200,30 +242,36 @@ mod tests {
         ]
     }
 
+    /// Both palettes, named for failure messages.
+    fn themes() -> [(&'static str, Theme); 2] {
+        [("dark", Theme::dark()), ("light", Theme::light())]
+    }
+
     #[test]
     fn small_text_reaches_aa_on_every_surface_it_sits_on() {
-        let t = Theme::dark();
         let mut failures = Vec::new();
-        let mut check = |what: String, ink: Color, bg: Color| {
-            let r = ratio(ink, bg);
-            if r < 4.5 {
-                failures.push(format!("{what}: {r:.2}"));
-            }
-        };
-        for (name, bg) in surfaces(&t) {
-            // Teacher initials, rooms, muted badges, timestamps, homework, time deltas.
-            check(format!("text_secondary on {name}"), t.text_secondary, bg);
-            check(format!("text_primary on {name}"), t.text_primary, bg);
-            check(format!("homework_text on {name}"), t.homework_text, bg);
-            check(format!("status_changed on {name}"), t.status_changed, bg);
-            // Change badges: ink on a 16% tint of the status colour over the surface.
-            if name != "base" {
-                for (label, color, ink) in [
-                    ("cancelled", t.status_cancelled, t.status_cancelled_text),
-                    ("changed", t.status_changed, t.status_changed_text),
-                    ("added", t.status_added, t.status_added_text),
-                ] {
-                    check(format!("{label} badge on {name}"), ink, bg.mix(color, 0.16));
+        for (mode, t) in themes() {
+            let mut check = |what: String, ink: Color, bg: Color| {
+                let r = ratio(ink, bg);
+                if r < 4.5 {
+                    failures.push(format!("{mode}: {what}: {r:.2}"));
+                }
+            };
+            for (name, bg) in surfaces(&t) {
+                // Teacher initials, rooms, muted badges, timestamps, homework, time deltas.
+                check(format!("text_secondary on {name}"), t.text_secondary, bg);
+                check(format!("text_primary on {name}"), t.text_primary, bg);
+                check(format!("homework_text on {name}"), t.homework_text, bg);
+                check(format!("status_changed on {name}"), t.status_changed, bg);
+                // Change badges: ink on a 16% tint of the status colour over the surface.
+                if name != "base" {
+                    for (label, color, ink) in [
+                        ("cancelled", t.status_cancelled, t.status_cancelled_text),
+                        ("changed", t.status_changed, t.status_changed_text),
+                        ("added", t.status_added, t.status_added_text),
+                    ] {
+                        check(format!("{label} badge on {name}"), ink, bg.mix(color, 0.16));
+                    }
                 }
             }
         }
@@ -232,27 +280,60 @@ mod tests {
 
     #[test]
     fn filled_accent_surfaces_carry_readable_text() {
-        let t = Theme::dark();
-        let r = ratio(t.on_accent, t.accent_solid);
-        assert!(r >= 4.5, "on_accent over accent_solid: {r:.2}");
-        let r = ratio(t.accent_primary, t.bg_surface);
-        assert!(r >= 4.5, "accent text on surface: {r:.2}");
+        for (mode, t) in themes() {
+            let r = ratio(t.on_accent, t.accent_solid);
+            assert!(r >= 4.5, "{mode}: on_accent over accent_solid: {r:.2}");
+            let r = ratio(t.accent_primary, t.bg_surface);
+            assert!(r >= 4.5, "{mode}: accent text on surface: {r:.2}");
+        }
     }
 
     #[test]
     fn error_banner_text_is_readable() {
-        let t = Theme::dark();
-        let banner = t.bg_surface.mix(t.status_cancelled, 0.12);
-        let r = ratio(t.status_cancelled_text, banner);
-        assert!(r >= 4.5, "retry label on the banner: {r:.2}");
-        let r = ratio(t.text_primary.mix(t.text_secondary, 0.3), banner);
-        assert!(r >= 4.5, "banner body: {r:.2}");
+        for (mode, t) in themes() {
+            let banner = t.bg_surface.mix(t.status_cancelled, 0.12);
+            let r = ratio(t.status_cancelled_text, banner);
+            assert!(r >= 4.5, "{mode}: retry label on the banner: {r:.2}");
+            let r = ratio(t.text_primary.mix(t.text_secondary, 0.3), banner);
+            assert!(r >= 4.5, "{mode}: banner body: {r:.2}");
+        }
     }
 
     #[test]
     fn the_switch_off_state_is_visible() {
-        let t = Theme::dark();
-        let r = ratio(t.text_secondary, t.bg_surface);
-        assert!(r >= 3.0, "switch outline vs card: {r:.2}");
+        for (mode, t) in themes() {
+            let r = ratio(t.text_secondary, t.bg_surface);
+            assert!(r >= 3.0, "{mode}: switch outline vs card: {r:.2}");
+        }
+    }
+
+    #[test]
+    fn non_text_marks_reach_three_to_one() {
+        for (mode, t) in themes() {
+            // The status accent bars, the homework dot and the focus ring on the page and cards.
+            for (what, color) in [
+                ("cancelled", t.status_cancelled),
+                ("changed", t.status_changed),
+                ("added", t.status_added),
+                ("homework", t.homework),
+                ("accent", t.accent_primary),
+            ] {
+                for bg in [t.bg_base, t.bg_surface] {
+                    let r = ratio(color, bg);
+                    assert!(r >= 3.0, "{mode}: {what} mark: {r:.2}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_light_palette_is_light_and_the_dark_one_dark() {
+        let (dark, light) = (Theme::dark(), Theme::light());
+        assert!(luminance(light.bg_base) > 0.8 && luminance(dark.bg_base) < 0.05);
+        assert!(luminance(light.text_primary) < 0.05 && luminance(dark.text_primary) > 0.8);
+        assert_eq!(
+            (dark.mode, light.mode),
+            (super::ThemeMode::Dark, super::ThemeMode::Light)
+        );
     }
 }

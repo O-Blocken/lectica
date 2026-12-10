@@ -600,7 +600,17 @@ fn the_week_day_toggle_updates_the_remembered_setting() {
 
 #[test]
 fn sign_out_shows_the_login_screen() {
-    let mut rt = runtime_for(scenes::settings);
+    // A tall window: Sign out sits below the fold of the standard one.
+    let mut app = App::fixed_demo();
+    scenes::settings(&mut app);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, view, (VIEWPORT.0, 1100.0), env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    rt.frame(0.0);
     rt.click("settings/sign-out");
     settle(&mut rt);
     assert_eq!(rt.state.screen, Screen::Login);

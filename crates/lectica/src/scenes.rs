@@ -5,7 +5,7 @@ use crate::app::{App, MicrosoftStatus, Mode, Session, View};
 use crate::demo;
 use crate::microsoft::MicrosoftSignInError;
 use crate::real::SchoolChoice;
-use crate::settings::LanguagePref;
+use crate::settings::{LanguagePref, ThemePref};
 use crate::timeline;
 use crate::ui::login_flow::{DemoStep, LoginError};
 use jiff::civil::Date;
@@ -545,6 +545,76 @@ pub fn phone_microsoft_connected(s: &mut App) {
     s.phone = true;
 }
 
+/// A scene under the light palette (Settings > Appearance > Light), whatever the OS prefers.
+fn light(s: &mut App, scene: fn(&mut App)) {
+    scene(s);
+    s.settings.theme = ThemePref::Light;
+}
+
+pub fn week_light(s: &mut App) {
+    light(s, week);
+}
+
+pub fn week_busy_light(s: &mut App) {
+    light(s, week_busy);
+}
+
+pub fn detail_light(s: &mut App) {
+    light(s, detail);
+}
+
+pub fn changes_light(s: &mut App) {
+    light(s, changes);
+}
+
+pub fn assignments_light(s: &mut App) {
+    light(s, assignments);
+}
+
+pub fn absence_light(s: &mut App) {
+    light(s, absence);
+}
+
+pub fn settings_light(s: &mut App) {
+    light(s, settings);
+}
+
+pub fn login_qr_light(s: &mut App) {
+    light(s, login_qr);
+}
+
+pub fn microsoft_code_light(s: &mut App) {
+    light(s, microsoft_code);
+}
+
+pub fn picker_light(s: &mut App) {
+    light(s, picker);
+}
+
+pub fn phone_day_light(s: &mut App) {
+    light(s, phone_day);
+}
+
+pub fn phone_detail_light(s: &mut App) {
+    light(s, phone_detail);
+}
+
+pub fn phone_settings_light(s: &mut App) {
+    light(s, phone_settings);
+}
+
+pub fn phone_picker_light(s: &mut App) {
+    light(s, phone_picker);
+}
+
+pub fn phone_microsoft_code_light(s: &mut App) {
+    light(s, phone_microsoft_code);
+}
+
+pub fn phone_microsoft_error_light(s: &mut App) {
+    light(s, phone_microsoft_error);
+}
+
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
@@ -555,6 +625,22 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("picker-day", picker_day),
     ("picker-month-end", picker_month_end),
     ("detail", detail),
+    ("week-light", week_light),
+    ("week-busy-light", week_busy_light),
+    ("detail-light", detail_light),
+    ("changes-light", changes_light),
+    ("assignments-light", assignments_light),
+    ("absence-light", absence_light),
+    ("settings-light", settings_light),
+    ("login-qr-light", login_qr_light),
+    ("microsoft-code-light", microsoft_code_light),
+    ("picker-light", picker_light),
+    ("phone-day-light", phone_day_light),
+    ("phone-detail-light", phone_detail_light),
+    ("phone-settings-light", phone_settings_light),
+    ("phone-picker-light", phone_picker_light),
+    ("phone-microsoft-code-light", phone_microsoft_code_light),
+    ("phone-microsoft-error-light", phone_microsoft_error_light),
     ("phone-picker", phone_picker),
     ("phone-picker-week", phone_picker_week),
     ("phone-picker-month-end", phone_picker_month_end),

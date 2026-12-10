@@ -230,7 +230,7 @@ pub fn popover(s: &App, t: &Theme, phone: bool) -> Option<El> {
                 .label(timeline::long_weekday(tr, date))
                 .w(if phone { 0.0 } else { CELL_W })
                 .grow(if phone { 1.0 } else { 0.0 })
-                .min_w(0.0)
+                .min_w(if phone { 0.0 } else { CELL_W })
                 .h(if phone { 28.0 } else { 22.0 })
                 .center()
                 .child(
@@ -371,7 +371,7 @@ fn day_cell(s: &App, t: &Theme, date: Date, phone: bool) -> El {
         .tab_index(if focused { 0 } else { -1 })
         .w(if phone { 0.0 } else { CELL_W })
         .grow(if phone { 1.0 } else { 0.0 })
-        .min_w(0.0)
+        .min_w(if phone { 0.0 } else { CELL_W })
         .h(if phone { PHONE_CELL_H } else { CELL_H })
         .center()
         .radius(radius::MD)

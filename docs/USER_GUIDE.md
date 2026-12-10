@@ -60,6 +60,10 @@ To delete all app data, first sign out and quit the app. Remove its data folder 
 
 Turn **Pause notifications** on in Settings, or choose **Pause Notifications** from the tray menu. Changes continue to be recorded in the Changes view. Turn the setting off to resume desktop alerts. Enable **Start Lectica when I log in** in Settings if you want the app to start with your computer. Autostart is off by default.
 
+### Appearance
+
+Under **Appearance** in Settings, choose **System** to follow your device's light or dark setting (it changes as the device does), or fix the app to **Dark** or **Light**. The change applies immediately and is remembered.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.

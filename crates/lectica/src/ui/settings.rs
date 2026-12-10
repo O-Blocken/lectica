@@ -9,7 +9,7 @@ use super::widgets::{
 };
 use crate::app::{App, MicrosoftStatus, Mode, Session};
 use crate::i18n::{self, I18n, k};
-use crate::settings::LanguagePref;
+use crate::settings::{LanguagePref, ThemePref};
 use rune::{Direction, El, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
@@ -68,6 +68,12 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
         page = page.child(security_section(s, tr, t));
     }
     let page = page
+        .child(section(
+            t,
+            "appearance",
+            &i18n::t(tr, k::SETTINGS_THEME),
+            vec![theme_row(s, tr, t, narrow)],
+        ))
         .child(section(
             t,
             "language",
@@ -183,6 +189,58 @@ fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
                 .flex_wrap()
                 .max_w(if narrow { f32::MAX } else { 560.0 }),
         )
+}
+
+/// System, Dark or Light: a radio group that restyles the whole app at once.
+fn theme_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
+    let label = i18n::t(tr, k::SETTINGS_THEME);
+    let segments = ThemePref::ALL
+        .into_iter()
+        .map(|pref| {
+            let name = i18n::t(
+                tr,
+                match pref {
+                    ThemePref::System => k::SETTINGS_THEME_SYSTEM,
+                    ThemePref::Dark => k::SETTINGS_THEME_DARK,
+                    ThemePref::Light => k::SETTINGS_THEME_LIGHT,
+                },
+            );
+            segment(
+                t,
+                &format!("settings/theme/{}", pref.id()),
+                &name,
+                s.settings.theme == pref,
+            )
+            .on_press(move |s: &mut App| s.set_theme(pref))
+        })
+        .collect();
+    // Three short options sit beside the text; a narrow screen stacks them under it.
+    let layout = if narrow { col() } else { row().center_y() };
+    layout
+        .key("settings/theme-row")
+        .w_full()
+        .min_h(52.0)
+        .px(space::S4)
+        .py(space::S3)
+        .gap(space::S3)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(label.clone())
+                        .font(ty::base(600.0))
+                        .color(t.text_primary),
+                )
+                .child(
+                    text(i18n::t(tr, k::SETTINGS_THEME_DESC))
+                        .font(ty::sm(400.0))
+                        .color(t.text_secondary)
+                        .wrap(),
+                ),
+        )
+        .child(segmented_keyed(t, "settings/theme", &label, segments).flex_wrap())
 }
 
 /// The biometric app lock (Android). The toggle opens the system prompt before it turns on; a

@@ -308,9 +308,11 @@ fn landmarks_frame_every_view() {
         let t = rt.accessibility_json();
         let all = nodes(&t);
         let count = |r: &str| all.iter().filter(|n| role(n) == r).count();
-        if scene_name.ends_with("detail")
-            || scene_name.starts_with("microsoft-")
-            || scene_name.starts_with("picker")
+        // `phone-` and `-light` variants frame the same way as the plain scene.
+        let base = scene_name
+            .trim_start_matches("phone-")
+            .trim_end_matches("-light");
+        if base.ends_with("detail") || base.starts_with("microsoft-") || base.starts_with("picker")
         {
             // The modal dialog is all assistive technology sees while it is open.
             assert_eq!(count("dialog"), 1);
@@ -478,6 +480,7 @@ fn settings_switches_have_names_descriptions_and_state() {
     for section in [
         "notifications",
         "startup",
+        "appearance",
         "language",
         "schedule",
         "session",
@@ -625,7 +628,9 @@ fn tab_order_in_the_other_views() {
                 "settings/back",
                 "settings/pause-notifications",
                 "settings/start-with-os",
-                // The language radio group is one Tab stop (on the selected option).
+                // The appearance and language radio groups are one Tab stop each (on the
+                // selected option).
+                "settings/theme/system",
                 "settings/language/system",
                 "settings/week-view",
                 "settings/sign-out",
@@ -1490,6 +1495,7 @@ fn danish_settings_and_dialog_names_are_localized() {
     for (key, title) in [
         ("notifications", "Notifikationer"),
         ("startup", "Opstart"),
+        ("appearance", "Udseende"),
         ("language", "Sprog"),
         ("schedule", "Skema"),
         ("session", "Session"),

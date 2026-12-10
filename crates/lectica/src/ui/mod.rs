@@ -25,7 +25,9 @@ use theme::Theme;
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     let rtl = i18n::is_rtl(s.tr());
     widgets::set_rtl(rtl);
-    let t = Theme::dark();
+    // The palette follows the Settings choice; `System` tracks the OS appearance live (on Android
+    // that is the device's dark mode).
+    let t = Theme::new(s.settings.theme.resolve(cx.system_dark()));
     theme::install(cx, &t);
     let page = if s.lock.locked {
         lock::lock_screen(s, &t)
@@ -139,3 +141,5 @@ mod phone_tests;
 mod schedule_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod theme_tests;
