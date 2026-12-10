@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} yüksek öncelikli",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Şimdi eşitle",
-  "phone.now": "Şimdi"
+  "phone.now": "Şimdi",
+  "settings.calendar": "Takvim",
+  "settings.calendar_export": "Takvime aktar",
+  "settings.calendar_export_desc": "Programınızın bu haftadan başlayan sekiz haftasını, {{app}} ne kadarını eşitlediyse o kadarını, her takvim uygulamasında kullanabileceğiniz bir .ics dosyası olarak kaydedin. Dersler, sınavlar ve okul etkinlikleri dahildir; iptal edilen dersler iptal olarak işaretlenir. Daha yeni bir dosyayı yeniden içe aktarmak etkinlikleri iki kez eklemek yerine günceller.",
+  "settings.calendar_save": ".ics dosyasını kaydet",
+  "settings.calendar_saved.one": "{{count}} etkinlik kaydedildi",
+  "settings.calendar_saved.other": "{{count}} etkinlik kaydedildi",
+  "settings.calendar_empty": "Henüz dışa aktarılacak bir şey yok. Önce programı eşitleyin.",
+  "settings.calendar_failed": "Takvim dosyası kaydedilemedi."
 }

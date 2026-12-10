@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} high priority",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Sync now",
-  "phone.now": "Now"
+  "phone.now": "Now",
+  "settings.calendar": "Calendar",
+  "settings.calendar_export": "Export to calendar",
+  "settings.calendar_export_desc": "Save the next eight weeks of your schedule, starting with this week and as far as {{app}} has synced them, as an .ics file for any calendar app. Lessons, exams and school events are included, and cancelled lessons are marked as cancelled. Importing a newer file again updates the events instead of adding them twice.",
+  "settings.calendar_save": "Save .ics file",
+  "settings.calendar_saved.one": "Saved {{count}} event",
+  "settings.calendar_saved.other": "Saved {{count}} events",
+  "settings.calendar_empty": "There is nothing to export yet. Sync the schedule first.",
+  "settings.calendar_failed": "The calendar file could not be saved."
 }

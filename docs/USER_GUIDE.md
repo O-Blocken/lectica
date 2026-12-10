@@ -60,6 +60,10 @@ To delete all app data, first sign out and quit the app. Remove its data folder 
 
 Turn **Pause notifications** on in Settings, or choose **Pause Notifications** from the tray menu. Changes continue to be recorded in the Changes view. Turn the setting off to resume desktop alerts. Enable **Start Lectica when I log in** in Settings if you want the app to start with your computer. Autostart is off by default.
 
+### Export to a calendar app
+
+On the desktop, **Settings → Calendar → Save .ics file** writes your schedule to a file that Apple Calendar, Google Calendar, Proton Calendar, Thunderbird and most other calendar apps can import. The file covers this week and the next seven, as far as the app has them in its local cache (it keeps lessons up to 56 days ahead), and holds lessons, exams and school events. Cancelled lessons are included and marked as cancelled. Times use Danish time and follow daylight saving. Each event has a stable id, so importing a newer export into the same calendar updates the events instead of adding them twice; The file contains subject, room, teacher initials and notes, and no name or other personal identifier. The app shows whether the file was saved and how many events it holds. The Android app has no export yet.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.
@@ -134,6 +138,10 @@ Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt n
 ### Sprog
 
 Grænsefladen findes på dansk, engelsk, arabisk, ukrainsk, tyrkisk, polsk, somali, urdu og persisk. Vælg **System** under **Sprog** i Indstillinger for at følge computerens sprog, eller vælg et sprog (hvert står på sit eget sprog) for at fastlåse det. Arabisk, urdu og persisk vises fra højre mod venstre. Ændringen slår igennem med det samme. Login-skærmene til MitID er indtil videre kun på engelsk.
+
+### Eksport til kalenderapp
+
+På computeren gemmer **Indstillinger → Kalender → Gem .ics-fil** dit skema i en fil, som Apple Kalender, Google Kalender, Proton Calendar, Thunderbird og de fleste andre kalenderapps kan importere. Filen dækker denne uge og de næste syv, så langt appen har dem i sin lokale cache (lektioner gemmes op til 56 dage frem), og indeholder lektioner, prøver og skolebegivenheder. Aflyste lektioner er med og markeret som aflyst. Tiderne er dansk tid og følger sommertid. Hver begivenhed har et fast id, så en nyere eksport, der importeres i samme kalender, opdaterer begivenhederne i stedet for at tilføje dem to gange. Filen indeholder fag, lokale, læreres initialer og noter, men intet navn eller andet personligt id. Appen viser, om filen blev gemt, og hvor mange begivenheder den indeholder. Android-appen har endnu ikke eksport.
 
 ### Fejlfinding
 

@@ -314,6 +314,13 @@ pub fn settings(s: &mut App) {
     s.open_settings();
 }
 
+/// Settings after a successful calendar export.
+pub fn settings_calendar(s: &mut App) {
+    base(s);
+    s.calendar_export = crate::app::CalendarExport::Saved(42);
+    s.open_settings();
+}
+
 /// Settings with the school Microsoft account connected.
 pub fn settings_microsoft(s: &mut App) {
     base(s);
@@ -538,6 +545,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("expired", expired),
     ("week-rail", week_rail),
     ("settings", settings),
+    ("settings-calendar", settings_calendar),
     ("settings-microsoft", settings_microsoft),
     ("login-username", login_username),
     ("login-openapp", login_openapp),
