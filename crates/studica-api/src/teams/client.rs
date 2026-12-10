@@ -7,7 +7,7 @@
 //! the key — only endpoint path templates and status codes.
 
 use std::fmt;
-use std::sync::{RwLock, RwLockWriteGuard};
+use std::sync::{Arc, RwLock, RwLockWriteGuard};
 use std::time::{Duration, SystemTime};
 
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN, RETRY_AFTER};
@@ -137,7 +137,17 @@ fn default_user_agent() -> String {
 }
 
 /// Async Teams API client that attaches the current [`Session`] and function key to every request.
+///
+/// Cheap to clone: every clone shares one `reqwest` connection pool, one session slot and one
+/// function-key cache, so a long-lived client can be reused across work syncs and only the
+/// credentials have to be swapped with [`TeamsClient::set_session`].
+#[derive(Clone)]
 pub struct TeamsClient {
+    inner: Arc<TeamsClientInner>,
+}
+
+/// The state every [`TeamsClient`] clone shares.
+struct TeamsClientInner {
     http: reqwest::Client,
     api_base: Url,
     app_origin: Url,
@@ -157,12 +167,14 @@ impl TeamsClient {
             .build()
             .map_err(|_| build_error())?;
         Ok(Self {
-            http,
-            api_base: config.api_base,
-            app_origin: config.app_origin,
-            school_code: config.school_code,
-            session: RwLock::new(session),
-            function_key: RwLock::new(None),
+            inner: Arc::new(TeamsClientInner {
+                http,
+                api_base: config.api_base,
+                app_origin: config.app_origin,
+                school_code: config.school_code,
+                session: RwLock::new(session),
+                function_key: RwLock::new(None),
+            }),
         })
     }
 
@@ -310,6 +322,7 @@ impl TeamsClient {
     {
         let name = endpoint.name();
         let url = self
+            .inner
             .api_base
             .join(endpoint.path().trim_start_matches('/'))
             .map_err(|_| TeamsError::Network {
@@ -318,13 +331,14 @@ impl TeamsClient {
             })?;
         let session = self.read_session();
         let mut request = self
+            .inner
             .http
             .post(url)
             .header(CORRELATION_ID, Uuid::new_v4().to_string())
             .header(FUNCTIONS_KEY, key.expose())
-            .header(SCHOOL_CODE, &self.school_code)
+            .header(SCHOOL_CODE, &self.inner.school_code)
             // Browsers send the Origin without a path; keep the header exactly like that.
-            .header(ORIGIN, self.app_origin.origin().ascii_serialization());
+            .header(ORIGIN, self.inner.app_origin.origin().ascii_serialization());
         if let Some(token) = session.bearer() {
             request = request.header(AUTHORIZATION, format!("Bearer {token}"));
         }
@@ -348,34 +362,34 @@ impl TeamsClient {
     }
 
     async fn refresh_function_key(&self) -> Result<FunctionKey, TeamsError> {
-        let key = discover(&self.http, &self.app_origin).await?;
+        let key = discover(&self.inner.http, &self.inner.app_origin).await?;
         *self.write_function_key() = Some(key.clone());
         Ok(key)
     }
 
     fn read_session(&self) -> Session {
-        match self.session.read() {
+        match self.inner.session.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
 
     fn write_session(&self) -> RwLockWriteGuard<'_, Session> {
-        match self.session.write() {
+        match self.inner.session.write() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
     }
 
     fn read_function_key(&self) -> Option<FunctionKey> {
-        match self.function_key.read() {
+        match self.inner.function_key.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         }
     }
 
     fn write_function_key(&self) -> RwLockWriteGuard<'_, Option<FunctionKey>> {
-        match self.function_key.write() {
+        match self.inner.function_key.write() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
@@ -386,12 +400,12 @@ impl fmt::Debug for TeamsClient {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("TeamsClient")
-            .field("api_base", &self.api_base)
-            .field("app_origin", &self.app_origin)
+            .field("api_base", &self.inner.api_base)
+            .field("app_origin", &self.inner.app_origin)
             .field("session", &self.read_session())
             .field(
                 "school_code",
-                &if self.school_code.is_empty() {
+                &if self.inner.school_code.is_empty() {
                     "none"
                 } else {
                     "<redacted>"

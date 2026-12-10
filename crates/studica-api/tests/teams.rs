@@ -535,6 +535,43 @@ async fn a_stale_function_key_is_rediscovered_once_on_401() {
     assert!(matches!(error, TeamsError::Unauthorized));
 }
 
+#[tokio::test]
+async fn a_cloned_client_reuses_the_cached_function_key_and_session() {
+    let server = MockServer::start().await;
+    mock_function_key(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentOperation"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(STUDENT_OPERATION.to_owned()))
+        .mount(&server)
+        .await;
+    let client = teams_client(&server).await;
+    let body = StudentOperationBody {
+        entity_id: STUDILY_SCHEDULE_ENTITY_ID,
+        startdate: "2026-08-01T00:00:00Z",
+        enddate: "2027-07-31T23:59:59Z",
+        classids: &[],
+        total_class_ids: &[],
+    };
+    client.student_operation(&body).await.expect("first call");
+
+    // A clone is the same client: it reuses the discovered key (and the connection pool)...
+    let reused = client.clone();
+    reused.student_operation(&body).await.expect("second call");
+    let requests = server.received_requests().await.expect("requests");
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.url.path() == "/index.html")
+            .count(),
+        1,
+        "the function key must be discovered once for every clone of one client"
+    );
+
+    // ... and a session swap through the clone is what the next request of any holder uses.
+    reused.set_session(Session::with_bearer("rotated-access-token"));
+    assert_eq!(client.session().bearer(), Some("rotated-access-token"));
+}
+
 #[test]
 fn student_identity_roster_and_statistics_debug_output_is_redacted() {
     use studica_api::models::teams::assignments::Assignment;

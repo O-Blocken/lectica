@@ -395,13 +395,14 @@ pub(crate) async fn read_bounded_body(
     endpoint: &'static str,
     limit: usize,
 ) -> Result<Vec<u8>, ApiError> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > limit as u64)
-    {
+    let declared = response.content_length();
+    if declared.is_some_and(|length| length > limit as u64) {
         return Err(ApiError::ResponseTooLarge { endpoint, limit });
     }
-    let mut body = Vec::new();
+    // The declared length is a safe allocation hint once it is known to be within the cap: it
+    // removes the geometric regrowth of a body that arrives in many chunks. Without one the
+    // buffer starts empty and the streaming cap below still bounds it.
+    let mut body = Vec::with_capacity(declared_capacity(declared, limit));
     while let Some(chunk) = response
         .chunk()
         .await
@@ -413,6 +414,18 @@ pub(crate) async fn read_bounded_body(
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+/// The buffer capacity to reserve for a body whose `Content-Length` is `content_length`.
+///
+/// Only a length that is known to fit under `limit` is used; anything larger (already rejected by
+/// the caller) or absent reserves nothing, so an untrusted header can never drive the allocation
+/// past the caller's cap.
+fn declared_capacity(content_length: Option<u64>, limit: usize) -> usize {
+    match content_length {
+        Some(length) => usize::try_from(length).unwrap_or(usize::MAX).min(limit),
+        None => 0,
+    }
 }
 
 /// Parses `Retry-After` as delta-seconds or as an HTTP-date relative to now.
@@ -490,5 +503,171 @@ mod tests {
             "unexpected user agent: {agent}"
         );
         assert!(agent.contains("(+https://github.com/O-Blocken/lectica)"));
+    }
+
+    // --- bounded body reads -------------------------------------------------------
+
+    const BOUNDED_LIMIT: usize = 8 * 1024 * 1024;
+
+    #[test]
+    fn declared_capacity_is_bounded_by_the_limit() {
+        assert_eq!(declared_capacity(None, BOUNDED_LIMIT), 0);
+        assert_eq!(declared_capacity(Some(0), BOUNDED_LIMIT), 0);
+        assert_eq!(declared_capacity(Some(4_096), BOUNDED_LIMIT), 4_096);
+        assert_eq!(
+            declared_capacity(Some(BOUNDED_LIMIT as u64), BOUNDED_LIMIT),
+            BOUNDED_LIMIT
+        );
+        // A hostile header can never grow the reservation past the caller's cap.
+        assert_eq!(
+            declared_capacity(Some(u64::MAX), BOUNDED_LIMIT),
+            BOUNDED_LIMIT
+        );
+    }
+
+    const CRLF: &str = "\r\n";
+
+    /// Serves one HTTP/1.1 response with a chunked body (no `Content-Length`) on a loopback port.
+    ///
+    /// The response is written first and the request is then drained: closing a loopback socket
+    /// that still holds unread input resets the connection, which would abort the client's
+    /// request instead of delivering the response.
+    fn serve_chunked(chunks: Vec<Vec<u8>>) -> std::net::SocketAddr {
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let address = listener.local_addr().expect("loopback address");
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let head = [
+                "HTTP/1.1 200 OK",
+                "Content-Type: application/json",
+                "Transfer-Encoding: chunked",
+                "Connection: close",
+                "",
+                "",
+            ]
+            .join(CRLF);
+            if stream.write_all(head.as_bytes()).is_err() {
+                return;
+            }
+            for chunk in chunks {
+                let _ = write!(stream, "{:x}{}", chunk.len(), CRLF);
+                let _ = stream.write_all(&chunk);
+                let _ = stream.write_all(CRLF.as_bytes());
+            }
+            if stream
+                .write_all(format!("0{CRLF}{CRLF}").as_bytes())
+                .is_err()
+            {
+                return;
+            }
+            // Drain the request so the close is not a reset, and never block on it.
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut buffer = [0_u8; 1024];
+            while matches!(stream.read(&mut buffer), Ok(read) if read > 0) {}
+        });
+        address
+    }
+
+    async fn chunked_response(chunks: Vec<Vec<u8>>) -> reqwest::Response {
+        let address = serve_chunked(chunks);
+        reqwest::Client::new()
+            .get(format!("http://{address}/chunked"))
+            .send()
+            .await
+            .expect("chunked response")
+    }
+
+    #[tokio::test]
+    async fn a_declared_length_is_reserved_instead_of_regrown() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let payload = vec![b' '; 4_096];
+        Mock::given(method("GET"))
+            .and(path("/declared"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(payload.clone()))
+            .mount(&server)
+            .await;
+        let response = reqwest::Client::new()
+            .get(format!("{}/declared", server.uri()))
+            .send()
+            .await
+            .expect("response");
+        assert_eq!(response.content_length(), Some(payload.len() as u64));
+
+        let body = read_bounded_body(response, "test-double/{id}", BOUNDED_LIMIT)
+            .await
+            .expect("bounded body");
+        assert_eq!(body, payload);
+        // A `Vec::new()` buffer would have doubled past the body length; the announced length is
+        // reserved once, so the capacity never exceeds it.
+        assert!(
+            body.capacity() <= payload.len(),
+            "capacity {} should not exceed the {} bytes the header announced",
+            body.capacity(),
+            payload.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_declared_length_at_the_limit_is_accepted() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        let payload = vec![b' '; 8];
+        Mock::given(method("GET"))
+            .and(path("/exact"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(payload.clone()))
+            .mount(&server)
+            .await;
+        let response = reqwest::Client::new()
+            .get(format!("{}/exact", server.uri()))
+            .send()
+            .await
+            .expect("response");
+        let body = read_bounded_body(response, "test-double/{id}", 8)
+            .await
+            .expect("a body exactly at the limit is accepted");
+        assert_eq!(body, payload);
+    }
+
+    /// One bounded read of a chunked loopback response, under a deadline so a stalled socket
+    /// fails the test instead of hanging the suite.
+    async fn bounded_chunked_read(chunks: Vec<Vec<u8>>, limit: usize) -> Result<Vec<u8>, ApiError> {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let response = chunked_response(chunks).await;
+            read_bounded_body(response, "test-double/{id}", limit).await
+        })
+        .await
+        .expect("the loopback chunked read finishes")
+    }
+
+    #[tokio::test]
+    async fn a_chunked_body_past_the_limit_is_rejected_while_streaming() {
+        // No `Content-Length` at all: only the per-chunk streaming cap can reject this body.
+        let error = bounded_chunked_read(vec![vec![b' '; 6], vec![b' '; 6]], 8)
+            .await
+            .expect_err("chunked body past the cap is rejected");
+        assert!(matches!(
+            error,
+            ApiError::ResponseTooLarge {
+                endpoint: "test-double/{id}",
+                limit: 8
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_chunked_body_within_the_limit_is_read_whole() {
+        let body = bounded_chunked_read(vec![vec![b'a'; 3], vec![b'b'; 5]], 8)
+            .await
+            .expect("chunked body within the cap");
+        assert_eq!(body.as_slice(), b"aaabbbbb");
     }
 }

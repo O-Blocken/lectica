@@ -103,6 +103,15 @@ struct MicrosoftState {
     tokens: Option<(MicrosoftTokens, Instant)>,
     /// The persisted refresh token copy, if any.
     stored_refresh: Option<SessionToken>,
+    /// The Teams API client kept alive between work syncs (one connection pool and one cached
+    /// function key per school code); dropped on sign-out.
+    teams: Option<CachedTeamsClient>,
+}
+
+/// A reused [`TeamsClient`] together with the school code it was built for.
+struct CachedTeamsClient {
+    school_code: String,
+    client: TeamsClient,
 }
 
 #[derive(Clone)]
@@ -139,6 +148,7 @@ impl MicrosoftControl {
             inner: Arc::new(AsyncMutex::new(MicrosoftState {
                 tokens: None,
                 stored_refresh,
+                teams: None,
             })),
             auth: Arc::new(auth),
             endpoints,
@@ -180,18 +190,23 @@ impl MicrosoftControl {
         Ok(())
     }
 
-    /// Clears both the in-memory tokens and the persisted credential.
+    /// Clears both the in-memory tokens, the persisted credential and the reused Teams client.
     pub async fn sign_out(&self) -> Result<(), TokenStoreError> {
         {
             let mut state = self.inner.lock().await;
             state.tokens = None;
             state.stored_refresh = None;
+            state.teams = None;
         }
         self.token_store.delete()
     }
 
     /// Fetches assignments and homework via [`TeamsSource`], refreshing the Entra access token
     /// (and rotating the stored refresh token) as needed.
+    ///
+    /// The [`TeamsClient`] is created once per school code and reused by later syncs, so its
+    /// connection pool and discovered function key are not thrown away; only the bearer session
+    /// is swapped for the one this call just refreshed.
     pub async fn fetch_work(&self, from: Date, to: Date) -> Result<WorkUpdate, SourceError> {
         let session = self.access_session().await?;
         let (student_id, school_code) = {
@@ -205,16 +220,37 @@ impl MicrosoftControl {
             tracing::debug!("microsoft work sync skipped: no student entity id yet");
             return Err(SourceError::Other);
         };
-        let client = TeamsClient::new(
-            TeamsClientConfig::build(&self.endpoints.api_base, &self.endpoints.app_origin)
-                .map_err(|_| SourceError::Other)?
-                .with_school_code(school_code),
-            session,
-        )
-        .map_err(|_| SourceError::Other)?;
+        let client = self.teams_client(session, school_code).await?;
         TeamsSource::new(client, student_id)
             .fetch_work(from, to)
             .await
+    }
+
+    /// The Teams client for `school_code`: reused (with its pool and function key) when the school
+    /// did not change, rebuilt when it did, and always carrying the latest bearer session.
+    async fn teams_client(
+        &self,
+        session: Session,
+        school_code: String,
+    ) -> Result<TeamsClient, SourceError> {
+        let mut state = self.inner.lock().await;
+        if let Some(cached) = state
+            .teams
+            .as_ref()
+            .filter(|cached| cached.school_code == school_code)
+        {
+            cached.client.set_session(session);
+            return Ok(cached.client.clone());
+        }
+        let config = TeamsClientConfig::build(&self.endpoints.api_base, &self.endpoints.app_origin)
+            .map_err(|_| SourceError::Other)?
+            .with_school_code(school_code.clone());
+        let client = TeamsClient::new(config, session).map_err(|_| SourceError::Other)?;
+        state.teams = Some(CachedTeamsClient {
+            school_code,
+            client: client.clone(),
+        });
+        Ok(client)
     }
 
     /// A bearer session from the in-memory access token, refreshing silently when needed.
@@ -277,6 +313,7 @@ impl MicrosoftControl {
             let mut state = self.inner.lock().await;
             state.tokens = None;
             state.stored_refresh = None;
+            state.teams = None;
         }
         if let Err(error) = self.token_store.delete() {
             tracing::warn!(
@@ -394,10 +431,12 @@ fn sign_in_error(error: TeamsError) -> MicrosoftSignInError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use crate::platform::keyring::{TokenNamespace, TokenStore};
     use crate::settings::{Settings, shared};
     use wiremock::matchers::{method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
     fn endpoints(server: &MockServer) -> MicrosoftEndpoints {
         let auth = TeamsAuthConfig::production()
@@ -506,5 +545,269 @@ mod tests {
         cancel.try_send(7).expect("queue cancel");
         let result = drive_microsoft_sign_in(control, 7, &mut cancel_rx, sink).await;
         assert_eq!(result, Err(MicrosoftSignInError::Cancelled));
+    }
+
+    // --- Teams client reuse across work syncs -------------------------------------
+
+    /// The Teams web app page the function key is discovered from.
+    const SYNC_INDEX_HTML: &str = r#"<html><head><script defer=defer src=main.db5b86ee53be1cdbd897.bundle.js></script></head><body></body></html>"#;
+    /// A bundle in the webpack module shape the key extractor expects.
+    const SYNC_BUNDLE_JS: &str = concat!(
+        "(()=>{const t=\"other\";})();",
+        r#"const a="0123456789abcdef0123456789AB",l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#,
+        ",u=9;",
+    );
+    const SYNC_STUDENT_OPERATION: &str =
+        include_str!("../../../fixtures/teams-student-operation.json");
+    const SYNC_STUDENT_ASSIGNMENTS: &str =
+        include_str!("../../../fixtures/teams-student-assignments.json");
+    const SYNC_CALENDARS: &str = include_str!("../../../fixtures/teams-calendars.json");
+    const SYNC_STATISTICS: &str = include_str!("../../../fixtures/teams-statistics.json");
+
+    /// Mounts the function-key page/bundle plus the four Teams API calls one work sync makes.
+    async fn mock_work_surface(server: &MockServer) {
+        Mock::given(method("GET"))
+            .and(path("/index.html"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(SYNC_INDEX_HTML.to_owned()))
+            .mount(server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/main.db5b86ee53be1cdbd897.bundle.js"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(SYNC_BUNDLE_JS.to_owned()))
+            .mount(server)
+            .await;
+        for (endpoint, body) in [
+            ("/api/StudentOperation", SYNC_STUDENT_OPERATION),
+            ("/api/StudentAssignments", SYNC_STUDENT_ASSIGNMENTS),
+            ("/api/CalandersFunction", SYNC_CALENDARS),
+            ("/api/StudentStatisticalAnalytics", SYNC_STATISTICS),
+        ] {
+            Mock::given(method("POST"))
+                .and(path(endpoint))
+                .respond_with(ResponseTemplate::new(200).set_body_string(body.to_owned()))
+                .mount(server)
+                .await;
+        }
+    }
+
+    /// The Entra token endpoint: a fresh access/refresh pair per call, with the given
+    /// access-token lifetime (one second forces the refresh-and-rotate path on every sync).
+    struct RotatingTokens {
+        issued: AtomicUsize,
+        expires_in: u64,
+    }
+
+    impl RotatingTokens {
+        fn new(expires_in: u64) -> Self {
+            Self {
+                issued: AtomicUsize::new(0),
+                expires_in,
+            }
+        }
+    }
+
+    impl Respond for RotatingTokens {
+        fn respond(&self, _request: &Request) -> ResponseTemplate {
+            let sequence = self.issued.fetch_add(1, Ordering::SeqCst) + 1;
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": format!("SENTINEL-ACCESS-{sequence}"),
+                "refresh_token": format!("SENTINEL-REFRESH-{sequence}"),
+                "expires_in": self.expires_in
+            }))
+        }
+    }
+
+    /// Mounts the device-code and token endpoints one silent sign-in needs.
+    async fn mock_sign_in(server: &MockServer, tokens: RotatingTokens) {
+        Mock::given(method("POST"))
+            .and(path("/organizations/oauth2/v2.0/devicecode"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "device_code": "SENTINEL-DEVICE",
+                "user_code": "ABC123",
+                "verification_uri": "https://login.microsoft.com/device",
+                "expires_in": 900,
+                "interval": 60
+            })))
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/organizations/oauth2/v2.0/token"))
+            .respond_with(tokens)
+            .mount(server)
+            .await;
+    }
+
+    /// Completes a device-code sign-in so the control holds real in-memory tokens.
+    async fn sign_in(control: &MicrosoftControl) {
+        let code = control.auth.start_device_code().await.expect("device code");
+        match control.auth.poll(&code).await.expect("token poll") {
+            DeviceCodePoll::Completed(tokens) => {
+                control
+                    .install_tokens(tokens)
+                    .await
+                    .expect("install tokens");
+            }
+            other => panic!("unexpected poll {other:?}"),
+        }
+    }
+
+    fn work_settings(school_code: &str) -> Settings {
+        Settings {
+            school_code: Some(school_code.to_owned()),
+            student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
+            ..Settings::default()
+        }
+    }
+
+    fn work_window() -> (Date, Date) {
+        (
+            Date::new(2026, 12, 7).expect("from date"),
+            Date::new(2026, 12, 13).expect("to date"),
+        )
+    }
+
+    fn count_path(requests: &[Request], path: &str) -> usize {
+        requests
+            .iter()
+            .filter(|request| request.url.path() == path)
+            .count()
+    }
+
+    fn bearer_tokens(requests: &[Request], path: &str) -> Vec<String> {
+        requests
+            .iter()
+            .filter(|request| request.url.path() == path)
+            .filter_map(|request| request.headers.get("authorization"))
+            .map(|value| value.to_str().expect("ascii header").to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn two_work_syncs_reuse_the_teams_client_and_discover_the_key_once() {
+        let server = MockServer::start().await;
+        mock_work_surface(&server).await;
+        // A long-lived access token: no refresh happens during the two syncs.
+        mock_sign_in(&server, RotatingTokens::new(8284)).await;
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        let control =
+            MicrosoftControl::new(endpoints(&server), shared(work_settings("school-a")), store)
+                .expect("control");
+        sign_in(&control).await;
+
+        let (from, to) = work_window();
+        control.fetch_work(from, to).await.expect("first sync");
+        control.fetch_work(from, to).await.expect("second sync");
+
+        let requests = server.received_requests().await.expect("requests");
+        assert_eq!(
+            count_path(&requests, "/index.html"),
+            1,
+            "the function key must be discovered once and then reused by the cached client"
+        );
+        assert_eq!(
+            count_path(&requests, "/api/StudentOperation"),
+            2,
+            "both syncs ran"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_changed_school_code_gets_a_distinct_teams_client() {
+        let server = MockServer::start().await;
+        mock_work_surface(&server).await;
+        mock_sign_in(&server, RotatingTokens::new(8284)).await;
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        let settings = shared(work_settings("school-a"));
+        let control =
+            MicrosoftControl::new(endpoints(&server), settings.clone(), store).expect("control");
+        sign_in(&control).await;
+
+        let (from, to) = work_window();
+        control.fetch_work(from, to).await.expect("first sync");
+        {
+            let mut settings = crate::settings::lock(&settings);
+            settings.school_code = Some("school-b".to_owned());
+        }
+        control.fetch_work(from, to).await.expect("second sync");
+
+        let requests = server.received_requests().await.expect("requests");
+        assert_eq!(
+            count_path(&requests, "/index.html"),
+            2,
+            "a different school code must get its own client and key"
+        );
+        let school_codes: Vec<String> = requests
+            .iter()
+            .filter(|request| request.url.path() == "/api/StudentOperation")
+            .filter_map(|request| request.headers.get("schoolcode"))
+            .map(|value| value.to_str().expect("ascii header").to_owned())
+            .collect();
+        assert_eq!(school_codes, vec!["school-a", "school-b"]);
+    }
+
+    #[tokio::test]
+    async fn sign_out_drops_the_cached_teams_client() {
+        let server = MockServer::start().await;
+        mock_work_surface(&server).await;
+        mock_sign_in(&server, RotatingTokens::new(8284)).await;
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        let control = MicrosoftControl::new(
+            endpoints(&server),
+            shared(work_settings("school-a")),
+            store.clone(),
+        )
+        .expect("control");
+        sign_in(&control).await;
+
+        let (from, to) = work_window();
+        control.fetch_work(from, to).await.expect("first sync");
+        control.sign_out().await.expect("sign out");
+        sign_in(&control).await;
+        control.fetch_work(from, to).await.expect("second sync");
+
+        let requests = server.received_requests().await.expect("requests");
+        assert_eq!(
+            count_path(&requests, "/index.html"),
+            2,
+            "sign-out must drop the cached client, its key and its connection pool"
+        );
+    }
+
+    #[tokio::test]
+    async fn every_work_sync_carries_the_latest_access_token() {
+        let server = MockServer::start().await;
+        mock_work_surface(&server).await;
+        // One-second lifetimes: the sign-in token is stale at once, so every sync refreshes.
+        mock_sign_in(&server, RotatingTokens::new(1)).await;
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        let control = MicrosoftControl::new(
+            endpoints(&server),
+            shared(work_settings("school-a")),
+            store.clone(),
+        )
+        .expect("control");
+        sign_in(&control).await;
+
+        let (from, to) = work_window();
+        control.fetch_work(from, to).await.expect("first sync");
+        control.fetch_work(from, to).await.expect("second sync");
+
+        let requests = server.received_requests().await.expect("requests");
+        assert_eq!(
+            bearer_tokens(&requests, "/api/StudentOperation"),
+            vec!["Bearer SENTINEL-ACCESS-2", "Bearer SENTINEL-ACCESS-3"],
+            "each sync must present the access token issued by its own refresh"
+        );
+        assert_eq!(
+            count_path(&requests, "/index.html"),
+            1,
+            "the client stays cached"
+        );
+        let rotated = store.load().expect("load").expect("stored refresh token");
+        assert_eq!(
+            rotated.expose_secret(),
+            "SENTINEL-REFRESH-3",
+            "the rotated refresh token is persisted after every sync"
+        );
     }
 }
