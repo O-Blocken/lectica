@@ -535,6 +535,54 @@ pub fn phone_detail(s: &mut App) {
     s.set_mode(Mode::Day);
 }
 
+/// The phone's calendar sheet over the agenda, Day mode.
+pub fn phone_picker(s: &mut App) {
+    picker_day(s);
+    s.phone = true;
+}
+
+/// The phone's calendar sheet in Week mode (the shown week is the selection).
+pub fn phone_picker_week(s: &mut App) {
+    picker(s);
+    s.phone = true;
+}
+
+/// The phone's calendar on a six-row month.
+pub fn phone_picker_month_end(s: &mut App) {
+    picker_month_end(s);
+    s.phone = true;
+}
+
+/// The phone's Microsoft sign-in dialog while the code is requested.
+pub fn phone_microsoft_starting(s: &mut App) {
+    microsoft_starting(s);
+    s.phone = true;
+}
+
+/// The phone's Microsoft sign-in dialog showing the device code.
+pub fn phone_microsoft_code(s: &mut App) {
+    microsoft_code(s);
+    s.phone = true;
+}
+
+/// The phone's Microsoft sign-in dialog after a failure.
+pub fn phone_microsoft_error(s: &mut App) {
+    microsoft_error(s);
+    s.phone = true;
+}
+
+/// The phone's Microsoft sign-in dialog after a retryable failure.
+pub fn phone_microsoft_error_expired(s: &mut App) {
+    microsoft_error_expired(s);
+    s.phone = true;
+}
+
+/// The phone's Microsoft sign-in dialog once connected.
+pub fn phone_microsoft_connected(s: &mut App) {
+    microsoft_connected(s);
+    s.phone = true;
+}
+
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
@@ -545,6 +593,17 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("picker-day", picker_day),
     ("picker-month-end", picker_month_end),
     ("detail", detail),
+    ("phone-picker", phone_picker),
+    ("phone-picker-week", phone_picker_week),
+    ("phone-picker-month-end", phone_picker_month_end),
+    ("phone-microsoft-starting", phone_microsoft_starting),
+    ("phone-microsoft-code", phone_microsoft_code),
+    ("phone-microsoft-error", phone_microsoft_error),
+    (
+        "phone-microsoft-error-expired",
+        phone_microsoft_error_expired,
+    ),
+    ("phone-microsoft-connected", phone_microsoft_connected),
     ("changes", changes),
     ("assignments", assignments),
     ("assignments-open", assignments_open),

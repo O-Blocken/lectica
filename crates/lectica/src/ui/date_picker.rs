@@ -15,7 +15,7 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::Date;
 use rune::{
-    Align, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, Side, Tx, col, row, text,
+    Align, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, Side, Tx, col, el, row, text,
 };
 use rune_i18n::I18n;
 
@@ -27,6 +27,10 @@ pub const PANEL_KEY: &str = "picker";
 const WEEKS: usize = 6;
 const CELL_W: f32 = 38.0;
 const CELL_H: f32 = 34.0;
+/// A phone's day cell height and header buttons: Android's 48 dp touch target. The cells share
+/// the sheet's width (about 54 dp each at 412 dp).
+const PHONE_CELL_H: f32 = 48.0;
+const PHONE_BUTTON: f32 = 48.0;
 /// Width of the popover: seven cells and its padding.
 pub const PANEL_W: f32 = CELL_W * 7.0 + 2.0 * space::S3;
 
@@ -164,8 +168,9 @@ pub fn trigger(s: &App, t: &Theme) -> El {
 }
 
 /// The dialog, or nothing while the picker is closed. Mount it at the root so no ancestor
-/// clips it.
-pub fn popover(s: &App, t: &Theme) -> Option<El> {
+/// clips it. `phone`: the phone layout, where it is a full-width bottom sheet with large touch
+/// targets instead of a popover under the trigger.
+pub fn popover(s: &App, t: &Theme, phone: bool) -> Option<El> {
     if !s.picker.open || s.screen != Screen::Main || s.view != View::Schedule {
         return None;
     }
@@ -180,6 +185,7 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
         },
     );
 
+    let button = if phone { PHONE_BUTTON } else { 28.0 };
     let header = row()
         .w_full()
         .center_y()
@@ -190,7 +196,7 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
                 "picker/prev",
                 &i18n::t(tr, k::PICKER_PREV_MONTH),
                 Glyph::ChevronLeft,
-                28.0,
+                button,
             )
             .on_press(|s: &mut App| s.picker_show_month(-1)),
         )
@@ -210,7 +216,7 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
                 "picker/next",
                 &i18n::t(tr, k::PICKER_NEXT_MONTH),
                 Glyph::ChevronRight,
-                28.0,
+                button,
             )
             .on_press(|s: &mut App| s.picker_show_month(1)),
         );
@@ -222,8 +228,10 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
             row()
                 .role("columnheader")
                 .label(timeline::long_weekday(tr, date))
-                .w(CELL_W)
-                .h(22.0)
+                .w(if phone { 0.0 } else { CELL_W })
+                .grow(if phone { 1.0 } else { 0.0 })
+                .min_w(0.0)
+                .h(if phone { 28.0 } else { 22.0 })
                 .center()
                 .child(
                     text(timeline::short_weekday(tr, date))
@@ -243,11 +251,14 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
     for (index, week) in weeks.iter().enumerate() {
         let mut line = row().key(format!("picker/week/{index}")).role("row");
         for &date in week {
-            line = line.child(day_cell(s, t, date));
+            line = line.child(day_cell(s, t, date, phone));
         }
         grid = grid.child(line);
     }
 
+    if phone {
+        return Some(phone_sheet(t, dialog_label, header, grid));
+    }
     let panel = col()
         .key(PANEL_KEY)
         .role("dialog")
@@ -264,6 +275,37 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
         .child(header)
         .child(grid);
     Some(panel.anchored(TRIGGER_KEY, Side::Bottom, Align::End, 6.0))
+}
+
+/// The phone's calendar: a dimmed backdrop and a bottom sheet across the full width. A tap on the
+/// backdrop, Escape and Android's Back close it like the popover.
+fn phone_sheet(t: &Theme, label: String, header: El, grid: El) -> El {
+    let sheet = col()
+        .key(PANEL_KEY)
+        .role("dialog")
+        .label(label)
+        .focus_return(TRIGGER_KEY)
+        .modal(true, |s: &mut App| s.close_picker())
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .w_full()
+        .px(space::S4)
+        .pt(space::S3)
+        .pb(space::S4)
+        .gap(space::S2)
+        .radius(radius::LG)
+        .fill(t.bg_elevated)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
+        .shadow(0.0, -8.0, rune::Color::BLACK.alpha(0.45))
+        .child(header)
+        .child(grid);
+    el().key("picker/overlay")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .child(
+            el().key("picker/scrim")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .fill(t.scrim),
+        )
+        .child(sheet)
 }
 
 /// The accessible name of a day: the weekday and date as the schedule names them, then what
@@ -296,7 +338,7 @@ fn day_label(s: &App, date: Date, today: bool, selected: bool) -> String {
     )
 }
 
-fn day_cell(s: &App, t: &Theme, date: Date) -> El {
+fn day_cell(s: &App, t: &Theme, date: Date, phone: bool) -> El {
     let picker = s.picker;
     let today = s.now.date() == date;
     let selected = is_selected(s, date);
@@ -327,8 +369,10 @@ fn day_cell(s: &App, t: &Theme, date: Date) -> El {
         .focus_selected(selected)
         // The grid is one Tab stop: only the keyboard's day is in the Tab order.
         .tab_index(if focused { 0 } else { -1 })
-        .w(CELL_W)
-        .h(CELL_H)
+        .w(if phone { 0.0 } else { CELL_W })
+        .grow(if phone { 1.0 } else { 0.0 })
+        .min_w(0.0)
+        .h(if phone { PHONE_CELL_H } else { CELL_H })
         .center()
         .radius(radius::MD)
         .fill(fill)

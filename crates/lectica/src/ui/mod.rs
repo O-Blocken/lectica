@@ -116,10 +116,10 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     if let Some(overlay) = detail::slide_over(s, t, phone) {
         root = root.child(overlay);
     }
-    if let Some(popover) = date_picker::popover(s, t) {
+    if let Some(popover) = date_picker::popover(s, t, phone) {
         root = root.child(popover);
     }
-    if let Some(sheet) = ms_connect::sheet(s, t) {
+    if let Some(sheet) = ms_connect::sheet(s, t, phone) {
         root = root.child(sheet);
     }
     root

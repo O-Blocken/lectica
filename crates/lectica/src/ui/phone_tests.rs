@@ -257,3 +257,166 @@ fn the_desktop_keeps_escape_on_the_view() {
     back(&mut rt);
     assert_eq!(rt.state.view, View::Changes);
 }
+
+/// Every interactive element under `root` is at least Android's 44 dp touch target.
+fn assert_touch_targets(rt: &Runtime<App>, root: &str, what: &str) {
+    let Some(base) = element(rt, root) else {
+        panic!("{what}: no {root}");
+    };
+    let mut checked = 0;
+    for e in rt.elements() {
+        let interactive = e.key.as_deref().is_some_and(|k| {
+            k.starts_with("picker/day/")
+                || [
+                    "picker/prev",
+                    "picker/next",
+                    "ms/close",
+                    "ms/open",
+                    "ms/copy",
+                    "ms/cancel",
+                    "ms/done",
+                    "ms/retry",
+                    "ms/dismiss",
+                ]
+                .contains(&k)
+        });
+        if interactive && e.path.starts_with(&base.path) && !e.exiting {
+            checked += 1;
+            assert!(
+                e.rect[2] >= 44.0 && e.rect[3] >= 44.0,
+                "{what}: {:?} is {}x{}, under 44",
+                e.key,
+                e.rect[2],
+                e.rect[3]
+            );
+        }
+    }
+    assert!(checked > 0, "{what}: no touch targets found");
+}
+
+#[test]
+fn the_calendar_is_a_full_width_bottom_sheet_with_large_targets() {
+    for scene in [
+        scenes::phone_picker,
+        scenes::phone_picker_week,
+        scenes::phone_picker_month_end,
+    ] {
+        let rt = runtime(scene, PHONE);
+        let sheet = element(&rt, "picker").map(|e| e.rect);
+        let Some([x, y, w, h]) = sheet else {
+            panic!("the calendar is open");
+        };
+        assert!(
+            x.abs() < 1.0 && (w - PHONE.0).abs() < 1.0,
+            "full width: {sheet:?}"
+        );
+        assert!(
+            (y + h - PHONE.1).abs() < 1.0,
+            "docked to the bottom: {sheet:?}"
+        );
+        assert!(
+            y > PHONE.1 * 0.3,
+            "a sheet, not the whole screen: {sheet:?}"
+        );
+        assert!(has(&rt, "picker/scrim"));
+        assert_touch_targets(&rt, "picker", "calendar");
+    }
+}
+
+#[test]
+fn the_desktop_calendar_stays_a_popover() {
+    let rt = runtime(scenes::picker_day, DESKTOP);
+    let panel = element(&rt, "picker").map(|e| e.rect);
+    assert!(
+        panel.is_some_and(|r| (r[2] - super::date_picker::PANEL_W).abs() < 1.0),
+        "{panel:?}"
+    );
+    assert!(!has(&rt, "picker/scrim"));
+    // Even a phone-sized window gets the popover without the phone flag.
+    let rt = runtime(scenes::picker_day, PHONE);
+    assert!(has(&rt, "picker") && !has(&rt, "picker/scrim"));
+}
+
+#[test]
+fn back_and_the_backdrop_close_the_calendar() {
+    let mut rt = runtime(scenes::phone_picker, PHONE);
+    assert!(has(&rt, "picker"));
+    back(&mut rt);
+    assert!(!has(&rt, "picker") && !rt.state.picker.open);
+    assert_eq!(rt.state.view, View::Schedule);
+
+    let mut rt = runtime(scenes::phone_picker, PHONE);
+    rt.click("picker/scrim");
+    settle(&mut rt);
+    assert!(!rt.state.picker.open);
+}
+
+#[test]
+fn picking_a_day_in_the_phone_calendar_jumps_there() {
+    let mut rt = runtime(scenes::phone_picker, PHONE);
+    let target = crate::timeline::add_days(rt.state.anchor, 2);
+    rt.click(&format!("picker/day/{target}"));
+    settle(&mut rt);
+    assert_eq!(rt.state.anchor, target);
+    assert!(!rt.state.picker.open);
+}
+
+#[test]
+fn the_microsoft_dialog_fills_the_phone_and_has_large_targets() {
+    for (name, scene) in [
+        ("starting", scenes::phone_microsoft_starting as fn(&mut App)),
+        ("code", scenes::phone_microsoft_code),
+        ("error", scenes::phone_microsoft_error),
+        ("expired", scenes::phone_microsoft_error_expired),
+        ("connected", scenes::phone_microsoft_connected),
+    ] {
+        let rt = runtime(scene, PHONE);
+        let Some([x, y, w, h]) = element(&rt, "ms").map(|e| e.rect) else {
+            panic!("{name}: the dialog is open");
+        };
+        assert!(
+            x.abs() < 1.0
+                && y.abs() < 1.0
+                && (w - PHONE.0).abs() < 1.0
+                && (h - PHONE.1).abs() < 1.0,
+            "{name}: full screen, got {x} {y} {w} {h}"
+        );
+        assert_touch_targets(&rt, "ms", name);
+        // Nothing sticks out sideways.
+        for e in rt.elements() {
+            if e.path.contains("ms") && !e.exiting && e.rect[2] > 0.0 {
+                assert!(
+                    e.rect[0] >= -0.5 && e.rect[0] + e.rect[2] <= PHONE.0 + 0.5,
+                    "{name}: {:?} {:?} overflows",
+                    e.key,
+                    e.rect
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn back_closes_the_microsoft_dialog_but_keeps_the_sign_in_running() {
+    let mut rt = runtime(scenes::phone_microsoft_code, PHONE);
+    assert!(has(&rt, "ms"));
+    back(&mut rt);
+    assert!(!has(&rt, "ms") && !rt.state.ms.open);
+    assert!(
+        matches!(
+            rt.state.microsoft,
+            app::MicrosoftStatus::AwaitingCode { .. }
+        ),
+        "closing the sheet keeps the pending code"
+    );
+}
+
+#[test]
+fn the_desktop_microsoft_sheet_stays_a_centred_card() {
+    let rt = runtime(scenes::microsoft_code, DESKTOP);
+    let card = element(&rt, "ms").map(|e| e.rect);
+    assert!(
+        card.is_some_and(|r| r[2] <= super::ms_connect::SHEET_W + 1.0 && r[0] > 100.0),
+        "{card:?}"
+    );
+}
