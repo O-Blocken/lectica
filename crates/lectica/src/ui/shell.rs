@@ -84,7 +84,7 @@ pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
         .child(utility_strip(s, t, rail, compact))
 }
 
-fn nav_glyph(view: View) -> Glyph {
+pub(super) fn nav_glyph(view: View) -> Glyph {
     match view {
         View::Schedule => Glyph::Calendar,
         View::Assignments => Glyph::CheckSquare,
@@ -433,7 +433,9 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
 }
 
 /// The 48 px context bar: view title on the left, view-specific controls on the right.
-pub fn topbar(s: &App, t: &Theme) -> El {
+/// `narrow`: stack the title above the controls. `phone`: the phone layout (`ui::phone`), where
+/// Settings is a tab (no Back button) and the sync button lives here instead of the sidebar.
+pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
     let tr = s.tr();
     let title = match (s.view, s.mode) {
         (View::Schedule, Mode::Week) => timeline::week_title(tr, s.anchor),
@@ -451,6 +453,11 @@ pub fn topbar(s: &App, t: &Theme) -> El {
             .color(t.text_primary),
     );
     let mut right = row().center_y().gap(space::S4);
+    let has_controls = match s.view {
+        View::Schedule | View::Changes => true,
+        View::Settings => !phone,
+        View::Assignments | View::Absence => false,
+    };
     match s.view {
         View::Schedule => {
             if s.mode == Mode::Day {
@@ -503,6 +510,7 @@ pub fn topbar(s: &App, t: &Theme) -> El {
             );
         }
         View::Assignments | View::Absence => {}
+        View::Settings if phone => {}
         View::Settings => {
             right = right.child(
                 row()
@@ -528,6 +536,37 @@ pub fn topbar(s: &App, t: &Theme) -> El {
                     .child(keycap(t, "Esc")),
             );
         }
+    }
+    if narrow {
+        let title_row = if phone {
+            let sync = icon_button(
+                t,
+                "sync/refresh",
+                &i18n::t(tr, k::PHONE_SYNC),
+                Glyph::Refresh,
+                40.0,
+            )
+            .on_press(|s: &mut App| s.request_sync());
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
+                .child(left.grow(1.0).min_w(0.0))
+                .child(sync)
+        } else {
+            left
+        };
+        return col()
+            .key("topbar")
+            .role("banner")
+            .w_full()
+            .px(space::S4)
+            .py(space::S3)
+            .gap(space::S2)
+            .fill(t.bg_base)
+            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+            .child(title_row)
+            .children(has_controls.then(|| right.wrap()));
     }
     row()
         .key("topbar")

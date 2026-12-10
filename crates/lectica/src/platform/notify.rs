@@ -13,6 +13,7 @@ use crate::i18n::{self, k, p};
 use crate::timeline;
 
 /// One Windows / macOS / Linux toast identity chosen by Lectica itself.
+#[cfg(not(target_os = "android"))]
 pub fn register() -> Result<(), String> {
     rune_notify::register(&rune_notify::Identity::new(crate::APP_ID, i18n::APP_NAME))
 }
@@ -203,6 +204,14 @@ pub trait ToastSink {
 pub struct RuneToastSink;
 
 impl ToastSink for RuneToastSink {
+    /// `rune-notify` has no Android backend, so Android posts through the app's notification
+    /// channel instead (`crate::android::post_notification`).
+    #[cfg(target_os = "android")]
+    fn post(&mut self, id: &str, title: &str, body: &str) -> bool {
+        crate::android::post_notification(id, title, body)
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn post(&mut self, id: &str, title: &str, body: &str) -> bool {
         rune_notify::post(
             &rune_notify::Notification::new(id, title)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lectica</string>
+    <string name="channel_changes">Skemaændringer</string>
+    <string name="channel_changes_desc">Aflyste timer, lokaleskift, flyttede og nye timer.</string>
+</resources>

@@ -72,6 +72,9 @@ pub struct Settings {
     /// Interface language: follow the OS, or one of the catalog locales. Older settings files
     /// without this key load as [`LanguagePref::System`].
     pub language: LanguagePref,
+    /// Ask for the fingerprint, face or device credential before showing a saved session
+    /// (Android only; the setting is hidden elsewhere). Off until the user turns it on.
+    pub biometric_lock: bool,
     /// Non-secret Studica school selection. Refresh tokens never belong in this file.
     pub school_code: Option<String>,
     /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
@@ -104,8 +107,10 @@ impl Default for Settings {
             notifications_paused: false,
             start_with_os: false,
             sidebar_collapsed: false,
-            week_view: true,
+            // A phone is too narrow for five day columns: Android opens in Day view.
+            week_view: !cfg!(target_os = "android"),
             language: LanguagePref::System,
+            biometric_lock: false,
             school_code: None,
             student_entity_id: None,
         }
@@ -164,6 +169,7 @@ mod tests {
             sidebar_collapsed: true,
             week_view: false,
             language: LanguagePref::Danish,
+            biometric_lock: true,
             school_code: Some("<school-code>".to_owned()),
             student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
         };

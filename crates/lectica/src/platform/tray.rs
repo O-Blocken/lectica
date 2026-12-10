@@ -24,6 +24,7 @@ pub struct TrayController {
 }
 
 impl TrayController {
+    #[cfg_attr(target_os = "android", allow(dead_code))] // tray-only; Android has no tray
     pub fn new(app: AppHandle<App>) -> Result<Self, TrayError> {
         // The first menu predates the app state, so it starts at the OS's preferred languages;
         // the first poll re-renders it in the app's actual locale.

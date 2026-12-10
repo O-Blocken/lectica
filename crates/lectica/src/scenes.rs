@@ -449,6 +449,53 @@ pub fn login_real_rejected(s: &mut App) {
     s.login.fail(LoginError::Rejected);
 }
 
+/// The phone layout (`ui::phone`), which only the Android build turns on. Render these at a
+/// phone size: `cargo run -p lectica -- --snap out.png --scene phone-day --size 412x915`.
+fn phone(s: &mut App) {
+    base(s);
+    s.phone = true;
+}
+
+pub fn phone_day(s: &mut App) {
+    phone(s);
+    s.set_mode(Mode::Day);
+}
+
+pub fn phone_week(s: &mut App) {
+    phone(s);
+}
+
+pub fn phone_day_busy(s: &mut App) {
+    day_busy(s);
+    s.phone = true;
+}
+
+pub fn phone_changes(s: &mut App) {
+    changes(s);
+    s.phone = true;
+}
+
+pub fn phone_assignments(s: &mut App) {
+    assignments(s);
+    s.phone = true;
+}
+
+pub fn phone_absence(s: &mut App) {
+    absence(s);
+    s.phone = true;
+}
+
+pub fn phone_settings(s: &mut App) {
+    settings(s);
+    s.phone = true;
+}
+
+pub fn phone_detail(s: &mut App) {
+    detail(s);
+    s.phone = true;
+    s.set_mode(Mode::Day);
+}
+
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
     ("week", week),
@@ -512,4 +559,12 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("login-real-codeapp", login_real_codeapp),
     ("login-real-approving", login_real_approving),
     ("login-real-rejected", login_real_rejected),
+    ("phone-day", phone_day),
+    ("phone-week", phone_week),
+    ("phone-day-busy", phone_day_busy),
+    ("phone-changes", phone_changes),
+    ("phone-assignments", phone_assignments),
+    ("phone-absence", phone_absence),
+    ("phone-settings", phone_settings),
+    ("phone-detail", phone_detail),
 ];

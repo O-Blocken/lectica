@@ -228,6 +228,15 @@ pub struct App {
     pub(crate) demo_mode: bool,
     pub(crate) login_attempt: u64,
     pub(crate) microsoft_attempt: u64,
+    /// The biometric app lock (Android; see `crate::lock`).
+    pub lock: crate::lock::Lock,
+    /// The phone layout (bottom tab bar, agenda schedule) is allowed: on for the Android build,
+    /// never on desktop. Phone scenes set it to render the phone layout headless. It is used
+    /// only while the window is phone-sized (`ui::phone::active`).
+    pub phone: bool,
+    /// The session state the platform hooks last saw (Android schedules or cancels its
+    /// background sync job and asks for the notification permission on changes).
+    platform_session: Option<Session>,
 }
 
 impl Default for App {
@@ -298,6 +307,9 @@ impl App {
             demo_mode: true,
             login_attempt: 0,
             microsoft_attempt: 0,
+            lock: crate::lock::Lock::default(),
+            phone: cfg!(target_os = "android"),
+            platform_session: None,
         }
     }
 
@@ -343,6 +355,7 @@ impl App {
         if startup_session == Session::Expired {
             app.notifications.session_expired(&app.i18n);
         }
+        app.lock_on_start();
         app
     }
 
@@ -627,6 +640,7 @@ impl App {
         }
     }
 
+    #[cfg_attr(target_os = "android", allow(dead_code))] // tray-only; Android has no tray
     pub fn set_notifications_paused(&mut self, paused: bool) {
         self.settings.notifications_paused = paused;
         self.applied_settings = self.settings.clone();
@@ -1193,8 +1207,9 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, _: &mut Tx) -> bool {
 /// `AppSpec::poll`: drains backend events and follows the system clock once a minute. The view
 /// rebuilds only for actual state changes; OS tray updates are de-duplicated by TrayController.
 pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
-    let changed = app.tick() | app.login_tick(t, tx) | app.drain_backend();
+    let changed = app.tick() | app.login_tick(t, tx) | app.drain_backend() | app.lock_tick(tx);
     app.ms_tick(t, tx);
+    app.platform_session_hooks();
     if app.settings != app.applied_settings {
         app.queue_settings_save();
     }
@@ -1207,6 +1222,26 @@ pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
         tx.wake_after(Duration::from_secs(secs.clamp(1, 60)));
     }
     changed
+}
+
+impl App {
+    /// Runs the platform side effects of a session change once per change: on Android the
+    /// background sync job follows the session, and an active session asks for the notification
+    /// permission (Android 13+). Nothing to do elsewhere.
+    fn platform_session_hooks(&mut self) {
+        if self.backend.is_none() || self.platform_session == Some(self.session) {
+            return;
+        }
+        self.platform_session = Some(self.session);
+        #[cfg(target_os = "android")]
+        if !self.demo_mode {
+            let active = self.session == Session::Active;
+            crate::android::set_background_sync(active);
+            if active {
+                crate::android::request_notification_permission();
+            }
+        }
+    }
 }
 
 pub fn system_now() -> DateTime {

@@ -279,7 +279,7 @@ pub fn schedule(s: &App, t: &Theme, win: (f32, f32), sidebar_w: f32) -> El {
 }
 
 /// A failed browse keeps any cached lessons but never claims that the unknown days are empty.
-fn unavailable_banner(s: &App, t: &Theme) -> El {
+pub(super) fn unavailable_banner(s: &App, t: &Theme) -> El {
     let tr = s.tr();
     let message = i18n::t(tr, k::SCHEDULE_WINDOW_UNAVAILABLE);
     row()
@@ -324,7 +324,7 @@ fn framed(m: &Metrics, inner: El) -> El {
 
 /// `Wednesday, Dec 9, today` / `onsdag 9. dec., i dag`: how a day is named to assistive
 /// technology.
-fn day_label(tr: &I18n, d: Date, today: bool) -> String {
+pub(super) fn day_label(tr: &I18n, d: Date, today: bool) -> String {
     i18n::fmt(
         tr,
         if today {
@@ -639,14 +639,14 @@ fn placed_block(
     slots
 }
 
-struct Look {
-    bar: Color,
-    border: Color,
-    border_w: f32,
-    fill: Color,
+pub(super) struct Look {
+    pub bar: Color,
+    pub border: Color,
+    pub border_w: f32,
+    pub fill: Color,
 }
 
-fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> Look {
+pub(super) fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> Look {
     let current = !cancelled && lesson.time.start <= s.now && s.now < lesson.time.end;
     let mut look = Look {
         bar: t.subject_hue(&lesson.subject),
@@ -678,7 +678,7 @@ fn look(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks, cancelled: bool) -> 
 /// The name a screen reader announces for a lesson: subject, day and time, room, teachers, then
 /// every state in words (`cancelled`, `in progress`, what changed from what), never by colour
 /// alone.
-fn a11y_label(s: &App, lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
+pub(super) fn a11y_label(s: &App, lesson: &Lesson, marks: &Marks, cancelled: bool) -> String {
     let tr = s.tr();
     let when = i18n::fmt(
         tr,
@@ -879,46 +879,7 @@ fn lesson_block(
 
     // Badges: the change that matters most first.
     let bpx = m.meta_px();
-    let mut badges: Vec<(El, usize)> = Vec::new();
-    if cancelled {
-        let label = i18n::t(tr, k::CHANGE_CANCELLED);
-        badges.push((
-            badge_sized(&label, t.status_cancelled, t.status_cancelled_text, bpx),
-            label.chars().count(),
-        ));
-    }
-    if marks.added {
-        let label = i18n::t(tr, k::CHANGE_NEW);
-        badges.push((
-            badge_sized(&label, t.status_added, t.status_added_text, bpx),
-            label.chars().count(),
-        ));
-    }
-    if let Some(d) = &marks.room_delta {
-        badges.push((
-            badge_sized(d, t.status_changed, t.status_changed_text, bpx),
-            d.chars().count(),
-        ));
-    }
-    if let Some(d) = if detailed {
-        &marks.time_delta
-    } else {
-        &marks.time_short
-    } {
-        badges.push((
-            badge_sized(d, t.status_changed, t.status_changed_text, bpx),
-            d.chars().count(),
-        ));
-    }
-    if let Some(d) = &marks.teacher_delta {
-        let label = i18n::fmt(tr, k::CHANGE_TEACHER, &[("delta", &d)]);
-        let n = label.chars().count();
-        badges.push((muted_badge_sized(t, &label, bpx), n));
-    }
-    if marks.note_updated {
-        let label = i18n::t(tr, k::CHANGE_NOTE_UPDATED);
-        badges.push((muted_badge_sized(t, &label, bpx), label.chars().count()));
-    }
+    let mut badges = change_badges(tr, t, marks, cancelled, detailed, bpx);
     if tiny {
         badges.clear();
     }
@@ -1122,6 +1083,60 @@ fn lesson_block(
                 .fill(look.bar),
         )
         .child(content)
+}
+
+/// A lesson's change badges, the one that matters most first, each with its length in
+/// characters (for fitting them into a block). `full_time`: the long time-change wording (day
+/// view, phone agenda) rather than the short one of a week-grid block.
+pub(super) fn change_badges(
+    tr: &I18n,
+    t: &Theme,
+    marks: &Marks,
+    cancelled: bool,
+    full_time: bool,
+    bpx: f32,
+) -> Vec<(El, usize)> {
+    let mut badges: Vec<(El, usize)> = Vec::new();
+    if cancelled {
+        let label = i18n::t(tr, k::CHANGE_CANCELLED);
+        badges.push((
+            badge_sized(&label, t.status_cancelled, t.status_cancelled_text, bpx),
+            label.chars().count(),
+        ));
+    }
+    if marks.added {
+        let label = i18n::t(tr, k::CHANGE_NEW);
+        badges.push((
+            badge_sized(&label, t.status_added, t.status_added_text, bpx),
+            label.chars().count(),
+        ));
+    }
+    if let Some(d) = &marks.room_delta {
+        badges.push((
+            badge_sized(d, t.status_changed, t.status_changed_text, bpx),
+            d.chars().count(),
+        ));
+    }
+    if let Some(d) = if full_time {
+        &marks.time_delta
+    } else {
+        &marks.time_short
+    } {
+        badges.push((
+            badge_sized(d, t.status_changed, t.status_changed_text, bpx),
+            d.chars().count(),
+        ));
+    }
+    if let Some(d) = &marks.teacher_delta {
+        let label = i18n::fmt(tr, k::CHANGE_TEACHER, &[("delta", &d)]);
+        let n = label.chars().count();
+        badges.push((muted_badge_sized(t, &label, bpx), n));
+    }
+    if marks.note_updated {
+        let label = i18n::t(tr, k::CHANGE_NOTE_UPDATED);
+        badges.push((muted_badge_sized(t, &label, bpx), label.chars().count()));
+    }
+    badges
 }
 
 fn homework_chip(tr: &I18n, t: &Theme, m: &Metrics) -> El {

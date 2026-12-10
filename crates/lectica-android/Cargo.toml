@@ -1,0 +1,33 @@
+[package]
+name = "lectica-android"
+description = "Android entry point for Lectica: the shared library the APK loads, plus its JNI glue."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# Everything is Android-only, so a desktop `cargo build --workspace` produces an empty library
+# instead of linking the whole app a second time.
+[target.'cfg(target_os = "android")'.dependencies]
+lectica = { workspace = true }
+rune = { workspace = true }
+jni = { workspace = true }
+ndk-context = { workspace = true }
+rustls-platform-verifier = { workspace = true }
+tracing = { workspace = true }
+
+# The workspace forbids `unsafe_code`. This crate is the single exception: its JNI exports and the
+# `ndk-context` hand-off cannot be written without it. Every unsafe block carries a SAFETY note.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+undocumented_unsafe_blocks = "deny"

@@ -50,6 +50,7 @@ pub fn translator() -> I18n {
 
 /// A translator at the OS's preferred languages: for OS surfaces built before the app state
 /// exists (the tray's first menu).
+#[cfg_attr(target_os = "android", allow(dead_code))] // tray-only; Android has no tray
 pub fn system_translator() -> I18n {
     let tr = translator();
     tr.set_locale(locale_for(LanguagePref::System, &tr));

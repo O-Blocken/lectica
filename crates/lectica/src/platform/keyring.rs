@@ -2,7 +2,9 @@
 //!
 //! Rune's credential API is used instead of another OS-specific backend: it covers Credential
 //! Manager, Keychain and Secret Service, redacts stored credentials, and offers isolated memory
-//! stores for tests. Every operation blocks and belongs on the backend thread.
+//! stores for tests. Rune has no Android backend, so on Android the same three operations go to
+//! the Keystore-backed store in `crate::android::credentials`. Every operation blocks and belongs
+//! on the backend thread.
 
 use rune::credentials::{CredentialError, Credentials};
 use serde::{Deserialize, Serialize};
@@ -186,12 +188,74 @@ impl From<CredentialError> for TokenStoreError {
     }
 }
 
+/// Where the credential records live: Rune's store (desktop, and in-memory for tests) or the
+/// Android Keystore-backed store.
+#[derive(Clone, Debug)]
+enum Backend {
+    Rune(Credentials),
+    #[cfg(target_os = "android")]
+    Android(crate::android::credentials::AndroidCredentials),
+}
+
+/// A secret read back from a [`Backend`]; its bytes are scrubbed on drop.
+struct StoredSecret(Vec<u8>);
+
+impl StoredSecret {
+    fn secret(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for StoredSecret {
+    fn drop(&mut self) {
+        scrub_bytes(&mut self.0);
+    }
+}
+
+impl Backend {
+    fn system() -> Self {
+        #[cfg(target_os = "android")]
+        if let Ok(store) = crate::android::credentials::AndroidCredentials::system() {
+            return Self::Android(store);
+        }
+        // Off Android this is the OS store; on Android, if the Keystore is unusable, Rune's
+        // stub reports `Unsupported` and sign-in fails with a token-persistence error.
+        Self::Rune(Credentials::system())
+    }
+
+    fn write(&self, service: &str, account: &str, secret: &[u8]) -> Result<(), CredentialError> {
+        match self {
+            Self::Rune(credentials) => credentials.write(service, account, secret),
+            #[cfg(target_os = "android")]
+            Self::Android(store) => store.write(service, secret),
+        }
+    }
+
+    fn read(&self, service: &str) -> Result<Option<StoredSecret>, CredentialError> {
+        match self {
+            Self::Rune(credentials) => Ok(credentials
+                .read(service)?
+                .map(|credential| StoredSecret(credential.secret().to_vec()))),
+            #[cfg(target_os = "android")]
+            Self::Android(store) => Ok(store.read(service)?.map(StoredSecret)),
+        }
+    }
+
+    fn delete(&self, service: &str) -> Result<(), CredentialError> {
+        match self {
+            Self::Rune(credentials) => credentials.delete(service),
+            #[cfg(target_os = "android")]
+            Self::Android(store) => store.delete(service),
+        }
+    }
+}
+
 /// Chunked refresh-token persistence. No token bytes are written to SQLite or settings.toml.
 /// Each [`TokenNamespace`] (Studica session, Microsoft session) has its own store instance and
 /// its own credential names, so both tokens can coexist and sign-out can clear both.
 #[derive(Clone, Debug)]
 pub struct TokenStore {
-    credentials: Credentials,
+    credentials: Backend,
     namespace: TokenNamespace,
     #[cfg(test)]
     fail_delete: Arc<AtomicBool>,
@@ -210,7 +274,7 @@ impl TokenStore {
 
     fn for_namespace(namespace: TokenNamespace) -> Self {
         Self {
-            credentials: Credentials::system(),
+            credentials: Backend::system(),
             namespace,
             #[cfg(test)]
             fail_delete: Arc::new(AtomicBool::new(false)),
@@ -225,7 +289,7 @@ impl TokenStore {
     #[cfg(test)]
     pub fn in_memory_for(namespace: TokenNamespace) -> Self {
         Self {
-            credentials: Credentials::memory(),
+            credentials: Backend::Rune(Credentials::memory()),
             namespace,
             fail_delete: Arc::new(AtomicBool::new(false)),
         }

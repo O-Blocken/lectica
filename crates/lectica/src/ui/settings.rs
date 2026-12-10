@@ -13,11 +13,18 @@ use crate::settings::LanguagePref;
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
+
+/// The pause toggle's description names the kind of notification the platform shows.
+const PAUSE_DESC: i18n::Key = if cfg!(target_os = "android") {
+    k::SETTINGS_PAUSE_DESC_PHONE
+} else {
+    k::SETTINGS_PAUSE_DESC
+};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub fn settings(s: &App, t: &Theme) -> El {
+pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
     let tr = s.tr();
-    let page = col()
+    let mut page = col()
         .key("settings/page")
         .w_full()
         .max_w(PAGE_W)
@@ -32,12 +39,14 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 t,
                 "settings/pause-notifications",
                 &i18n::t(tr, k::SETTINGS_PAUSE),
-                &i18n::t(tr, k::SETTINGS_PAUSE_DESC),
+                &i18n::t(tr, PAUSE_DESC),
                 s.settings.notifications_paused,
                 |s: &mut App| s.settings.notifications_paused = !s.settings.notifications_paused,
             )],
-        ))
-        .child(section(
+        ));
+    // A phone has no login items: Android starts the background sync job on its own.
+    if !cfg!(target_os = "android") {
+        page = page.child(section(
             t,
             "startup",
             &i18n::t(tr, k::SETTINGS_STARTUP),
@@ -49,12 +58,17 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 s.settings.start_with_os,
                 |s: &mut App| s.settings.start_with_os = !s.settings.start_with_os,
             )],
-        ))
+        ));
+    }
+    if crate::lock::SUPPORTED {
+        page = page.child(security_section(s, tr, t));
+    }
+    let page = page
         .child(section(
             t,
             "language",
             &i18n::t(tr, k::SETTINGS_LANGUAGE),
-            vec![language_row(s, tr, t)],
+            vec![language_row(s, tr, t, narrow)],
         ))
         .child(section(
             t,
@@ -112,8 +126,9 @@ fn section(t: &Theme, key: &str, title: &str, rows: Vec<El>) -> El {
 }
 
 /// System / Dansk / English: a one-Tab-stop radio group that applies the language at once.
-/// The language names come from the catalog locales in their own language.
-fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
+/// The language names come from the catalog locales in their own language. On a narrow window
+/// (a phone) the options go under the description instead of squeezing it.
+fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let options = [
         (
             LanguagePref::System,
@@ -139,17 +154,17 @@ fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
                 .on_press(move |s: &mut App| s.set_language(pref))
         })
         .collect();
-    row()
+    let container = if narrow { col() } else { row().center_y() };
+    container
         .key("settings/language-row")
         .w_full()
         .min_h(52.0)
         .px(space::S4)
         .py(space::S3)
-        .center_y()
-        .gap(space::S4)
+        .gap(if narrow { space::S3 } else { space::S4 })
         .child(
             col()
-                .grow(1.0)
+                .grow(if narrow { 0.0 } else { 1.0 })
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
@@ -165,6 +180,36 @@ fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
                 ),
         )
         .child(segmented(t, &label, segments))
+}
+
+/// The biometric app lock (Android). The toggle opens the system prompt before it turns on; a
+/// failed attempt explains itself under the row.
+fn security_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    let mut rows = vec![toggle_row(
+        t,
+        "settings/biometric-lock",
+        &i18n::t(tr, k::SETTINGS_BIOMETRIC_LOCK),
+        &i18n::t(tr, k::SETTINGS_BIOMETRIC_LOCK_DESC),
+        s.settings.biometric_lock,
+        |s: &mut App| s.toggle_biometric_lock(),
+    )];
+    if let Some(notice) = s.lock.settings_notice {
+        let key = match notice {
+            crate::lock::Notice::Unavailable => k::SETTINGS_BIOMETRIC_UNAVAILABLE,
+            crate::lock::Notice::Failed => k::SETTINGS_BIOMETRIC_FAILED,
+        };
+        rows.push(
+            el().px(space::S4).py(space::S3).child(
+                text(i18n::t(tr, key))
+                    .key("settings/biometric-notice")
+                    .role("alert")
+                    .font(ty::sm(500.0))
+                    .color(t.text_primary)
+                    .wrap(),
+            ),
+        );
+    }
+    section(t, "security", &i18n::t(tr, k::SETTINGS_SECURITY), rows)
 }
 
 fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {

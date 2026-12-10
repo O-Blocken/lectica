@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lectica</string>
+    <string name="channel_changes">Schedule changes</string>
+    <string name="channel_changes_desc">Cancelled lessons, room changes, moved and added lessons.</string>
+</resources>
