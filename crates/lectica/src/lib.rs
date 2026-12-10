@@ -17,6 +17,8 @@ mod scenes;
 mod settings;
 mod timeline;
 mod ui;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // the widget is Android-only
+mod widget;
 
 use app::App;
 use backend::AppPaths;

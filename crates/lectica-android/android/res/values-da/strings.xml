@@ -3,4 +3,6 @@
     <string name="app_name">Lectica</string>
     <string name="channel_changes">Skemaændringer</string>
     <string name="channel_changes_desc">Aflyste timer, lokaleskift, flyttede og nye timer.</string>
+    <string name="widget_label">Skema-widget</string>
+    <string name="widget_description">Din næste lektion og resten af dagen, med aflyste, flyttede og nye lektioner markeret.</string>
 </resources>

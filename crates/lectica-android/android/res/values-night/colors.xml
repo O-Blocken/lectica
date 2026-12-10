@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark variant of the home-screen widget palette (docs/DESIGN.md). -->
+<resources>
+    <color name="widget_bg">#161920</color>
+    <color name="widget_divider">#262B36</color>
+    <color name="widget_text_primary">#F3F4F6</color>
+    <color name="widget_text_secondary">#AEB4C0</color>
+    <color name="widget_accent">#3B82F6</color>
+    <color name="widget_cancelled">#F87171</color>
+    <color name="widget_changed">#FBBF24</color>
+    <color name="widget_moved">#60A5FA</color>
+    <color name="widget_new">#34D399</color>
+    <color name="widget_cancelled_bg">#4A1D1F</color>
+    <color name="widget_changed_bg">#4A3410</color>
+    <color name="widget_moved_bg">#1E3A5F</color>
+    <color name="widget_new_bg">#0F3D30</color>
+</resources>

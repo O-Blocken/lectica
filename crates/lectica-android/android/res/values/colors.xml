@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget palette: the light variant of docs/DESIGN.md's colours.
+     values-night/colors.xml holds the dark one. -->
+<resources>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_divider">#E2E6EC</color>
+    <color name="widget_text_primary">#111827</color>
+    <color name="widget_text_secondary">#4B5563</color>
+    <color name="widget_accent">#2563EB</color>
+    <color name="widget_cancelled">#DC2626</color>
+    <color name="widget_changed">#B45309</color>
+    <color name="widget_moved">#1D4ED8</color>
+    <color name="widget_new">#047857</color>
+    <color name="widget_cancelled_bg">#FEE2E2</color>
+    <color name="widget_changed_bg">#FEF3C7</color>
+    <color name="widget_moved_bg">#DBEAFE</color>
+    <color name="widget_new_bg">#D1FAE5</color>
+</resources>

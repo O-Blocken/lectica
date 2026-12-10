@@ -28,6 +28,13 @@ object LecticaNative {
     @JvmStatic
     external fun backgroundSync(): Int
 
+    /**
+     * The home-screen widget's content as JSON (see `crates/lectica/src/widget.rs`), built from
+     * the local cache in the person's language. Blocks briefly; call it off the main thread.
+     */
+    @JvmStatic
+    external fun widgetSnapshot(): String
+
     /** Debug builds only: the on-device integration self-test (absent from release libraries). */
     @JvmStatic
     external fun selfTest(): String

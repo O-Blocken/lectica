@@ -9,6 +9,7 @@
 pub mod background;
 pub mod biometric;
 pub(crate) mod credentials;
+pub mod widget;
 
 use jni::objects::{Global, JClass, JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget in a fixed ltr layout direction: the app's language, not the phone's, decides
+     it, so LecticaWidget picks the layout to match. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="ltr">
+    <include layout="@layout/widget_body" />
+</FrameLayout>

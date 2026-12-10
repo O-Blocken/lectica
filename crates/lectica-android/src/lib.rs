@@ -14,6 +14,7 @@
 //!   checks through Android's trust store) and `ndk-context` (read by the Keystore credential
 //!   store and the biometric prompt).
 //! - `LecticaNative.backgroundSync()`: one background sync pass for `LecticaSyncJob`.
+//! - `LecticaNative.widgetSnapshot()`: the home-screen widget's content as JSON, for `LecticaWidget`.
 #![cfg(target_os = "android")]
 
 use jni::errors::ThrowRuntimeExAndDefault;
@@ -86,6 +87,20 @@ pub extern "system" fn Java_dk_lectica_app_LecticaNative_backgroundSync<'caller>
     unowned
         .with_env(|_env| -> jni::errors::Result<jint> {
             Ok(lectica::android::background::background_sync())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `LecticaNative.widgetSnapshot(): String`, called by `LecticaWidget` on a worker thread.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dk_lectica_app_LecticaNative_widgetSnapshot<'caller>(
+    mut unowned: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+) -> JString<'caller> {
+    unowned
+        .with_env(|env| -> jni::errors::Result<JString<'caller>> {
+            JString::from_str(env, lectica::android::widget::snapshot_json())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }
