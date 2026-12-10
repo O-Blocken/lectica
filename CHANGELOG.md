@@ -18,6 +18,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Persisted Studica lookups and bounded cache retention, with maintenance scheduled after successful syncs.
 - Property-based tests for schedule diffing, notification coalescing, and SRP encoding, plus schema-drift tests for API models.
 - Offline HAR sanitizing, verification, endpoint inventory, and anonymized fixture extraction tools.
+- Developer tooling: `cargo nextest run --workspace` (with a slow-test timeout config), `divan` benchmarks for the schedule diff, notification coalescing and the cache (`cargo bench -p studica-core`), `insta` snapshots of the accessibility tree of key scenes in English and Arabic (`cargo insta review`), and `cargo-machete` and `cargo-bloat` in the Nix dev shell; see `docs/DEVELOPING.md`.
 
 ### Changed
 
