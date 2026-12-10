@@ -93,6 +93,38 @@ fn multiple_changes_on_one_day_become_one_summary() {
 }
 
 #[test]
+fn identical_ids_and_kinds_use_canonical_lesson_and_previous_value_order() {
+    let first = lesson("same-id", START, END);
+    let mut second = first.clone();
+    second.subject = "Engelsk A".to_owned();
+    let from_a = TimeRange::new(
+        datetime("2026-12-07T07:00:00"),
+        datetime("2026-12-07T08:00:00"),
+    );
+    let from_b = TimeRange::new(
+        datetime("2026-12-07T10:00:00"),
+        datetime("2026-12-07T11:00:00"),
+    );
+    let shift = |lesson: studica_core::Lesson, from| ScheduleEvent::TimeShifted {
+        to: lesson.time,
+        lesson,
+        from,
+    };
+    let events = vec![
+        shift(first.clone(), from_b),
+        shift(second, from_a),
+        shift(first, from_a),
+    ];
+    let mut reversed = events.clone();
+    reversed.reverse();
+
+    assert_eq!(
+        coalesce(&events, datetime(NOW)),
+        coalesce(&reversed, datetime(NOW))
+    );
+}
+
+#[test]
 fn low_priority_events_are_change_log_only() {
     let before = lesson("ma-1", START, END);
     let events = vec![

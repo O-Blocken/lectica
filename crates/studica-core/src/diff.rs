@@ -14,7 +14,8 @@ use crate::model::{Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapsh
 /// flag is selected. Consequently, duplicate handling does not depend on input order.
 ///
 /// Output is ordered by the changed lesson's start time, then its id, then this fixed variant
-/// order: cancellation, time shift, room change, addition, teacher change, note update.
+/// order: cancellation, time shift, room change, addition, teacher change, note update. Canonical
+/// lesson fields and previous event values break remaining ties, including arbitrary history.
 pub fn diff(prev: &ScheduleSnapshot, next: &ScheduleSnapshot) -> Vec<ScheduleEvent> {
     let from = prev.from.max(next.from);
     let to = prev.to.min(next.to);
@@ -176,6 +177,62 @@ pub(crate) fn compare_events(left: &ScheduleEvent, right: &ScheduleEvent) -> Ord
         .cmp(&right.lesson().time.start)
         .then_with(|| left.lesson().id.cmp(&right.lesson().id))
         .then_with(|| event_rank(left).cmp(&event_rank(right)))
+        .then_with(|| canonical_lesson_order(left.lesson(), right.lesson()))
+        .then_with(|| compare_event_details(left, right))
+}
+
+/// A diff emits at most one event of one kind per lesson, but notification history can contain
+/// arbitrary duplicates. Compare their previous values too so even those have a total order.
+fn compare_event_details(left: &ScheduleEvent, right: &ScheduleEvent) -> Ordering {
+    match (left, right) {
+        (
+            ScheduleEvent::TimeShifted { from: left, .. },
+            ScheduleEvent::TimeShifted { from: right, .. },
+        ) => left.cmp(right),
+        (
+            ScheduleEvent::RoomChanged {
+                from: left_from,
+                to: left_to,
+                ..
+            },
+            ScheduleEvent::RoomChanged {
+                from: right_from,
+                to: right_to,
+                ..
+            },
+        ) => left_from
+            .cmp(right_from)
+            .then_with(|| left_to.cmp(right_to)),
+        (
+            ScheduleEvent::TeacherChanged {
+                from: left_from,
+                to: left_to,
+                ..
+            },
+            ScheduleEvent::TeacherChanged {
+                from: right_from,
+                to: right_to,
+                ..
+            },
+        ) => left_from
+            .cmp(right_from)
+            .then_with(|| left_to.cmp(right_to)),
+        (
+            ScheduleEvent::NoteUpdated {
+                from: left_from,
+                to: left_to,
+                ..
+            },
+            ScheduleEvent::NoteUpdated {
+                from: right_from,
+                to: right_to,
+                ..
+            },
+        ) => left_from
+            .cmp(right_from)
+            .then_with(|| left_to.cmp(right_to)),
+        _ => Ordering::Equal,
+    }
 }
 
 fn event_rank(event: &ScheduleEvent) -> u8 {
