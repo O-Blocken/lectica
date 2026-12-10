@@ -1,0 +1,98 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::week, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "Primary views"
+        link "Schedule (press 2)" #nav/schedule
+        link "Assignments (press 3)" #nav/assignments
+        link "Changes, 4 high priority (press 4)" #nav/changes
+        link "Absence & grades (press 5)" #nav/absence
+      status "Synced 10:12" #sync/status [live-polite]
+      button "Sync now (R)" #sync/refresh
+      button "Settings" #settings
+      button "Session active" #session
+        label "Signed in · session active"
+      button "Collapse sidebar" #sidebar/toggle
+    banner #topbar
+      heading "Week 50 · Dec 2026" #topbar/title level=1 [live-polite]
+      radio-group "Schedule range" #topbar/segmented
+        radio-button "Week" #mode/week [checked]
+        radio-button "Day" #mode/day [unchecked]
+      group "Change week" #topbar/period
+        button "Previous week (Left)" #period/prev
+        button "Jump to today (T)" #period/today
+          label "Today"
+        button "Next week (Right)" #period/next
+        button "Choose a week" #period/calendar [collapsed]
+    main "Schedule"
+      group #schedule
+        heading "Monday, Dec 7" #day-head/2026-12-07 level=2
+        heading "Tuesday, Dec 8" #day-head/2026-12-08 level=2
+        heading "Wednesday, Dec 9, today" #day-head/2026-12-09 level=2
+        heading "Thursday, Dec 10; exam: Matematik A" #day-head/2026-12-10 level=2
+        heading "Friday, Dec 11; exam: Matematik A, Engelsk B" #day-head/2026-12-11 level=2
+        scroll-view #schedule/scroll [clips]
+          group #grid
+            list "Monday, Dec 7: 4 lessons" #day/2026-12-07
+              list-item #slot/demo-0-0
+                button "Dansk A, Monday, 08:15 to 09:45, room A101, teacher KLM, note updated" #lesson/demo-0-0
+                  label "Note updated"
+              list-item #slot/demo-0-1
+                button "Matematik A, Monday, 10:05 to 11:35, room 214, teacher ABC, homework attached" #lesson/demo-0-1
+              list-item #slot/demo-0-2
+                button "Engelsk B, Monday, 12:10 to 13:40, room B12, teacher GHI" #lesson/demo-0-2
+              list-item #slot/demo-0-3
+                button "Kemi C, Monday, 13:55 to 15:25, room Lab 2, teacher JKL" #lesson/demo-0-3
+            list "Tuesday, Dec 8: 4 lessons" #day/2026-12-08
+              list-item #slot/demo-1-0
+                button "Fysik B, Tuesday, 08:15 to 09:45, room Lab 2, teacher DEF" #lesson/demo-1-0
+              list-item #slot/demo-1-1
+                button "Historie B, Tuesday, 10:05 to 11:35, room 112, teacher MNO" #lesson/demo-1-1
+              list-item #slot/demo-1-2
+                button "Matematik A, Tuesday, 12:10 to 13:40, room 214, teacher ABC" #lesson/demo-1-2
+              list-item #slot/demo-1-3
+                button "Engelsk B, Tuesday, 14:10 to 15:40, room B12, teacher GHI, time changed, was 13:55 to 15:25" #lesson/demo-1-3
+                  label "GHI · 14:10–15:40"
+                  label "13:55 → 14:10"
+            list "Wednesday, Dec 9, today: 4 lessons" #day/2026-12-09
+              list-item #slot/demo-2-0
+                button "Dansk A, Wednesday, 08:15 to 09:45, room A101, teacher KLM" #lesson/demo-2-0
+              list-item #slot/demo-2-1
+                button "Matematik A, Wednesday, 10:05 to 11:35, room 214, teacher ABC, in progress, note updated, homework attached" #lesson/demo-2-1
+                  label "Note updated"
+              list-item #slot/demo-2-2
+                button "Fysik B, Wednesday, 12:10 to 13:40, room C04, teacher DEF, room changed from B12 to C04, note updated, homework attached" #lesson/demo-2-2
+                  label "B12 → C04"
+              list-item #slot/demo-2-3
+                button "Idræt C, Wednesday, 13:55 to 15:25, room Hal 1, teacher PQR" #lesson/demo-2-3
+            list "Thursday, Dec 10: 4 lessons" #day/2026-12-10
+              list-item #slot/demo-3-0
+                button "Engelsk B, Thursday, 08:15 to 09:45, room B12, teacher GHI" #lesson/demo-3-0
+              list-item #slot/demo-3-1
+                button "Kemi C, Thursday, 10:05 to 11:35, room Lab 2, teacher JKL, cancelled" #lesson/demo-3-1
+                  label "Cancelled"
+              list-item #slot/demo-3-2
+                button "Dansk A, Thursday, 12:10 to 13:40, room A101, teacher KLM" #lesson/demo-3-2
+              list-item #slot/demo-3-3
+                button "Matematik A, Thursday, 13:55 to 15:25, room 214, teacher ABC, new lesson, homework attached" #lesson/demo-3-3
+                  label "NEW"
+            list "Friday, Dec 11: 3 lessons" #day/2026-12-11
+              list-item #slot/demo-4-0
+                button "Fysik B, Friday, 08:15 to 09:45, room Lab 2, teacher DEF" #lesson/demo-4-0
+              list-item #slot/demo-4-1
+                button "Historie B, Friday, 10:05 to 11:35, room 112, teacher STU, teacher changed from MNO to STU" #lesson/demo-4-1
+                  label "Teacher: MNO → STU"
+              list-item #slot/demo-4-2
+                button "Kemi C, Friday, 12:10 to 13:40, room Lab 2, teacher JKL" #lesson/demo-4-2
+            group #now/2026-12-07
+            group #now/2026-12-08
+            group #now/2026-12-09
+            group #now/2026-12-10
+            group #now/2026-12-11
+  status [live-polite]

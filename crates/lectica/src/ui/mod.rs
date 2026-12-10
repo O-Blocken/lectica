@@ -138,4 +138,6 @@ mod phone_tests;
 #[cfg(test)]
 mod schedule_tests;
 #[cfg(test)]
+mod tree_snapshot_tests;
+#[cfg(test)]
 mod tests;

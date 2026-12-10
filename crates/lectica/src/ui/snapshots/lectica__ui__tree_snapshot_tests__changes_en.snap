@@ -1,0 +1,66 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::changes, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "Primary views"
+        link "Schedule (press 2)" #nav/schedule
+        link "Assignments (press 3)" #nav/assignments
+        link "Changes (press 4)" #nav/changes
+        link "Absence & grades (press 5)" #nav/absence
+      status "Synced 10:12" #sync/status [live-polite]
+      button "Sync now (R)" #sync/refresh
+      button "Settings" #settings
+      button "Session active" #session
+        label "Signed in · session active"
+      button "Collapse sidebar" #sidebar/toggle
+    banner #topbar
+      heading "Changes" #topbar/title level=1 [live-polite]
+      label "4 high priority · 8 total"
+    main "Changes"
+      scroll-view #changes [clips]
+        group "Schedule changes, newest first" #changes/feed
+          heading "Today" #changes/day/2026-12-09 level=2
+          list
+            list-item
+              button "Fysik B, room changed, high priority. Wednesday 12:10 to 13:40, room changed from B12 to C04. Detected Today 08:02" #change/0
+                label "Room changed"
+                label "Wed 12:10–13:40 · B12 → C04"
+            list-item
+              button "Fysik B, note updated, low priority. Wed 12:10 to 13:40, Forsøg: pendul. Husk kittel. Detected Today 08:02" #change/1
+                label "Note updated"
+                label "Wed 12:10–13:40 · “Forsøg: pendul. Husk kittel.”"
+          heading "Yesterday" #changes/day/2026-12-08 level=2
+          list
+            list-item
+              button "Kemi C, cancelled, high priority. Thu 10:05 to 11:35, Lab 2. Detected Yesterday 16:47" #change/2
+                label "Cancelled"
+                label "Thu 10:05–11:35 · Lab 2"
+            list-item
+              button "Matematik A, lesson added, high priority. Thu 13:55 to 15:25, 214. Detected Yesterday 16:47" #change/3
+                label "Lesson added"
+                label "Thu 13:55–15:25 · 214"
+            list-item
+              button "Matematik A, note updated, low priority. Wed 10:05 to 11:35, Opgave 4.12 to 4.18. Medbring lommeregner. Detected Yesterday 16:47" #change/4
+                label "Note updated"
+                label "Wed 10:05–11:35 · “Opgave 4.12–4.18. Medbring lommeregner.”"
+          heading "Monday, Dec 7" #changes/day/2026-12-07 level=2
+          list
+            list-item
+              button "Engelsk B, time shifted, high priority. Tuesday, was 13:55 to 15:25, now 14:10 to 15:40. Detected Mon Dec 7, 15:10" #change/5
+                label "Time shifted"
+                label "Tue 14:10–15:40 · 13:55–15:25 → 14:10–15:40"
+            list-item
+              button "Historie B, teacher changed, low priority. Friday 10:05 to 11:35, teacher changed from MNO to STU. Detected Mon Dec 7, 12:20" #change/6
+                label "Teacher changed"
+                label "Fri 10:05–11:35 · MNO → STU"
+            list-item
+              button "Dansk A, note updated, low priority. Mon 08:15 to 09:45, Medbring novellen udskrevet. Detected Mon Dec 7, 08:05" #change/7
+                label "Note updated"
+                label "Mon 08:15–09:45 · “Medbring novellen udskrevet.”"
+  status [live-polite]

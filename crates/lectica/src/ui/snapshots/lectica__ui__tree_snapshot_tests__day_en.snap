@@ -1,0 +1,60 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::day, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "Primary views"
+        link "Schedule (press 2)" #nav/schedule
+        link "Assignments (press 3)" #nav/assignments
+        link "Changes, 4 high priority (press 4)" #nav/changes
+        link "Absence & grades (press 5)" #nav/absence
+      status "Synced 10:12" #sync/status [live-polite]
+      button "Sync now (R)" #sync/refresh
+      button "Settings" #settings
+      button "Session active" #session
+        label "Signed in · session active"
+      button "Collapse sidebar" #sidebar/toggle
+    banner #topbar
+      heading "Wednesday, Dec 9" #topbar/title level=1 [live-polite]
+      label "Week 50" #topbar/week
+      radio-group "Schedule range" #topbar/segmented
+        radio-button "Week" #mode/week [unchecked]
+        radio-button "Day" #mode/day [checked]
+      group "Change day" #topbar/period
+        button "Previous day (Left)" #period/prev
+        button "Jump to today (T)" #period/today
+          label "Today"
+        button "Next day (Right)" #period/next
+        button "Choose a day" #period/calendar [collapsed]
+    main "Schedule"
+      group #schedule
+        heading "Wednesday, Dec 9, today" #day-head/2026-12-09 level=2
+        scroll-view #schedule/scroll [clips]
+          group #grid
+            list "Wednesday, Dec 9, today: 4 lessons" #day/2026-12-09
+              list-item #slot/demo-2-0
+                button "Dansk A, Wednesday, 08:15 to 09:45, room A101, teacher KLM" #lesson/demo-2-0
+                  label "KLM · 08:15–09:45"
+              list-item #slot/demo-2-1
+                button "Matematik A, Wednesday, 10:05 to 11:35, room 214, teacher ABC, in progress, note updated, homework attached" #lesson/demo-2-1
+                  label "ABC · 10:05–11:35"
+                  label "Note updated"
+                  label "Opgave 4.12–4.18. Medbring lommeregner."
+                  label "Homework"
+              list-item #slot/demo-2-2
+                button "Fysik B, Wednesday, 12:10 to 13:40, room C04, teacher DEF, room changed from B12 to C04, note updated, homework attached" #lesson/demo-2-2
+                  label "DEF · 12:10–13:40"
+                  label "B12 → C04"
+                  label "Note updated"
+                  label "Forsøg: pendul. Husk kittel."
+                  label "Homework"
+              list-item #slot/demo-2-3
+                button "Idræt C, Wednesday, 13:55 to 15:25, room Hal 1, teacher PQR" #lesson/demo-2-3
+                  label "PQR · 13:55–15:25"
+            group #now/2026-12-09
+  status [live-polite]

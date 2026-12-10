@@ -112,3 +112,16 @@ cargo bench -p studica-core
 ```
 
 [`crates/studica-core/benches/core.rs`](../crates/studica-core/benches/core.rs) measures the schedule diff (an unchanged and a heavily changed week of 30 lessons), notification coalescing of the resulting events, and saving and loading a week through the SQLite cache (a temporary database file). The data is a synthetic anonymized week, so runs are comparable. Filter by name (`cargo bench -p studica-core -- diff`) and compare the median column before and after a change to a hot path.
+
+## UI tree snapshots with `insta`
+
+`crates/lectica/src/ui/tree_snapshot_tests.rs` snapshots the accessibility tree (role, name, key, value, level and states, with no positions or sizes) of the `week`, `day`, `changes`, `settings` and `phone-day` scenes in English and Arabic (right to left). The demo clock is fixed, so the snapshots only change when the structure or wording of a view does. The `.snap` files live in `crates/lectica/src/ui/snapshots/` and are committed.
+
+When a UI change fails one of them, inspect and accept the new tree, then commit the updated `.snap` files:
+
+```bash
+cargo insta review            # step through each changed snapshot (or: cargo insta accept)
+cargo insta test --review -p lectica   # run the tests and review in one go
+```
+
+Without `cargo-insta`, `INSTA_UPDATE=always cargo test -p lectica tree_snapshot` rewrites them and `git diff` shows the change.

@@ -1,0 +1,57 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::day, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "الأقسام الرئيسية"
+        link "الجدول (اضغط 2)" #nav/schedule
+        link "الواجبات (اضغط 3)" #nav/assignments
+        link "التغييرات، 4 عالية الأهمية (اضغط 4)" #nav/changes
+        link "الغياب والدرجات (اضغط 5)" #nav/absence
+      status "تمت المزامنة 10:12" #sync/status [live-polite]
+      button "مزامنة الآن (R)" #sync/refresh
+      button "الإعدادات" #settings
+      button "الجلسة نشطة" #session
+        label "مسج\u{64e}\u{651}ل الدخول · الجلسة نشطة"
+      button "طي الشريط الجانبي" #sidebar/toggle
+    banner #topbar
+      heading "الأربعاء، 9 ديسمبر" #topbar/title level=1 [live-polite]
+      label "أسبوع 50" #topbar/week
+      radio-group "نطاق الجدول" #topbar/segmented
+        radio-button "أسبوع" #mode/week [unchecked]
+        radio-button "يوم" #mode/day [checked]
+      group "تغيير اليوم" #topbar/period
+        button "اليوم السابق (Left)" #period/prev
+        button "الانتقال إلى اليوم (T)" #period/today
+        button "اليوم التالي (Right)" #period/next
+        button "اختر يوم\u{64b}ا" #period/calendar [collapsed]
+    main "الجدول"
+      group #schedule
+        heading "الأربعاء، 9 ديسمبر، اليوم" #day-head/2026-12-09 level=2
+        scroll-view #schedule/scroll [clips]
+          group #grid
+            list "الأربعاء، 9 ديسمبر، اليوم: 4 دروس" #day/2026-12-09
+              list-item #slot/demo-2-0
+                button "Dansk A, الأربعاء، 08:15 إلى 09:45, القاعة A101, المعلم KLM" #lesson/demo-2-0
+                  label "KLM · 08:15–09:45"
+              list-item #slot/demo-2-1
+                button "Matematik A, الأربعاء، 10:05 إلى 11:35, القاعة 214, المعلم ABC, جار\u{64d} الآن, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-1
+                  label "ABC · 10:05–11:35"
+                  label "Opgave 4.12–4.18. Medbring lommeregner."
+                  label "الواجب المنزلي"
+              list-item #slot/demo-2-2
+                button "Fysik B, الأربعاء، 12:10 إلى 13:40, القاعة C04, المعلم DEF, تغي\u{651}رت القاعة من B12 إلى C04, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-2
+                  label "DEF · 12:10–13:40"
+                  label "B12 → C04"
+                  label "Forsøg: pendul. Husk kittel."
+                  label "الواجب المنزلي"
+              list-item #slot/demo-2-3
+                button "Idræt C, الأربعاء، 13:55 إلى 15:25, القاعة Hal 1, المعلم PQR" #lesson/demo-2-3
+                  label "PQR · 13:55–15:25"
+            group #now/2026-12-09
+  status [live-polite]
