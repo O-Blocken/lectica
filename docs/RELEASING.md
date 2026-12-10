@@ -203,6 +203,55 @@ display and session bus.
    Use bus method names and return statuses as evidence and keep credential
    values out of the logs.
 
+## Android APK
+
+The Android release is a signed APK built without Gradle by `scripts/android.sh release`
+(see [`ANDROID.md`](ANDROID.md) for the toolchain). Debug builds are signed with a throwaway
+local key; a release must be signed with a key you keep, because Android only updates an app
+in place when the new APK carries the same signing certificate. **Losing the keystore means
+users have to uninstall and reinstall to get any later version.** Back it up outside the
+repository (a password manager or an encrypted drive) and never commit it: `*.jks` and
+`*.keystore` are git-ignored.
+
+### Create the keystore (once)
+
+Run this from `nix develop .#android` (it provides `keytool`), anywhere outside the checkout:
+
+```bash
+keytool -genkeypair -v -keystore ~/lectica-release.jks -alias lectica \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+`keytool` asks for a keystore password, a key password and the certificate's name fields. Note
+the alias (`lectica` above). The same command with `-keystore /tmp/...` and made-up passwords
+makes a throwaway key for checking that the build works.
+
+### Build
+
+Bump `android:versionCode` (an integer that must grow with every release) and `android:versionName`
+in `crates/lectica-android/android/AndroidManifest.xml` to match the workspace version, then:
+
+```bash
+export LECTICA_KEYSTORE=~/lectica-release.jks   # path to the keystore
+export LECTICA_KEY_ALIAS=lectica                # the alias chosen above
+export LECTICA_KEYSTORE_PASSWORD=...            # keystore password (read it from your password manager)
+export LECTICA_KEY_PASSWORD=...                 # optional: key password, defaults to the keystore password
+nix develop .#android -c bash scripts/android.sh release              # arm64-v8a, for phones
+nix develop .#android -c bash scripts/android.sh release --abi x86_64 # emulator image, if needed
+```
+
+The command builds with LTO and symbol stripping, aligns the APK, signs it with the keystore
+and runs `apksigner verify`. It never installs anything. The result is
+`target/android/<abi>/release/lectica-<abi>.apk`; the script prints its size and the signing
+certificate's SHA-256, which stays the same for every release signed with the key. Add the APK
+to the release checksums next to the other artifacts. The passwords go to `apksigner` through
+environment variables, not the command line, so they do not show in the process list; set them
+for the one command (`LECTICA_KEYSTORE_PASSWORD=... bash ...`) or from a secret manager rather
+than saving them in a shell profile.
+
+Smoke test on a real device or emulator before publishing: install over a previous release
+build to confirm the in-place update works, sign in and check the schedule loads.
+
 ## Signing and SmartScreen (not set up yet)
 
 Unsigned downloads trigger Microsoft SmartScreen ("Windows protected your PC" -> "More
