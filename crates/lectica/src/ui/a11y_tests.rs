@@ -308,7 +308,10 @@ fn landmarks_frame_every_view() {
         let t = rt.accessibility_json();
         let all = nodes(&t);
         let count = |r: &str| all.iter().filter(|n| role(n) == r).count();
-        if *scene_name == "detail" || scene_name.starts_with("microsoft-") {
+        if *scene_name == "detail"
+            || scene_name.starts_with("microsoft-")
+            || scene_name.starts_with("picker")
+        {
             // The modal dialog is all assistive technology sees while it is open.
             assert_eq!(count("dialog"), 1);
             assert_eq!(count("main") + count("banner") + count("navigation"), 0);
@@ -568,6 +571,7 @@ fn tab_order_follows_the_visual_order_of_the_schedule() {
         "period/prev",
         "period/today",
         "period/next",
+        "period/calendar",
     ]
     .map(str::to_owned)
     .to_vec();
@@ -677,7 +681,7 @@ fn a_click_on_the_toggle_leaves_left_and_right_stepping_the_period() {
 fn enter_and_space_open_a_lesson_and_focus_moves_in_then_back() {
     let mut rt = runtime_for(scenes::week);
     // Tab to the second lesson of Monday.
-    let order = tab_order(&mut rt, 14);
+    let order = tab_order(&mut rt, 15);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-1"));
     press(&mut rt, Key::Enter);
     assert_eq!(
@@ -735,7 +739,7 @@ fn focus_returns_to_the_change_entry_after_the_slide_over() {
 fn keyboard_focus_scrolls_a_lesson_into_view() {
     // A short window: the afternoon lessons start below the fold.
     let mut rt = runtime_sized(scenes::week, (1100.0, 400.0));
-    let order = tab_order(&mut rt, 16);
+    let order = tab_order(&mut rt, 17);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-3"));
     let f = focused(&rt).expect("a focused lesson");
     assert!(
@@ -997,6 +1001,389 @@ fn short_blocks_keep_a_state_word_on_screen() {
             );
         }
     }
+}
+
+// --- the calendar popover ----------------------------------------------------------------------------
+
+fn picker_cell(date: &str) -> String {
+    format!("picker/day/{date}")
+}
+
+fn open_picker(rt: &mut Runtime<App>) {
+    click(rt, "period/calendar");
+    assert!(rt.state.picker.open, "the calendar button opens it");
+}
+
+#[test]
+fn the_calendar_button_is_named_for_the_mode_and_announces_its_popup() {
+    let rt = runtime_for(scenes::week);
+    let t = rt.accessibility_json();
+    let button = node(&t, "period/calendar");
+    assert_eq!(role(button), "button");
+    assert_eq!(name(button), "Choose a week");
+    let rt = runtime_for(scenes::day);
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "period/calendar")),
+        "Choose a day"
+    );
+    let rt = runtime_in(LanguagePref::Danish, scenes::week);
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "period/calendar")),
+        "Vælg en uge"
+    );
+}
+
+#[test]
+fn the_calendar_is_a_named_modal_dialog_with_a_weekday_labelled_month_grid() {
+    let rt = runtime_for(scenes::picker);
+    let t = rt.accessibility_json();
+    let dialog = node(&t, "picker");
+    assert_eq!(role(dialog), "dialog");
+    assert_eq!(name(dialog), "Choose a week");
+    assert!(has_state(dialog, "modal"), "{dialog}");
+    // The page behind it is out of the tree while it is open.
+    assert!(node_by_key(&t, "nav/schedule").is_none());
+    assert_eq!(name(node(&t, "picker/title")), "December 2026");
+    assert_eq!(role(node(&t, "picker/title")), "heading");
+    assert_eq!(name(node(&t, "picker/grid")), "December 2026");
+    let all = nodes(&t);
+    let headers: Vec<&str> = all
+        .iter()
+        .filter(|n| role(n) == "column-header")
+        .map(|n| name(n))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday"
+        ]
+    );
+    let cells: Vec<_> = all.iter().filter(|n| role(n) == "grid-cell").collect();
+    assert_eq!(cells.len(), 42, "six weeks of seven days");
+    // Today carries its own word, in the same form the schedule names a day.
+    assert_eq!(
+        name(node(&t, &picker_cell("2026-12-09"))),
+        "Wednesday, Dec 9, today, selected week"
+    );
+    assert_eq!(name(node(&t, &picker_cell("2026-12-21"))), "Monday, Dec 21");
+}
+
+#[test]
+fn the_selected_week_or_day_is_exposed_as_selection_and_today_as_the_current_date() {
+    let selected = |rt: &Runtime<App>| -> Vec<String> {
+        let t = rt.accessibility_json();
+        nodes(&t)
+            .into_iter()
+            .filter(|n| role(n) == "grid-cell" && has_state(n, "selected"))
+            .map(|n| key_of(n).to_owned())
+            .collect()
+    };
+    let rt = runtime_for(scenes::picker);
+    let week: Vec<String> = (7..=13)
+        .map(|d| picker_cell(&format!("2026-12-{d:02}")))
+        .collect();
+    assert_eq!(
+        selected(&rt),
+        week,
+        "Week mode selects the seven days of the week"
+    );
+    let t = rt.accessibility_json();
+    assert_eq!(
+        node(&t, &picker_cell("2026-12-09"))
+            .get("current")
+            .and_then(Value::as_str),
+        Some("date")
+    );
+    let rt = runtime_for(scenes::picker_day);
+    assert_eq!(
+        selected(&rt),
+        [picker_cell("2026-12-09")],
+        "Day mode selects exactly the shown day"
+    );
+    assert_eq!(
+        name(node(&rt.accessibility_json(), &picker_cell("2026-12-09"))),
+        "Wednesday, Dec 9, today, selected"
+    );
+}
+
+#[test]
+fn opening_puts_focus_on_the_shown_day_and_escape_hands_it_back() {
+    let mut rt = runtime_for(scenes::week);
+    // Keyboard open: Tab to the calendar button and press it.
+    let order = tab_order(&mut rt, 13);
+    assert_eq!(order.last().map(String::as_str), Some("period/calendar"));
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.picker.open);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-09").as_str()),
+        "focus lands on the day the schedule is on"
+    );
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.picker.open, "Escape closes it");
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("period/calendar"),
+        "and focus goes back to the button"
+    );
+    assert_eq!(
+        rt.state.anchor,
+        crate::demo::fixed_now().date(),
+        "nothing was picked"
+    );
+}
+
+#[test]
+fn the_grid_is_one_tab_stop_between_the_month_buttons() {
+    let mut rt = runtime_for(scenes::picker);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-09").as_str())
+    );
+    let order = tab_order(&mut rt, 4);
+    assert_eq!(
+        order,
+        [
+            "picker/prev",
+            "picker/next",
+            picker_cell("2026-12-09").as_str(),
+            "picker/prev"
+        ],
+        "month buttons, then the grid's one stop, wrapping inside the dialog"
+    );
+}
+
+#[test]
+fn the_arrows_move_the_focused_day_and_the_month_follows() {
+    let mut rt = runtime_for(scenes::picker);
+    press(&mut rt, Key::Right);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-10").as_str())
+    );
+    press(&mut rt, Key::Down);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-17").as_str()),
+        "Down is a week"
+    );
+    press(&mut rt, Key::Left);
+    press(&mut rt, Key::Up);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-09").as_str())
+    );
+    press(&mut rt, Key::Home);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-07").as_str()),
+        "Home is Monday"
+    );
+    press(&mut rt, Key::End);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2026-12-13").as_str()),
+        "End is Sunday"
+    );
+    // Walking past the end of the month turns the page.
+    for _ in 0..19 {
+        press(&mut rt, Key::Right);
+    }
+    assert_eq!(rt.state.picker.focus.to_string(), "2027-01-01");
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some(picker_cell("2027-01-01").as_str())
+    );
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "picker/title")),
+        "January 2027"
+    );
+    press(&mut rt, Key::PageUp);
+    assert_eq!(rt.state.picker.focus.to_string(), "2026-12-01");
+    press(&mut rt, Key::PageDown);
+    assert_eq!(rt.state.picker.focus.to_string(), "2027-01-01");
+    // The window shortcuts are out of play behind the dialog: the schedule did not move.
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-09");
+}
+
+#[test]
+fn the_month_buttons_turn_the_page_and_say_so() {
+    let mut rt = runtime_for(scenes::picker);
+    click(&mut rt, "picker/next");
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "picker/title")),
+        "January 2027"
+    );
+    assert!(rt.state.picker.open, "turning the page keeps it open");
+    click(&mut rt, "picker/prev");
+    click(&mut rt, "picker/prev");
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "picker/title")),
+        "November 2026"
+    );
+    let t = rt.accessibility_json();
+    assert_eq!(name(node(&t, "picker/prev")), "Previous month");
+    assert_eq!(name(node(&t, "picker/next")), "Next month");
+    assert_eq!(
+        rt.state.anchor.to_string(),
+        "2026-12-09",
+        "browsing months picks nothing"
+    );
+}
+
+#[test]
+fn week_mode_picks_the_containing_week_and_returns_focus() {
+    let mut rt = runtime_for(scenes::picker);
+    // A Saturday of a later week: the week is the one that contains it.
+    click(&mut rt, &picker_cell("2026-12-26"));
+    assert!(!rt.state.picker.open, "picking closes it");
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-21");
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "topbar/title")),
+        "Week 52 · Dec 2026"
+    );
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("period/calendar"),
+        "focus is not stranded on a removed cell"
+    );
+    // The keyboard does the same: Return on a focused day.
+    let mut rt = runtime_for(scenes::picker);
+    for _ in 0..2 {
+        press(&mut rt, Key::Down);
+    }
+    press(&mut rt, Key::Enter);
+    assert!(!rt.state.picker.open);
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-21", "Dec 23's week");
+    assert_eq!(focused_key(&rt).as_deref(), Some("period/calendar"));
+}
+
+#[test]
+fn day_mode_picks_the_exact_school_day_and_a_weekend_means_the_next_monday() {
+    let mut rt = runtime_for(scenes::picker_day);
+    click(&mut rt, &picker_cell("2026-12-17"));
+    assert!(!rt.state.picker.open);
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-17");
+    assert_eq!(
+        name(node(&rt.accessibility_json(), "topbar/title")),
+        "Thursday, Dec 17"
+    );
+    // The existing rule for a weekend day: the school day that follows.
+    let mut rt = runtime_for(scenes::picker_day);
+    click(&mut rt, &picker_cell("2026-12-12"));
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-14");
+    let mut rt = runtime_for(scenes::picker_day);
+    click(&mut rt, &picker_cell("2026-12-13"));
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-14");
+    // The mode survives a pick.
+    assert_eq!(rt.state.mode, Mode::Day);
+}
+
+#[test]
+fn an_outside_click_closes_the_calendar_without_picking() {
+    let mut rt = runtime_for(scenes::week);
+    open_picker(&mut rt);
+    // Click the sidebar brand area, well outside the popover.
+    rt.pointer_down(20.0, 700.0);
+    rt.pointer_up(20.0, 700.0);
+    settle(&mut rt);
+    assert!(!rt.state.picker.open);
+    assert_eq!(rt.state.anchor.to_string(), "2026-12-09");
+}
+
+#[test]
+fn leaving_the_schedule_closes_the_calendar() {
+    let mut rt = runtime_for(scenes::picker);
+    rt.update(|s, _| s.set_view(View::Changes));
+    settle(&mut rt);
+    assert!(!rt.state.picker.open);
+    assert!(node_by_key(&rt.accessibility_json(), "picker").is_none());
+}
+
+#[test]
+fn danish_calendar_names_and_months_are_localized() {
+    let rt = runtime_in(LanguagePref::Danish, scenes::picker);
+    let t = rt.accessibility_json();
+    assert_eq!(name(node(&t, "picker")), "Vælg en uge");
+    assert_eq!(name(node(&t, "picker/title")), "december 2026");
+    assert_eq!(name(node(&t, "picker/prev")), "Forrige måned");
+    assert_eq!(name(node(&t, "picker/next")), "Næste måned");
+    assert_eq!(
+        name(node(&t, &picker_cell("2026-12-09"))),
+        "onsdag 9. dec., i dag, valgt uge"
+    );
+    let headers: Vec<&str> = nodes(&t)
+        .into_iter()
+        .filter(|n| role(n) == "column-header")
+        .map(name)
+        .collect();
+    assert_eq!(headers[0], "mandag");
+    assert_eq!(headers[6], "søndag");
+    let rt = runtime_in(LanguagePref::Danish, scenes::picker_day);
+    assert_eq!(
+        name(node(&rt.accessibility_json(), &picker_cell("2026-12-09"))),
+        "onsdag 9. dec., i dag, valgt"
+    );
+}
+
+#[test]
+fn every_calendar_target_is_at_least_24_points_square() {
+    for scene in [scenes::picker, scenes::picker_day, scenes::picker_month_end] {
+        let rt = runtime_for(scene);
+        let cells = rt
+            .elements()
+            .into_iter()
+            .filter(|e| {
+                e.focusable
+                    && !e.exiting
+                    && e.key.as_deref().is_some_and(|k| k.starts_with("picker/"))
+            })
+            .count();
+        assert!(cells >= 44, "42 days and two month buttons, got {cells}");
+        for e in rt.elements().into_iter().filter(|e| {
+            e.focusable
+                && !e.exiting
+                && !e.inert
+                && e.key.as_deref().is_some_and(|k| k.starts_with("picker/"))
+        }) {
+            assert!(
+                e.rect[2] >= 24.0 && e.rect[3] >= 24.0,
+                "{:?} is {}x{}",
+                e.key,
+                e.rect[2],
+                e.rect[3]
+            );
+        }
+    }
+}
+
+#[test]
+fn the_calendar_text_contrasts_with_its_surface() {
+    let t = Theme::dark();
+    let selected_week = t.bg_elevated.mix(t.accent_primary, 0.18);
+    for (what, ink, bg) in [
+        ("day number", t.text_primary, t.bg_elevated),
+        ("outside day", t.text_secondary, t.bg_elevated),
+        ("weekday header", t.text_secondary, t.bg_elevated),
+        ("day in the selected week", t.text_primary, selected_week),
+        (
+            "outside day in the selected week",
+            t.text_secondary,
+            selected_week,
+        ),
+        ("selected day", t.on_accent, t.accent_solid),
+    ] {
+        let r = super::theme::contrast(ink, bg);
+        assert!(r >= 4.5, "{what}: {r:.2}:1");
+    }
+    let r = super::theme::contrast(t.accent_primary, t.bg_elevated);
+    assert!(r >= 3.0, "today's ring: {r:.2}:1");
 }
 
 // --- Danish (the second catalog) ---------------------------------------------------------------------

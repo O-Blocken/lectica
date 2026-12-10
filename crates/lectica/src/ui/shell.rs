@@ -1,6 +1,7 @@
 //! App shell (DESIGN §6): 200 px sidebar with the primary views and a utility strip, a 48 px
 //! top context bar, and the content area. All wording comes from the message catalogs.
 
+use super::date_picker;
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, dot, glyph, icon_button, keycap, segment, segmented};
 use crate::app::{App, Mode, Session, View};
@@ -601,4 +602,5 @@ fn period_selector(s: &App, t: &Theme) -> El {
             )
             .on_press(|s: &mut App| s.step(1)),
         )
+        .child(date_picker::trigger(s, t))
 }

@@ -29,6 +29,12 @@ const SCENES: [Scene; 4] = [
     ("day-busy", scenes::day_busy),
 ];
 
+const PICKER_SCENES: [Scene; 3] = [
+    ("picker", scenes::picker),
+    ("picker-day", scenes::picker_day),
+    ("picker-month-end", scenes::picker_month_end),
+];
+
 fn runtime_at(
     scene: fn(&mut App),
     size: (f32, f32),
@@ -447,6 +453,114 @@ fn navigating_beyond_the_scheduled_window_serves_each_week_from_its_own_window()
     settle(&mut rt);
     assert_eq!(blocks(&rt).len(), rt.state.snapshot.lessons.len());
     assert!(asked(&mut commands).is_empty());
+}
+
+/// The calendar popover at the small default window, a 1080p window and the owner's 2048x1152
+/// at 125%: every text whole, the dialog inside the window and beside its button, seven columns
+/// of equal width, and six weeks of seven days in order.
+#[test]
+fn the_calendar_fits_every_window_without_cut_text() {
+    for size in [(900.0, 600.0), (1100.0, 720.0), (1920.0, 1080.0), SIZES[3]] {
+        for (scale, text_scale) in [(1.0, 1.0), (1.25, 1.0), (1.0, 1.25), (1.0, 1.5)] {
+            for language in [LanguagePref::English, LanguagePref::Danish] {
+                for (name, scene) in PICKER_SCENES {
+                    let rt = runtime_at(scene, size, scale, language, text_scale);
+                    let what =
+                        format!("{name} {size:?} dpr {scale} text {text_scale} {language:?}");
+                    let elements = rt.elements();
+                    check_picker(&elements, &what, size, text_scale);
+                }
+            }
+        }
+    }
+}
+
+fn check_picker(elements: &[ElementInfo], what: &str, size: (f32, f32), zoom: f32) {
+    let layout = (size.0 / zoom, size.1 / zoom);
+    let Some(panel) = rect_of(elements, "picker") else {
+        panic!("{what}: the calendar is laid out");
+    };
+    assert!(
+        panel[0] >= -0.5
+            && panel[1] >= -0.5
+            && panel[0] + panel[2] <= layout.0 + 0.5
+            && panel[1] + panel[3] <= layout.1 + 0.5,
+        "{what}: the dialog {panel:?} leaves the window {layout:?}"
+    );
+    let Some(trigger) = rect_of(elements, "period/calendar") else {
+        panic!("{what}: the calendar button is laid out");
+    };
+    // Right-aligned under its button; a narrow window clamps it 8 points inside instead.
+    let right = (trigger[0] + trigger[2]).min(layout.0 - 8.0);
+    assert!(
+        (panel[1] - (trigger[1] + trigger[3])).abs() < 24.0
+            && (panel[0] + panel[2] - right).abs() < 1.5,
+        "{what}: the dialog {panel:?} sits under its button {trigger:?}"
+    );
+    for e in elements.iter().filter(|e| !e.exiting && e.text.is_some()) {
+        if !e.path.contains("picker") {
+            continue;
+        }
+        let text = e.text.as_deref().unwrap_or_default();
+        assert!(!e.text_cut, "{what}: {text:?} is cut ({:?})", e.rect);
+        assert!(
+            e.rect[0] >= panel[0] - 0.5
+                && e.rect[0] + e.rect[2] <= panel[0] + panel[2] + 0.5
+                && e.rect[1] >= panel[1] - 0.5
+                && e.rect[1] + e.rect[3] <= panel[1] + panel[3] + 0.5,
+            "{what}: {text:?} {:?} escapes the dialog {panel:?}",
+            e.rect
+        );
+    }
+    // The grid: 42 cells of one size, in rows of seven, each number inside its cell.
+    let cells: Vec<&ElementInfo> = elements
+        .iter()
+        .filter(|e| {
+            !e.exiting
+                && e.key
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("picker/day/"))
+        })
+        .collect();
+    assert_eq!(cells.len(), 42, "{what}");
+    for cell in &cells {
+        assert!(
+            (cell.rect[2] - cells[0].rect[2]).abs() < 0.5
+                && (cell.rect[3] - cells[0].rect[3]).abs() < 0.5,
+            "{what}: {:?} differs in size",
+            cell.key
+        );
+        let number = elements.iter().find(|e| {
+            !e.exiting && e.path.starts_with(&cell.path) && e.text.is_some() && e.path != cell.path
+        });
+        if let Some(number) = number {
+            assert!(
+                number.rect[0] >= cell.rect[0] - 0.5
+                    && number.rect[0] + number.rect[2] <= cell.rect[0] + cell.rect[2] + 0.5,
+                "{what}: {:?} escapes its cell",
+                cell.key
+            );
+        }
+    }
+    let mut keys: Vec<&str> = cells.iter().filter_map(|c| c.key.as_deref()).collect();
+    let sorted = {
+        let mut copy = keys.clone();
+        copy.sort_unstable();
+        copy
+    };
+    assert_eq!(keys, sorted, "{what}: the days are in calendar order");
+    keys.dedup();
+    assert_eq!(keys.len(), 42, "{what}");
+    for row in cells.chunks(7) {
+        assert!(
+            row.iter().all(|c| (c.rect[1] - row[0].rect[1]).abs() < 0.5),
+            "{what}: a week is one row"
+        );
+        assert!(
+            row.windows(2).all(|pair| pair[1].rect[0] > pair[0].rect[0]),
+            "{what}: a week runs left to right"
+        );
+    }
 }
 
 #[test]

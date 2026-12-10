@@ -32,6 +32,27 @@ pub fn day(s: &mut App) {
     s.set_mode(Mode::Day);
 }
 
+/// The calendar popover open over the week view (Week mode: the shown week is the selection).
+pub fn picker(s: &mut App) {
+    base(s);
+    s.toggle_picker();
+}
+
+/// The calendar popover over the day view (Day mode: exactly one day is selected).
+pub fn picker_day(s: &mut App) {
+    base(s);
+    s.set_mode(Mode::Day);
+    s.toggle_picker();
+}
+
+/// The calendar a month on, with the keyboard on the 31st (a six-row month that starts late).
+pub fn picker_month_end(s: &mut App) {
+    base(s);
+    s.toggle_picker();
+    s.picker_show_month(1);
+    s.picker.focus = jiff::civil::date(2027, 1, 31);
+}
+
 /// A busy, awkward week of synthetic data in the shape real Studica data takes: an all-day
 /// writing period (08:00-16:00) overlapping the lessons of one day and an extra overlapping
 /// lesson, a long Danish title, a lesson with no room and no teacher, and a lesson with
@@ -434,6 +455,9 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("day", day),
     ("week-busy", week_busy),
     ("day-busy", day_busy),
+    ("picker", picker),
+    ("picker-day", picker_day),
+    ("picker-month-end", picker_month_end),
     ("detail", detail),
     ("changes", changes),
     ("assignments", assignments),

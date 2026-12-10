@@ -13,6 +13,7 @@ use crate::platform::tray::TrayController;
 use crate::settings::{LanguagePref, Settings};
 use crate::timeline;
 use crate::ui::assignments::Filter;
+use crate::ui::date_picker::Picker;
 pub use crate::ui::login_flow::{Login, LoginStep};
 use crate::ui::ms_connect::{self, MsPanel, Phase};
 use jiff::civil::{Date, DateTime};
@@ -175,6 +176,8 @@ pub struct App {
     pub snapshot: ScheduleSnapshot,
     /// Weeks outside the scheduled window the user navigated to, oldest first.
     pub browsed: Vec<BrowsedWindow>,
+    /// The calendar popover of the Schedule's period control.
+    pub picker: Picker,
     /// The window last asked of the backend, so a window is requested once per visit.
     requested_window: Option<(Date, Date)>,
     /// Newest first.
@@ -261,6 +264,7 @@ impl App {
             now,
             snapshot: data.snapshot,
             browsed: Vec::new(),
+            picker: Picker::closed(now.date()),
             requested_window: None,
             changes: data.changes,
             selected: None,
@@ -371,6 +375,7 @@ impl App {
     pub fn set_view(&mut self, view: View) {
         self.view = view;
         self.selected = None;
+        self.picker.close();
     }
 
     pub fn set_mode(&mut self, mode: Mode) {
@@ -392,6 +397,7 @@ impl App {
         }
         self.view = View::Settings;
         self.selected = None;
+        self.picker.close();
     }
 
     /// Leaves Settings for the view it was opened from.
@@ -494,6 +500,38 @@ impl App {
             self.browsed.drain(..excess);
         }
         key == self.wanted_window() && !self.scheduled_holds_anchor_week()
+    }
+
+    // --- Date picker -----------------------------------------------------------------------
+
+    /// Opens the calendar on the shown week or day, or closes it when it is open.
+    pub fn toggle_picker(&mut self) {
+        if self.picker.open {
+            self.close_picker();
+        } else {
+            self.picker.open_on(self.anchor);
+        }
+    }
+
+    pub fn close_picker(&mut self) {
+        self.picker.close();
+    }
+
+    /// The previous (`-1`) or next (`1`) month of the calendar.
+    pub fn picker_show_month(&mut self, dir: i32) {
+        self.picker.move_months(dir);
+    }
+
+    /// Jumps the schedule to `date` and closes the calendar: Week mode shows the week that
+    /// contains it, Day mode the school day (a weekend maps to the Monday after, as stepping
+    /// does).
+    pub fn pick_date(&mut self, date: Date) {
+        self.anchor = match self.mode {
+            Mode::Week => timeline::week_start(date),
+            Mode::Day => timeline::school_day(date),
+        };
+        self.picker.close();
+        self.ensure_window();
     }
 
     pub fn go_today(&mut self) {
@@ -1067,6 +1105,14 @@ impl App {
             }
             return false;
         }
+        // An open calendar is modal: Escape closes it and no shortcut reaches the view behind.
+        if self.picker.open {
+            if ev.key == Key::Escape {
+                self.close_picker();
+                return true;
+            }
+            return false;
+        }
         let plain = ev.mods == Mods::default()
             || ev.mods
                 == Mods {
@@ -1524,6 +1570,71 @@ mod tests {
             requested(&mut commands).is_empty(),
             "and none is requested while signed out"
         );
+    }
+
+    #[test]
+    fn picking_a_date_follows_the_mode_and_the_school_day_rule() {
+        let mut app = App::fixed_demo();
+        app.toggle_picker();
+        assert!(app.picker.open);
+        assert_eq!(app.picker.month, date(2026, 12, 1));
+        assert_eq!(
+            app.picker.focus,
+            date(2026, 12, 9),
+            "opens on the shown day"
+        );
+
+        app.pick_date(date(2026, 12, 26));
+        assert!(!app.picker.open);
+        assert_eq!(app.anchor, date(2026, 12, 21), "Week: the containing week");
+
+        app.set_mode(Mode::Day);
+        app.pick_date(date(2026, 12, 23));
+        assert_eq!(app.anchor, date(2026, 12, 23), "Day: exactly that day");
+        app.pick_date(date(2026, 12, 27));
+        assert_eq!(
+            app.anchor,
+            date(2026, 12, 28),
+            "a Sunday is the Monday after"
+        );
+        app.pick_date(date(2026, 12, 26));
+        assert_eq!(app.anchor, date(2026, 12, 28), "so is a Saturday");
+    }
+
+    #[test]
+    fn picking_outside_the_scheduled_window_requests_that_week() {
+        let (mut app, mut commands, _events) = windowed_app();
+        app.toggle_picker();
+        app.pick_date(date(2027, 2, 17));
+        assert_eq!(app.anchor, date(2027, 2, 15));
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2027, 2, 15), date(2027, 2, 21))]
+        );
+        app.set_mode(Mode::Day);
+        app.pick_date(date(2026, 10, 1));
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2026, 9, 28), date(2026, 10, 4))],
+            "Day mode asks for the week of the day"
+        );
+    }
+
+    #[test]
+    fn an_open_calendar_is_modal_for_the_window_shortcuts() {
+        let mut app = App::fixed_demo();
+        app.toggle_picker();
+        let before = app.anchor;
+        assert!(!app.handle_key(&key(Key::Right)));
+        assert!(!app.handle_key(&text("4")));
+        assert_eq!(app.anchor, before);
+        assert_eq!(app.view, View::Schedule);
+        assert!(app.handle_key(&key(Key::Escape)));
+        assert!(!app.picker.open);
+        assert!(app.handle_key(&key(Key::Right)), "shortcuts are back");
+        app.toggle_picker();
+        app.set_view(View::Changes);
+        assert!(!app.picker.open, "leaving the schedule closes it");
     }
 
     #[test]
