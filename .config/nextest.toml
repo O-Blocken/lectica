@@ -1,0 +1,13 @@
+# Config for `cargo nextest run --workspace` (https://nexte.st). Nextest does not run
+# doc-tests; keep using `cargo test --workspace --doc` for them.
+
+[profile.default]
+# Show every failure again at the end of the run.
+failure-output = "immediate-final"
+# The Rune UI tests of `crates/lectica` build a full view tree per test, which is slow in
+# debug builds. Flag a test as slow after 30 s and kill it after two minutes so a hung test
+# cannot stall the run.
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+[profile.ci]
+fail-fast = false

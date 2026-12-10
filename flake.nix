@@ -103,6 +103,10 @@
           packages = [
             (toolchain pkgs)
             pkgs.cargo-deny
+            pkgs.cargo-nextest # `cargo nextest run --workspace` (see .config/nextest.toml)
+            pkgs.cargo-machete # finds unused dependencies
+            pkgs.cargo-bloat # shows what takes the space in a release binary
+            pkgs.cargo-insta # `cargo insta review` for the UI tree snapshots
             pkgs.nixfmt
             pkgs.python3 # scripts/har_tool.py and scripts/tests need Python 3.11+
           ];
