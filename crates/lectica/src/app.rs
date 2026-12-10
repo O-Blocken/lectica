@@ -2,7 +2,9 @@
 //! methods. Nothing here touches Rune's element tree, so navigation and keyboard rules are unit
 //! tested directly.
 
-use crate::backend::{BackendCommand, BackendConnection, BackendEvent, SnapshotData};
+use crate::backend::{
+    BackendCommand, BackendConnection, BackendEvent, SnapshotData, WindowData, WindowState,
+};
 use crate::demo;
 use crate::i18n::{self, I18n};
 use crate::microsoft::MicrosoftSignInError;
@@ -148,6 +150,17 @@ pub enum Clock {
     System,
 }
 
+/// A schedule window the backend served for navigation, kept so that going back to a week
+/// shows what was loaded last time while the backend revalidates it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrowsedWindow {
+    pub snapshot: ScheduleSnapshot,
+    pub state: WindowState,
+}
+
+/// How many navigated-to windows the app keeps in memory (the cache holds the rest).
+const BROWSED_KEPT: usize = 8;
+
 pub struct App {
     pub screen: Screen,
     pub view: View,
@@ -156,7 +169,14 @@ pub struct App {
     pub anchor: Date,
     pub clock: Clock,
     pub now: DateTime,
+    /// The scheduled window (this week and the next): what the poller syncs and what the tray,
+    /// the exam list and the change notifications read. Weeks outside it live in `browsed`;
+    /// read the schedule through [`App::view_snapshot`].
     pub snapshot: ScheduleSnapshot,
+    /// Weeks outside the scheduled window the user navigated to, oldest first.
+    pub browsed: Vec<BrowsedWindow>,
+    /// The window last asked of the backend, so a window is requested once per visit.
+    requested_window: Option<(Date, Date)>,
     /// Newest first.
     pub changes: Vec<ChangeEntry>,
     pub selected: Option<LessonId>,
@@ -240,6 +260,8 @@ impl App {
             clock,
             now,
             snapshot: data.snapshot,
+            browsed: Vec::new(),
+            requested_window: None,
             changes: data.changes,
             selected: None,
             last_sync: timeline::add_minutes(now, -8),
@@ -358,6 +380,7 @@ impl App {
                 self.anchor = timeline::school_day(self.anchor);
             }
         }
+        self.ensure_window();
         // The toggle is the remembered preference too, so the backend persists it.
         self.settings.week_view = mode == Mode::Week;
     }
@@ -388,10 +411,94 @@ impl App {
             Mode::Week => timeline::add_days(self.anchor, 7 * dir.signum()),
             Mode::Day => timeline::step_school_day(self.anchor, dir),
         };
+        self.ensure_window();
+    }
+
+    /// The Monday-to-Sunday window that contains the anchor: what the backend is asked for.
+    pub fn wanted_window(&self) -> (Date, Date) {
+        let monday = timeline::week_start(self.anchor);
+        (monday, timeline::add_days(monday, 6))
+    }
+
+    /// Whether the scheduled window holds every school day of the anchor's week.
+    fn scheduled_holds_anchor_week(&self) -> bool {
+        let (monday, _) = self.wanted_window();
+        self.snapshot.from <= monday && timeline::add_days(monday, 4) <= self.snapshot.to
+    }
+
+    /// The snapshot the Schedule view draws: the scheduled window while it holds the shown
+    /// days, otherwise the window the backend served for the anchor's week. Until that answer
+    /// arrives nothing of the new week is known, so the grid is empty rather than wrong.
+    pub fn view_snapshot(&self) -> &ScheduleSnapshot {
+        if self.scheduled_holds_anchor_week() {
+            return &self.snapshot;
+        }
+        let wanted = self.wanted_window();
+        self.browsed
+            .iter()
+            .find(|window| (window.snapshot.from, window.snapshot.to) == wanted)
+            .map_or(&self.snapshot, |window| &window.snapshot)
+    }
+
+    /// How complete the shown week is: `None` while the scheduled window holds it (the
+    /// regular poll keeps it fresh) or when no backend serves windows.
+    pub fn window_state(&self) -> Option<WindowState> {
+        if self.backend.is_none() || self.scheduled_holds_anchor_week() {
+            return None;
+        }
+        let wanted = self.wanted_window();
+        Some(
+            self.browsed
+                .iter()
+                .find(|window| (window.snapshot.from, window.snapshot.to) == wanted)
+                .map_or(WindowState::Loading, |window| window.state),
+        )
+    }
+
+    /// Asks the backend for the anchor's week when the scheduled window does not hold it: once
+    /// per visit, cache first. A week the scheduled window holds needs no request, and no
+    /// schedule is requested after a sign-out.
+    pub fn ensure_window(&mut self) {
+        if self.scheduled_holds_anchor_week() {
+            self.requested_window = None;
+            return;
+        }
+        let wanted = self.wanted_window();
+        if self.requested_window == Some(wanted) || self.session == Session::SignedOut {
+            return;
+        }
+        let Some(backend) = self.backend.as_ref() else {
+            return;
+        };
+        if backend.send(BackendCommand::LoadWindow {
+            from: wanted.0,
+            to: wanted.1,
+        }) {
+            self.requested_window = Some(wanted);
+        }
+    }
+
+    /// Keeps a served window for its week. Only the window the user is on is drawn; an answer
+    /// for any other week (the user moved on) is kept for a later visit and changes nothing on
+    /// screen. Returns whether the shown week changed.
+    fn apply_window(&mut self, data: WindowData) -> bool {
+        let key = (data.snapshot.from, data.snapshot.to);
+        self.browsed
+            .retain(|window| (window.snapshot.from, window.snapshot.to) != key);
+        self.browsed.push(BrowsedWindow {
+            snapshot: data.snapshot,
+            state: data.state,
+        });
+        if self.browsed.len() > BROWSED_KEPT {
+            let excess = self.browsed.len() - BROWSED_KEPT;
+            self.browsed.drain(..excess);
+        }
+        key == self.wanted_window() && !self.scheduled_holds_anchor_week()
     }
 
     pub fn go_today(&mut self) {
         self.anchor = timeline::school_day(self.now.date());
+        self.ensure_window();
     }
 
     pub fn is_on_today(&self) -> bool {
@@ -417,9 +524,10 @@ impl App {
 
     pub fn selected_lesson(&self) -> Option<&Lesson> {
         let id = self.selected.as_ref()?;
-        self.snapshot
+        self.view_snapshot()
             .lessons
             .iter()
+            .chain(self.snapshot.lessons.iter())
             .find(|l| &l.id == id)
             .or_else(|| {
                 self.changes
@@ -655,6 +763,10 @@ impl App {
     }
 
     fn apply_snapshot(&mut self, data: SnapshotData) {
+        // A regular poll never moves the anchor. The browsed week, if any, is asked for again
+        // (from the cache, without a fetch when it is complete) so homework markers and
+        // retries follow the data this snapshot reflects.
+        self.requested_window = None;
         self.unseen_change_ids = data.unseen_high_priority_ids();
         self.snapshot = data.snapshot;
         self.changes = data
@@ -727,6 +839,9 @@ impl App {
                     self.apply_snapshot(data);
                     changed = true;
                 }
+                BackendEvent::Window(data) => {
+                    changed |= self.apply_window(data);
+                }
                 BackendEvent::Notifications(notifications) => {
                     self.notifications.schedule(
                         &self.i18n,
@@ -753,6 +868,8 @@ impl App {
                     changed = true;
                 }
                 BackendEvent::SignedOut => {
+                    self.browsed.clear();
+                    self.requested_window = None;
                     self.session = Session::SignedOut;
                     self.sync_status = SyncStatus::Paused;
                     self.settings.clear_session_identity();
@@ -1030,6 +1147,7 @@ pub fn poll(app: &mut App, t: f64, tx: &mut Tx) -> bool {
         app.queue_settings_save();
     }
     app.sync_session_with_backend();
+    app.ensure_window();
     app.mark_visible_changes_seen();
     app.update_tray();
     if app.clock == Clock::System {
@@ -1131,6 +1249,281 @@ mod tests {
         assert_eq!(app.anchor, date(2026, 12, 14), "Friday steps to Monday");
         app.step(-1);
         assert_eq!(app.anchor, date(2026, 12, 11));
+    }
+
+    /// A backed app pinned to the fixed demo week, so the dates in these tests never depend on
+    /// the day they run.
+    fn windowed_app() -> (
+        App,
+        tokio::sync::mpsc::Receiver<BackendCommand>,
+        tokio::sync::mpsc::Sender<BackendEvent>,
+    ) {
+        let (mut app, commands, events) = real_app_with_backend();
+        app.clock = Clock::Fixed;
+        app.now = demo::fixed_now();
+        app.anchor = date(2026, 12, 9);
+        (app, commands, events)
+    }
+
+    fn window_event(
+        from: Date,
+        to: Date,
+        lessons: Vec<Lesson>,
+        state: WindowState,
+    ) -> BackendEvent {
+        BackendEvent::Window(WindowData {
+            snapshot: ScheduleSnapshot {
+                from,
+                to,
+                lessons,
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
+            },
+            state,
+        })
+    }
+
+    fn lesson_on(id: &str, day: Date) -> Lesson {
+        use studica_core::model::{LessonStatus, TimeRange};
+        Lesson {
+            id: LessonId(id.to_owned()),
+            subject: "Matematik A".to_owned(),
+            time: TimeRange::new(day.at(8, 15, 0, 0), day.at(9, 45, 0, 0)),
+            rooms: vec!["214".to_owned()],
+            teachers: vec!["ABC".to_owned()],
+            status: LessonStatus::Normal,
+            note: None,
+            has_homework: false,
+        }
+    }
+
+    fn requested(commands: &mut tokio::sync::mpsc::Receiver<BackendCommand>) -> Vec<(Date, Date)> {
+        let mut windows = Vec::new();
+        while let Ok(command) = commands.try_recv() {
+            if let BackendCommand::LoadWindow { from, to } = command {
+                windows.push((from, to));
+            }
+        }
+        windows
+    }
+
+    #[test]
+    fn leaving_the_scheduled_window_requests_the_anchors_week_once() {
+        let (mut app, mut commands, _events) = windowed_app();
+        assert!(
+            requested(&mut commands).is_empty(),
+            "the current week is held"
+        );
+
+        app.step(1);
+        app.ensure_window();
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2026, 12, 14), date(2026, 12, 20))],
+            "the window is the Monday-to-Sunday week of the anchor"
+        );
+        app.ensure_window();
+        assert!(requested(&mut commands).is_empty(), "asked once per visit");
+
+        app.step(-1);
+        assert!(requested(&mut commands).is_empty(), "the held week again");
+        app.step(-1);
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2026, 11, 30), date(2026, 12, 6))],
+            "going backwards is a request too"
+        );
+        app.step(1);
+        app.step(1);
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2026, 12, 14), date(2026, 12, 20))],
+            "a second visit revalidates"
+        );
+        app.go_today();
+        assert!(
+            requested(&mut commands).is_empty(),
+            "the current week needs no request"
+        );
+    }
+
+    #[test]
+    fn day_navigation_requests_the_week_of_the_day() {
+        let (mut app, mut commands, _events) = windowed_app();
+        app.set_mode(Mode::Day);
+        app.anchor = date(2026, 12, 11);
+        app.step(1);
+        assert_eq!(app.anchor, date(2026, 12, 14), "Friday steps to Monday");
+        assert_eq!(
+            requested(&mut commands),
+            [(date(2026, 12, 14), date(2026, 12, 20))]
+        );
+        app.step(1);
+        assert!(requested(&mut commands).is_empty(), "same week, no request");
+        app.step(-1);
+        app.step(-1);
+        assert_eq!(app.anchor, date(2026, 12, 11));
+        assert!(
+            requested(&mut commands).is_empty(),
+            "back in the held week there is nothing to ask"
+        );
+    }
+
+    #[test]
+    fn a_served_window_is_shown_and_the_fetched_answer_replaces_the_cached_one() {
+        let (mut app, _commands, events) = windowed_app();
+        let (from, to) = (date(2026, 12, 14), date(2026, 12, 20));
+        app.step(1);
+        assert!(
+            app.view_snapshot()
+                .lessons
+                .iter()
+                .all(|l| l.time.date() < from),
+            "nothing of the next week is known yet"
+        );
+
+        assert_eq!(
+            app.window_state(),
+            Some(WindowState::Loading),
+            "asked for, not answered yet"
+        );
+        events
+            .try_send(window_event(from, to, vec![], WindowState::Loading))
+            .unwrap();
+        assert!(app.drain_backend());
+        assert!(app.view_snapshot().lessons.is_empty());
+
+        let lesson = lesson_on("next-1", date(2026, 12, 15));
+        events
+            .try_send(window_event(
+                from,
+                to,
+                vec![lesson.clone()],
+                WindowState::Ready,
+            ))
+            .unwrap();
+        assert!(app.drain_backend());
+        assert_eq!(app.view_snapshot().lessons, vec![lesson]);
+        assert_eq!(app.window_state(), Some(WindowState::Ready));
+        assert_eq!(app.browsed.len(), 1, "one entry per window");
+    }
+
+    #[test]
+    fn a_stale_answer_never_replaces_the_window_the_user_moved_to() {
+        let (mut app, _commands, events) = windowed_app();
+        let first = (date(2026, 12, 14), date(2026, 12, 20));
+        let second = (date(2026, 12, 21), date(2026, 12, 27));
+        app.step(1);
+        app.step(1);
+        assert_eq!(app.wanted_window(), second);
+
+        let late = lesson_on("late-week-51", date(2026, 12, 15));
+        events
+            .try_send(window_event(
+                first.0,
+                first.1,
+                vec![late],
+                WindowState::Ready,
+            ))
+            .unwrap();
+        assert!(
+            !app.drain_backend(),
+            "an answer for another week changes nothing visible"
+        );
+        assert!(
+            app.view_snapshot()
+                .lessons
+                .iter()
+                .all(|l| l.id.0 != "late-week-51")
+        );
+
+        let current = lesson_on("week-52", date(2026, 12, 22));
+        events
+            .try_send(window_event(
+                second.0,
+                second.1,
+                vec![current.clone()],
+                WindowState::Ready,
+            ))
+            .unwrap();
+        assert!(app.drain_backend());
+        assert_eq!(app.view_snapshot().lessons, vec![current]);
+
+        // Back on the first week the late answer is already there while it revalidates.
+        app.step(-1);
+        assert_eq!(app.view_snapshot().lessons.len(), 1);
+        assert_eq!(app.view_snapshot().lessons[0].id.0, "late-week-51");
+    }
+
+    #[test]
+    fn a_routine_poll_does_not_move_the_user_back_to_the_current_week() {
+        let (mut app, mut commands, events) = windowed_app();
+        let (from, to) = (date(2026, 12, 21), date(2026, 12, 27));
+        app.step(1);
+        app.step(1);
+        let lesson = lesson_on("week-52", date(2026, 12, 22));
+        events
+            .try_send(window_event(
+                from,
+                to,
+                vec![lesson.clone()],
+                WindowState::Ready,
+            ))
+            .unwrap();
+        app.drain_backend();
+        requested(&mut commands);
+
+        let now = demo::fixed_now();
+        events
+            .try_send(BackendEvent::Snapshot(SnapshotData {
+                snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+                changes: Vec::new(),
+                last_sync: None,
+                assignments: Vec::new(),
+                homework: Vec::new(),
+                absence: None,
+                grades: Vec::new(),
+            }))
+            .unwrap();
+        assert!(app.drain_backend());
+
+        assert_eq!(
+            app.anchor,
+            date(2026, 12, 23),
+            "the anchor stays where the user put it"
+        );
+        assert_eq!(app.view_snapshot().lessons, vec![lesson]);
+        app.ensure_window();
+        assert_eq!(
+            requested(&mut commands),
+            [(from, to)],
+            "the shown window is revalidated from the cache after a poll"
+        );
+    }
+
+    #[test]
+    fn signing_out_forgets_the_browsed_weeks() {
+        let (mut app, mut commands, events) = windowed_app();
+        let (from, to) = (date(2026, 12, 14), date(2026, 12, 20));
+        app.step(1);
+        events
+            .try_send(window_event(
+                from,
+                to,
+                vec![lesson_on("next-1", date(2026, 12, 15))],
+                WindowState::Ready,
+            ))
+            .unwrap();
+        app.drain_backend();
+        requested(&mut commands);
+        events.try_send(BackendEvent::SignedOut).unwrap();
+        app.drain_backend();
+        assert!(app.browsed.is_empty(), "no schedule survives a sign-out");
+        app.ensure_window();
+        assert!(
+            requested(&mut commands).is_empty(),
+            "and none is requested while signed out"
+        );
     }
 
     #[test]

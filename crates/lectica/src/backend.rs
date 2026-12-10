@@ -19,6 +19,7 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Span, ZonedDateTime};
 use mitid_auth::flow::Pending;
+use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,7 +32,8 @@ use studica_core::model::{
     ScheduleSnapshot, WorkUpdate,
 };
 use studica_core::poller::{
-    PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, fetch_window,
+    PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, WindowOutcome,
+    fetch_window,
 };
 use thiserror::Error;
 use tokio::sync::mpsc;
@@ -174,6 +176,13 @@ pub enum BackendCommand {
     StartMicrosoftSignIn {
         attempt: u64,
     },
+    /// Show a schedule window outside the scheduled one: its cached days are published at once
+    /// ([`BackendEvent::Window`]) and the days no earlier fetch covered are fetched and stored,
+    /// without change events or notifications.
+    LoadWindow {
+        from: Date,
+        to: Date,
+    },
     /// Disconnect the school Microsoft account: the stored credential and every cached Teams
     /// artefact (assignments, homework, absence, grades, lesson homework markers) go; the
     /// schedule keeps syncing.
@@ -204,6 +213,11 @@ impl fmt::Debug for BackendCommand {
                 .debug_struct("StartMicrosoftSignIn")
                 .field("attempt", attempt)
                 .finish(),
+            Self::LoadWindow { from, to } => formatter
+                .debug_struct("LoadWindow")
+                .field("from", from)
+                .field("to", to)
+                .finish(),
             Self::MicrosoftSignOut => formatter.write_str("MicrosoftSignOut"),
             Self::SetNotificationsPaused(paused) => formatter
                 .debug_tuple("SetNotificationsPaused")
@@ -220,10 +234,32 @@ impl fmt::Debug for BackendCommand {
     }
 }
 
+/// How complete a published [`WindowData`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowState {
+    /// The cached days are shown while the missing ones are fetched.
+    Loading,
+    /// Every day of the window is covered: nothing was or is still to be fetched.
+    Ready,
+    /// The missing days could not be fetched (offline, signed out, session expired); the cached
+    /// days are all there is. Visiting the window again tries once more.
+    Unavailable,
+}
+
+/// One schedule window requested with [`BackendCommand::LoadWindow`]. `snapshot.from..=to` is
+/// exactly the requested window, so the UI can tell a stale answer from the current one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowData {
+    pub snapshot: ScheduleSnapshot,
+    pub state: WindowState,
+}
+
 #[derive(Debug)]
 pub enum BackendEvent {
     SyncStarted,
     Snapshot(SnapshotData),
+    /// A navigated-to window, first from the cache and then again once fetched.
+    Window(WindowData),
     Notifications(Vec<Notification>),
     SyncFailed {
         error: SourceError,
@@ -403,6 +439,7 @@ where
             login_attempt: 0,
             interval_override,
             periodic: true,
+            stash: VecDeque::new(),
         };
         let startup_microsoft = if microsoft
             .as_ref()
@@ -483,6 +520,8 @@ struct BackendWorker<S> {
     login_attempt: u64,
     interval_override: Option<Duration>,
     periodic: bool,
+    /// Commands that arrived while a window fetch was in flight; they run before the channel.
+    stash: VecDeque<BackendCommand>,
 }
 
 enum WakeReason {
@@ -502,14 +541,18 @@ where
             Some(Instant::now())
         };
         loop {
-            let reason = match next_deadline {
-                Some(deadline) => {
-                    tokio::select! {
-                        () = tokio::time::sleep_until(deadline) => WakeReason::Timer,
-                        command = self.command_receiver.recv() => WakeReason::Command(command),
+            let reason = if let Some(command) = self.stash.pop_front() {
+                WakeReason::Command(Some(command))
+            } else {
+                match next_deadline {
+                    Some(deadline) => {
+                        tokio::select! {
+                            () = tokio::time::sleep_until(deadline) => WakeReason::Timer,
+                            command = self.command_receiver.recv() => WakeReason::Command(command),
+                        }
                     }
+                    None => WakeReason::Command(self.command_receiver.recv().await),
                 }
-                None => WakeReason::Command(self.command_receiver.recv().await),
             };
             match reason {
                 WakeReason::Timer => {
@@ -532,6 +575,9 @@ where
                     self.poller.resume();
                     let delay = self.sync(true).await;
                     next_deadline = self.deadline(delay);
+                }
+                WakeReason::Command(Some(BackendCommand::LoadWindow { from, to })) => {
+                    self.load_window(from, to).await;
                 }
                 WakeReason::Command(Some(BackendCommand::StartLogin { attempt, username })) => {
                     let delay = self.start_login(attempt, &username).await;
@@ -924,6 +970,118 @@ where
         self.emit(BackendEvent::Snapshot(data)).await;
     }
 
+    /// Serves one navigated-to window: the cached days at once, then whatever no earlier fetch
+    /// covered. The scheduled poll, its baseline, its change log and its notifications are not
+    /// involved; a 401 still pauses polling and signals the expiry once.
+    ///
+    /// A fetch in flight is dropped when the user asks for another window meanwhile (its answer
+    /// would be stale anyway), so a slow network never delays the next window's cached days. Any
+    /// other command that arrives in the meantime waits in `stash` and runs afterwards.
+    async fn load_window(&mut self, from: Date, to: Date) {
+        let Some(from_to) = checked_window(from, to) else {
+            tracing::debug!("window request outside the supported span ignored");
+            return;
+        };
+        let (from, to) = from_to;
+        let covered = match self.poller.window_covered(from, to) {
+            Ok(covered) => covered,
+            Err(error) => {
+                self.emit(BackendEvent::Error(format!(
+                    "schedule window could not be read: {error}"
+                )))
+                .await;
+                return;
+            }
+        };
+        let paused = self.poller.is_paused();
+        let first = if covered {
+            WindowState::Ready
+        } else if paused {
+            WindowState::Unavailable
+        } else {
+            WindowState::Loading
+        };
+        self.publish_window(from, to, first).await;
+        if covered || paused {
+            return;
+        }
+        if let Some(control) = self.real.clone() {
+            match control.prepare().await {
+                Ok(Prepare::Ready) => {}
+                Err(error) if error.is_session_expired() => {
+                    self.poller.pause(PauseReason::SessionExpired);
+                    self.emit(BackendEvent::SessionExpired).await;
+                    self.publish_window(from, to, WindowState::Unavailable)
+                        .await;
+                    return;
+                }
+                // School choice, sign-out and refresh trouble belong to the scheduled sync,
+                // which surfaces them; browsing just keeps what is cached.
+                _ => {
+                    self.publish_window(from, to, WindowState::Unavailable)
+                        .await;
+                    return;
+                }
+            }
+        }
+        let outcome = {
+            let fetch = self.poller.load_window(from, to);
+            tokio::pin!(fetch);
+            loop {
+                tokio::select! {
+                    outcome = &mut fetch => break Some(outcome),
+                    command = self.command_receiver.recv() => match command {
+                        Some(next @ BackendCommand::LoadWindow { .. }) => {
+                            self.stash.push_back(next);
+                            break None;
+                        }
+                        Some(other) => self.stash.push_back(other),
+                        // The UI is gone; the run loop sees the closed channel next.
+                        None => break None,
+                    },
+                }
+            }
+        };
+        let Some(outcome) = outcome else {
+            return;
+        };
+        let state = match outcome {
+            Ok(WindowOutcome::Covered | WindowOutcome::Fetched) => WindowState::Ready,
+            Ok(WindowOutcome::SessionExpired) => {
+                self.forward_messages().await;
+                WindowState::Unavailable
+            }
+            Ok(WindowOutcome::Paused { .. }) => WindowState::Unavailable,
+            Ok(WindowOutcome::Failed { error }) => {
+                tracing::debug!(?error, "schedule window could not be fetched");
+                WindowState::Unavailable
+            }
+            Err(error) => {
+                self.emit(BackendEvent::Error(format!(
+                    "schedule window could not be stored: {error}"
+                )))
+                .await;
+                WindowState::Unavailable
+            }
+        };
+        self.publish_window(from, to, state).await;
+    }
+
+    async fn publish_window(&self, from: Date, to: Date, state: WindowState) {
+        match self.poller.cache().load_snapshot(from, to) {
+            Ok(snapshot) => {
+                self.emit(BackendEvent::Window(WindowData { snapshot, state }))
+                    .await;
+            }
+            Err(error) => {
+                self.emit(BackendEvent::Error(format!(
+                    "schedule window could not be read: {error}"
+                )))
+                .await;
+            }
+        }
+    }
+
     async fn forward_messages(&mut self) {
         while let Ok(message) = self.message_receiver.try_recv() {
             match message {
@@ -1035,6 +1193,16 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
         absence: cache.load_absence()?,
         grades: cache.load_grades()?,
     })
+}
+
+/// The longest window a navigation request may ask for. The UI asks for one week; the cap only
+/// keeps a malformed request from fetching years.
+const MAX_WINDOW_DAYS: i32 = 62;
+
+/// The window itself when it is a sane inclusive range.
+fn checked_window(from: Date, to: Date) -> Option<(Date, Date)> {
+    let span = to.since(from).ok()?.get_days();
+    (0..MAX_WINDOW_DAYS).contains(&span).then_some((from, to))
 }
 
 fn empty_snapshot_data() -> Result<SnapshotData, CoreError> {
@@ -1333,6 +1501,329 @@ mod tests {
             "the whole fetch window is loaded, so weekends and next week are not blank"
         );
         assert_eq!(data.snapshot.lessons, vec![lesson]);
+    }
+
+    /// A source that records every requested window and answers each with one lesson on its
+    /// first day, unless told to fail or to hang for one particular window.
+    #[derive(Clone, Default)]
+    struct WindowSource {
+        windows: Arc<Mutex<Vec<(Date, Date)>>>,
+        fail: Arc<Mutex<Option<SourceError>>>,
+        hang_on: Arc<Mutex<Option<Date>>>,
+    }
+
+    impl WindowSource {
+        fn requested(&self) -> Vec<(Date, Date)> {
+            self.windows.lock().unwrap().clone()
+        }
+    }
+
+    impl ScheduleSource for WindowSource {
+        async fn fetch(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, SourceError> {
+            self.windows.lock().unwrap().push((from, to));
+            if *self.hang_on.lock().unwrap() == Some(from) {
+                std::future::pending::<()>().await;
+            }
+            if let Some(error) = *self.fail.lock().unwrap() {
+                return Err(error);
+            }
+            Ok(ScheduleSnapshot {
+                from,
+                to,
+                lessons: vec![Lesson {
+                    id: LessonId(format!("window-{from}")),
+                    subject: "Matematik A".to_owned(),
+                    time: TimeRange::new(from.at(8, 15, 0, 0), from.at(9, 45, 0, 0)),
+                    rooms: vec!["214".to_owned()],
+                    teachers: vec!["ABC".to_owned()],
+                    status: LessonStatus::Normal,
+                    note: None,
+                    has_homework: false,
+                }],
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
+            })
+        }
+    }
+
+    /// A Monday-to-Sunday week `weeks` away from the scheduled window's first Monday.
+    fn week_offset(weeks: i32) -> (Date, Date) {
+        let (from, _) = window();
+        let monday = from.checked_add(Span::new().days(7 * weeks)).unwrap();
+        (monday, monday.checked_add(Span::new().days(6)).unwrap())
+    }
+
+    async fn next_window(receiver: &mut mpsc::Receiver<BackendEvent>) -> WindowData {
+        match next_matching(receiver, |event| matches!(event, BackendEvent::Window(_))).await {
+            BackendEvent::Window(data) => data,
+            _ => unreachable!(),
+        }
+    }
+
+    fn window_worker(source: WindowSource) -> (BackendWorker<WindowSource>, BackendConnection) {
+        let (pending, connection, _initial) = PendingBackend::new(
+            source,
+            Cache::open_in_memory().unwrap(),
+            Settings::default(),
+            None,
+            TokenStore::in_memory(),
+            None,
+        )
+        .unwrap();
+        let mut worker = pending.worker;
+        worker.periodic = false;
+        (worker, connection)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_window_is_published_from_the_cache_first_and_fetched_once() {
+        let source = WindowSource::default();
+        let (worker, mut connection) = window_worker(source.clone());
+        let (from, to) = week_offset(-3);
+        let driver = async move {
+            next_snapshot(&mut connection.events).await;
+
+            connection.send(BackendCommand::LoadWindow { from, to });
+            let cached = next_window(&mut connection.events).await;
+            assert_eq!(cached.state, WindowState::Loading);
+            assert_eq!((cached.snapshot.from, cached.snapshot.to), (from, to));
+            assert!(
+                cached.snapshot.lessons.is_empty(),
+                "nothing cached for it yet"
+            );
+            let fetched = next_window(&mut connection.events).await;
+            assert_eq!(fetched.state, WindowState::Ready);
+            assert_eq!(fetched.snapshot.lessons.len(), 1);
+
+            connection.send(BackendCommand::LoadWindow { from, to });
+            let again = next_window(&mut connection.events).await;
+            assert_eq!(
+                again.state,
+                WindowState::Ready,
+                "a cache hit is complete at once"
+            );
+            assert_eq!(again.snapshot.lessons, fetched.snapshot.lessons);
+            connection.send(BackendCommand::Shutdown);
+            connection
+        };
+        let connection = tokio::time::timeout(Duration::from_secs(1), async {
+            tokio::join!(worker.run(Arc::new(|| {})), driver).1
+        })
+        .await
+        .unwrap();
+        let (poll_from, poll_to) = window();
+        assert_eq!(
+            source.requested(),
+            vec![(poll_from, poll_to), (from, to)],
+            "the second visit never reached the source"
+        );
+        drop(connection);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn browsing_raises_no_notifications_and_leaves_the_scheduled_snapshot_alone() {
+        let source = WindowSource::default();
+        let (worker, mut connection) = window_worker(source.clone());
+        let driver = async move {
+            let first = next_snapshot(&mut connection.events).await;
+            for weeks in [-6, -1, 3, 9] {
+                let (from, to) = week_offset(weeks);
+                connection.send(BackendCommand::LoadWindow { from, to });
+                assert_eq!(
+                    next_window(&mut connection.events).await.state,
+                    WindowState::Loading
+                );
+                assert_eq!(
+                    next_window(&mut connection.events).await.state,
+                    WindowState::Ready
+                );
+            }
+            connection.send(BackendCommand::SyncNow);
+            let after = next_snapshot(&mut connection.events).await;
+            assert_eq!(
+                (after.snapshot.from, after.snapshot.to),
+                (first.snapshot.from, first.snapshot.to),
+                "the scheduled snapshot still describes the scheduled window"
+            );
+            assert!(after.changes.is_empty(), "browsed weeks are not changes");
+            connection.send(BackendCommand::Shutdown);
+            while let Ok(event) = connection.events.try_recv() {
+                assert!(
+                    !matches!(event, BackendEvent::Notifications(_)),
+                    "no toast for browsed weeks"
+                );
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            let _ = tokio::join!(worker.run(Arc::new(|| {})), driver);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_newer_window_request_drops_the_fetch_in_flight_and_stashed_commands_still_run() {
+        let source = WindowSource::default();
+        let (slow_from, slow_to) = week_offset(-5);
+        let (next_from, next_to) = week_offset(-2);
+        *source.hang_on.lock().unwrap() = Some(slow_from);
+        let (worker, mut connection) = window_worker(source.clone());
+        let driver = async move {
+            next_snapshot(&mut connection.events).await;
+            connection.send(BackendCommand::LoadWindow {
+                from: slow_from,
+                to: slow_to,
+            });
+            assert_eq!(
+                next_window(&mut connection.events).await.state,
+                WindowState::Loading
+            );
+            // The first fetch never answers. A sync request and then a newer window follow.
+            connection.send(BackendCommand::SyncNow);
+            connection.send(BackendCommand::LoadWindow {
+                from: next_from,
+                to: next_to,
+            });
+            // The stashed sync runs first, then the newer window is served.
+            let mut saw_snapshot = false;
+            let mut windows = Vec::new();
+            while windows.len() < 2 {
+                let event = tokio::time::timeout(Duration::from_secs(1), connection.events.recv())
+                    .await
+                    .unwrap()
+                    .unwrap();
+                match event {
+                    BackendEvent::Snapshot(_) => saw_snapshot = true,
+                    BackendEvent::Window(data) => windows.push(data),
+                    _ => {}
+                }
+            }
+            assert!(
+                saw_snapshot,
+                "the command that arrived mid-fetch was not lost"
+            );
+            assert_eq!(
+                (windows[0].snapshot.from, windows[0].snapshot.to),
+                (next_from, next_to)
+            );
+            assert_eq!(windows[0].state, WindowState::Loading);
+            assert_eq!(windows[1].state, WindowState::Ready);
+            connection.send(BackendCommand::Shutdown);
+            while let Ok(event) = connection.events.try_recv() {
+                if let BackendEvent::Window(data) = event {
+                    assert_ne!(
+                        data.snapshot.from, slow_from,
+                        "the dropped window is never answered"
+                    );
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            let _ = tokio::join!(worker.run(Arc::new(|| {})), driver);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unauthorized_window_fetch_expires_the_session_once_and_keeps_the_cache() {
+        let source = WindowSource::default();
+        let (worker, mut connection) = window_worker(source.clone());
+        let (cached_from, cached_to) = week_offset(-2);
+        let (from, to) = week_offset(-4);
+        let driver = async move {
+            next_snapshot(&mut connection.events).await;
+            connection.send(BackendCommand::LoadWindow {
+                from: cached_from,
+                to: cached_to,
+            });
+            next_window(&mut connection.events).await;
+            let stored = next_window(&mut connection.events).await;
+            assert_eq!(stored.state, WindowState::Ready);
+
+            *source.fail.lock().unwrap() = Some(SourceError::Unauthorized);
+            connection.send(BackendCommand::LoadWindow { from, to });
+            assert_eq!(
+                next_window(&mut connection.events).await.state,
+                WindowState::Loading
+            );
+            next_matching(&mut connection.events, |event| {
+                matches!(event, BackendEvent::SessionExpired)
+            })
+            .await;
+            let unavailable = next_window(&mut connection.events).await;
+            assert_eq!(unavailable.state, WindowState::Unavailable);
+
+            // Paused: no further request, but what is cached is still served.
+            let calls = source.requested().len();
+            connection.send(BackendCommand::LoadWindow {
+                from: cached_from,
+                to: cached_to,
+            });
+            let again = next_window(&mut connection.events).await;
+            assert_eq!(again.state, WindowState::Ready);
+            assert_eq!(again.snapshot.lessons, stored.snapshot.lessons);
+            connection.send(BackendCommand::LoadWindow { from, to });
+            assert_eq!(
+                next_window(&mut connection.events).await.state,
+                WindowState::Unavailable
+            );
+            assert_eq!(source.requested().len(), calls);
+            connection.send(BackendCommand::Shutdown);
+            while let Ok(event) = connection.events.try_recv() {
+                assert!(
+                    !matches!(event, BackendEvent::SessionExpired),
+                    "the expiry is signalled once"
+                );
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            let _ = tokio::join!(worker.run(Arc::new(|| {})), driver);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_window_fetch_is_unavailable_and_retried_on_the_next_visit() {
+        let source = WindowSource::default();
+        let (worker, mut connection) = window_worker(source.clone());
+        let (from, to) = week_offset(4);
+        let driver = async move {
+            next_snapshot(&mut connection.events).await;
+            *source.fail.lock().unwrap() = Some(SourceError::Transient);
+            connection.send(BackendCommand::LoadWindow { from, to });
+            next_window(&mut connection.events).await;
+            let failed = next_window(&mut connection.events).await;
+            assert_eq!(failed.state, WindowState::Unavailable);
+            assert!(failed.snapshot.lessons.is_empty());
+
+            *source.fail.lock().unwrap() = None;
+            connection.send(BackendCommand::LoadWindow { from, to });
+            assert_eq!(
+                next_window(&mut connection.events).await.state,
+                WindowState::Loading
+            );
+            let retried = next_window(&mut connection.events).await;
+            assert_eq!(retried.state, WindowState::Ready);
+            assert_eq!(retried.snapshot.lessons.len(), 1);
+            connection.send(BackendCommand::Shutdown);
+        };
+        tokio::time::timeout(Duration::from_secs(1), async {
+            let _ = tokio::join!(worker.run(Arc::new(|| {})), driver);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[test]
+    fn window_requests_are_limited_to_sane_ranges() {
+        let (from, to) = window();
+        assert_eq!(checked_window(from, to), Some((from, to)));
+        assert_eq!(checked_window(from, from), Some((from, from)));
+        assert_eq!(checked_window(to, from), None, "reversed");
+        let far = from.checked_add(Span::new().days(400)).unwrap();
+        assert_eq!(checked_window(from, far), None, "years of schedule");
     }
 
     #[test]

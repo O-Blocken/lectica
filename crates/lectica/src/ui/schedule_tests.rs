@@ -4,8 +4,10 @@
 use super::schedule::{self, Metrics, Size};
 use super::view;
 use crate::app::{self, App, Mode};
+use crate::backend::{BackendConnection, BackendEvent, WindowData, WindowState};
 use crate::scenes;
 use crate::settings::LanguagePref;
+use crate::timeline;
 use rune::{ElementInfo, Env, Runtime};
 
 /// The windows the schedule is checked at: the default, and the logical size of a maximised
@@ -313,6 +315,138 @@ fn check_scene(
             assert!(!cut, "{what}: rooms {rooms:?} of {key} are cut");
         }
     }
+}
+
+/// The grid draws the week the backend served for the anchor, keeps the weeks it already has
+/// while it revalidates them, and ignores an answer for a week the user has left.
+#[test]
+fn navigating_beyond_the_scheduled_window_serves_each_week_from_its_own_window() {
+    let mut app = App::fixed_demo();
+    let (connection, mut commands, events) = BackendConnection::test_connection();
+    app.backend = Some(connection);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, view, (1100.0, 720.0), env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    let blocks = |rt: &Runtime<App>| -> Vec<String> {
+        rt.elements()
+            .iter()
+            .filter(|e| is_block(e))
+            .filter_map(|e| e.key.clone())
+            .collect()
+    };
+    let window = |from: &str, to: &str, ids: &[&str]| {
+        let day = |text: &str| -> jiff::civil::Date { text.parse().unwrap() };
+        let lessons = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let monday = day(from);
+                let date = timeline::add_days(monday, i as i32);
+                studica_core::model::Lesson {
+                    id: studica_core::model::LessonId((*id).to_owned()),
+                    subject: format!("Subject {id}"),
+                    time: studica_core::model::TimeRange::new(
+                        date.at(8, 15, 0, 0),
+                        date.at(9, 45, 0, 0),
+                    ),
+                    rooms: Vec::new(),
+                    teachers: Vec::new(),
+                    status: studica_core::model::LessonStatus::Normal,
+                    note: None,
+                    has_homework: false,
+                }
+            })
+            .collect();
+        BackendEvent::Window(WindowData {
+            snapshot: studica_core::model::ScheduleSnapshot {
+                from: day(from),
+                to: day(to),
+                lessons,
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
+            },
+            state: WindowState::Ready,
+        })
+    };
+    let settle = |rt: &mut Runtime<App>| {
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+    };
+    let asked = |commands: &mut tokio::sync::mpsc::Receiver<crate::backend::BackendCommand>| {
+        let mut windows = Vec::new();
+        while let Ok(crate::backend::BackendCommand::LoadWindow { from, to }) = commands.try_recv()
+        {
+            windows.push((from.to_string(), to.to_string()));
+        }
+        windows
+    };
+
+    // The shown week is held by the scheduled snapshot: nothing is requested.
+    assert!(!blocks(&rt).is_empty());
+    assert!(asked(&mut commands).is_empty());
+
+    // One week on: requested at once, and the grid shows nothing of the week it does not have.
+    rt.click("period/next");
+    settle(&mut rt);
+    assert_eq!(
+        asked(&mut commands),
+        [("2026-12-14".to_owned(), "2026-12-20".to_owned())]
+    );
+    assert!(blocks(&rt).is_empty(), "{:?}", blocks(&rt));
+    events
+        .try_send(window("2026-12-14", "2026-12-20", &["w51-a", "w51-b"]))
+        .unwrap();
+    settle(&mut rt);
+    assert_eq!(blocks(&rt), ["lesson/w51-a", "lesson/w51-b"]);
+
+    // Two weeks on, then the first week's answer arrives late: it must not be drawn.
+    rt.click("period/next");
+    settle(&mut rt);
+    assert_eq!(
+        asked(&mut commands),
+        [("2026-12-21".to_owned(), "2026-12-27".to_owned())]
+    );
+    events
+        .try_send(window("2026-12-14", "2026-12-20", &["late"]))
+        .unwrap();
+    settle(&mut rt);
+    assert!(
+        blocks(&rt).is_empty(),
+        "a stale answer is not drawn: {:?}",
+        blocks(&rt)
+    );
+    events
+        .try_send(window("2026-12-21", "2026-12-27", &["w52-a"]))
+        .unwrap();
+    settle(&mut rt);
+    assert_eq!(blocks(&rt), ["lesson/w52-a"]);
+
+    // Back one week: the answer from before is on screen at once while it is revalidated.
+    rt.click("period/prev");
+    settle(&mut rt);
+    assert_eq!(
+        blocks(&rt),
+        ["lesson/late"],
+        "the newest answer for that week"
+    );
+    assert_eq!(
+        asked(&mut commands),
+        [("2026-12-14".to_owned(), "2026-12-20".to_owned())]
+    );
+
+    // Back in the scheduled window the demo week is drawn again, from the scheduled snapshot.
+    rt.click("period/prev");
+    settle(&mut rt);
+    assert_eq!(blocks(&rt).len(), rt.state.snapshot.lessons.len());
+    assert!(asked(&mut commands).is_empty());
 }
 
 #[test]

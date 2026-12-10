@@ -10,6 +10,7 @@ use common::{date, datetime, lesson, snapshot};
 use jiff::civil::Date;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use studica_core::poller::WindowOutcome;
 use studica_core::{
     Cache, ChangeKind, Content, PauseReason, PollCommand, PollMessage, PollOutcome, Poller,
     ScheduleEvent, ScheduleSnapshot, ScheduleSource, SourceError, base_interval, fetch_window,
@@ -26,6 +27,7 @@ struct FakeSource {
 struct FakeSourceInner {
     responses: Mutex<VecDeque<Result<ScheduleSnapshot, SourceError>>>,
     calls: AtomicUsize,
+    windows: Mutex<Vec<(Date, Date)>>,
 }
 
 impl FakeSource {
@@ -34,12 +36,22 @@ impl FakeSource {
             inner: Arc::new(FakeSourceInner {
                 responses: Mutex::new(responses.into()),
                 calls: AtomicUsize::new(0),
+                windows: Mutex::new(Vec::new()),
             }),
         }
     }
 
     fn calls(&self) -> usize {
         self.inner.calls.load(Ordering::SeqCst)
+    }
+
+    /// Every window the poller asked the source for, in order.
+    fn windows(&self) -> Vec<(Date, Date)> {
+        self.inner
+            .windows
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 }
 
@@ -50,6 +62,11 @@ impl ScheduleSource for FakeSource {
         to: Date,
     ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
         self.inner.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner
+            .windows
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push((from, to));
         let response = self
             .inner
             .responses
@@ -534,6 +551,309 @@ async fn fetched_empty_still_detects_makeup_lessons_on_the_rollover() {
         message_rx.recv().await,
         Some(PollMessage::Notifications(_))
     ));
+}
+
+const POLL_FROM: &str = "2026-12-07";
+const POLL_TO: &str = "2026-12-20";
+
+#[allow(clippy::unwrap_used)]
+async fn baseline_poller(
+    source: FakeSource,
+    poll_lessons: Vec<studica_core::Lesson>,
+) -> (Poller<FakeSource>, mpsc::Receiver<PollMessage>) {
+    let (message_tx, message_rx) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    poller
+        .cache()
+        .save_snapshot(&snapshot(POLL_FROM, POLL_TO, poll_lessons))
+        .unwrap();
+    // The scheduled sync of the current window has already run once.
+    poller
+        .sync(
+            datetime("2026-12-08T07:00:00"),
+            &mut StdRng::seed_from_u64(30),
+        )
+        .await
+        .unwrap();
+    (poller, message_rx)
+}
+
+#[tokio::test]
+async fn browsing_backwards_and_forwards_fetches_each_missing_week_once() {
+    let poll = snapshot(POLL_FROM, POLL_TO, vec![]);
+    let earlier = snapshot(
+        "2026-11-30",
+        "2026-12-06",
+        vec![lesson(
+            "w49-1",
+            "2026-12-01T08:15:00",
+            "2026-12-01T09:45:00",
+        )],
+    );
+    let later = snapshot(
+        "2026-12-21",
+        "2026-12-27",
+        vec![lesson(
+            "w52-1",
+            "2026-12-22T08:15:00",
+            "2026-12-22T09:45:00",
+        )],
+    );
+    let source = FakeSource::with_responses(vec![Ok(poll), Ok(earlier), Ok(later)]);
+    let (mut poller, _messages) = baseline_poller(source.clone(), vec![]).await;
+    assert_eq!(source.calls(), 1, "only the scheduled poll so far");
+
+    assert_eq!(
+        poller
+            .load_window(date("2026-11-30"), date("2026-12-06"))
+            .await
+            .unwrap(),
+        WindowOutcome::Fetched
+    );
+    assert_eq!(
+        poller
+            .load_window(date("2026-12-21"), date("2026-12-27"))
+            .await
+            .unwrap(),
+        WindowOutcome::Fetched
+    );
+    assert_eq!(
+        source.windows()[1..],
+        [
+            (date("2026-11-30"), date("2026-12-06")),
+            (date("2026-12-21"), date("2026-12-27")),
+        ],
+        "each missing week is requested as exactly its own window"
+    );
+    let cached = poller
+        .cache()
+        .load_snapshot(date("2026-11-30"), date("2026-12-27"))
+        .unwrap();
+    let ids: Vec<&str> = cached.lessons.iter().map(|l| l.id.0.as_str()).collect();
+    assert_eq!(ids, ["w49-1", "w52-1"], "fetched weeks are persisted");
+}
+
+#[tokio::test]
+async fn a_cached_week_is_served_without_another_fetch() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Ok(snapshot(
+            "2026-11-30",
+            "2026-12-06",
+            vec![lesson(
+                "w49-1",
+                "2026-12-01T08:15:00",
+                "2026-12-01T09:45:00",
+            )],
+        )),
+    ]);
+    let (mut poller, _messages) = baseline_poller(source.clone(), vec![]).await;
+    let (from, to) = (date("2026-11-30"), date("2026-12-06"));
+
+    assert!(!poller.window_covered(from, to).unwrap());
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Fetched
+    );
+    assert!(poller.window_covered(from, to).unwrap());
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Covered
+    );
+    assert_eq!(source.calls(), 2, "the second visit is a pure cache hit");
+    // Days inside an already fetched window are covered too.
+    assert_eq!(
+        poller
+            .load_window(date("2026-12-02"), date("2026-12-02"))
+            .await
+            .unwrap(),
+        WindowOutcome::Covered
+    );
+    assert_eq!(source.calls(), 2);
+}
+
+#[tokio::test]
+async fn a_fetched_empty_week_counts_as_covered() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Ok(snapshot("2026-12-28", "2027-01-03", vec![])),
+    ]);
+    let (mut poller, _messages) = baseline_poller(source.clone(), vec![]).await;
+    let (from, to) = (date("2026-12-28"), date("2027-01-03"));
+
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Fetched
+    );
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Covered,
+        "a holiday week with no lessons is not asked for again"
+    );
+    assert_eq!(source.calls(), 2);
+}
+
+#[tokio::test]
+async fn only_the_uncovered_days_of_a_partly_cached_window_are_fetched() {
+    let lessons = vec![lesson(
+        "w51-1",
+        "2026-12-15T08:15:00",
+        "2026-12-15T09:45:00",
+    )];
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, lessons.clone())),
+        Ok(snapshot("2026-12-21", "2026-12-27", vec![])),
+    ]);
+    let (mut poller, _messages) = baseline_poller(source.clone(), lessons.clone()).await;
+
+    // Next week plus the week after: the first is covered by the scheduled window.
+    poller
+        .load_window(date("2026-12-14"), date("2026-12-27"))
+        .await
+        .unwrap();
+    assert_eq!(
+        source.windows()[1..],
+        [(date("2026-12-21"), date("2026-12-27"))],
+        "the scheduled window is never refetched or overwritten silently by browsing"
+    );
+    let kept = poller
+        .cache()
+        .load_snapshot(date("2026-12-14"), date("2026-12-20"))
+        .unwrap();
+    assert_eq!(kept.lessons, lessons);
+}
+
+#[tokio::test]
+async fn browsing_old_weeks_raises_no_events_notifications_or_sync_time() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Ok(snapshot(
+            "2026-11-02",
+            "2026-11-08",
+            vec![
+                lesson("w45-1", "2026-11-03T08:15:00", "2026-11-03T09:45:00"),
+                lesson("w45-2", "2026-11-04T08:15:00", "2026-11-04T09:45:00"),
+            ],
+        )),
+    ]);
+    let (mut poller, mut messages) = baseline_poller(source, vec![]).await;
+    let synced = poller.cache().last_successful_sync().unwrap();
+
+    poller
+        .load_window(date("2026-11-02"), date("2026-11-08"))
+        .await
+        .unwrap();
+
+    assert!(poller.cache().recent_events(10).unwrap().is_empty());
+    assert!(messages.try_recv().is_err(), "no toasts for browsed weeks");
+    assert_eq!(poller.cache().last_successful_sync().unwrap(), synced);
+}
+
+#[tokio::test]
+async fn browsing_before_the_first_poll_keeps_the_first_poll_a_baseline() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(
+            "2026-11-02",
+            "2026-11-08",
+            vec![lesson(
+                "w45-1",
+                "2026-11-03T08:15:00",
+                "2026-11-03T09:45:00",
+            )],
+        )),
+        Ok(snapshot(
+            POLL_FROM,
+            POLL_TO,
+            vec![lesson(
+                "w50-1",
+                "2026-12-08T08:15:00",
+                "2026-12-08T09:45:00",
+            )],
+        )),
+    ]);
+    let (message_tx, mut messages) = mpsc::channel(8);
+    let mut poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    poller
+        .load_window(date("2026-11-02"), date("2026-11-08"))
+        .await
+        .unwrap();
+
+    let outcome = poller
+        .sync(
+            datetime("2026-12-08T07:00:00"),
+            &mut StdRng::seed_from_u64(31),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(outcome, PollOutcome::Baseline { .. }),
+        "an earlier browsed week is not scheduled coverage: {outcome:?}"
+    );
+    assert!(messages.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn an_unauthorized_browse_pauses_once_like_a_poll_does() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Err(SourceError::Unauthorized),
+    ]);
+    let (mut poller, mut messages) = baseline_poller(source.clone(), vec![]).await;
+    let (from, to) = (date("2026-11-30"), date("2026-12-06"));
+
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::SessionExpired
+    );
+    assert!(poller.is_paused());
+    assert_eq!(poller.pause_reason(), Some(PauseReason::SessionExpired));
+    assert_eq!(messages.try_recv().unwrap(), PollMessage::SessionExpired);
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Paused {
+            reason: PauseReason::SessionExpired
+        }
+    );
+    assert!(messages.try_recv().is_err(), "the expiry is signalled once");
+    assert_eq!(
+        source.calls(),
+        2,
+        "a paused poller makes no further request"
+    );
+    assert!(
+        !poller.window_covered(from, to).unwrap(),
+        "nothing was stored for the failed window"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_browse_fetch_stores_nothing_and_leaves_the_backoff_alone() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Err(SourceError::Transient),
+        Ok(snapshot("2026-11-30", "2026-12-06", vec![])),
+    ]);
+    let (mut poller, mut messages) = baseline_poller(source.clone(), vec![]).await;
+    let (from, to) = (date("2026-11-30"), date("2026-12-06"));
+
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Failed {
+            error: SourceError::Transient
+        }
+    );
+    assert!(!poller.window_covered(from, to).unwrap());
+    assert!(!poller.is_paused());
+    assert!(
+        messages.try_recv().is_err(),
+        "a browse failure is not a scheduled sync failure"
+    );
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Fetched,
+        "the next visit retries"
+    );
 }
 
 async fn wait_for_calls(source: &FakeSource, expected: usize) {

@@ -118,6 +118,21 @@ impl PollOutcome {
     }
 }
 
+/// The result of [`Poller::load_window`], the on-demand fetch behind schedule navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowOutcome {
+    /// Every day of the window was fetched before, so nothing was requested.
+    Covered,
+    /// The uncovered days were fetched and stored, without change events or notifications.
+    Fetched,
+    /// The source answered 401: polling is paused and the session-expired message is sent once.
+    SessionExpired,
+    /// Polling is paused, so nothing was requested.
+    Paused { reason: PauseReason },
+    /// The source failed; the cache is untouched and the backoff schedule is not involved.
+    Failed { error: SourceError },
+}
+
 /// Return the unjittered polling cadence for Danish wall-clock time.
 pub fn base_interval(now: DateTime) -> Duration {
     let hour = now.hour();
@@ -260,17 +275,7 @@ impl<S: ScheduleSource> Poller<S> {
         let (from, to) = fetch_window(now)?;
         let next = match self.source.fetch(from, to).await {
             Ok(snapshot) => snapshot,
-            Err(SourceError::Unauthorized) => {
-                self.pause(PauseReason::SessionExpired);
-                if self.session_expired_emitted {
-                    return Ok(PollOutcome::Paused {
-                        reason: PauseReason::SessionExpired,
-                    });
-                }
-                self.session_expired_emitted = true;
-                Self::emit(self.messages.clone(), PollMessage::SessionExpired).await;
-                return Ok(PollOutcome::SessionExpired);
-            }
+            Err(SourceError::Unauthorized) => return Ok(self.expire_session().await),
             Err(error) => {
                 self.consecutive_failures = self.consecutive_failures.saturating_add(1);
                 let retry_in = backoff(base_interval(now), self.consecutive_failures);
@@ -357,6 +362,78 @@ impl<S: ScheduleSource> Poller<S> {
             .await;
         }
         Ok(outcome)
+    }
+
+    /// Whether every day of the inclusive window was fetched before.
+    pub fn window_covered(&self, from: Date, to: Date) -> Result<bool, CoreError> {
+        Ok(self.uncovered(from, to)?.is_empty())
+    }
+
+    /// Fetches the days of a window that no earlier fetch covered: the on-demand half of
+    /// schedule navigation.
+    ///
+    /// Days a previous fetch already covered are never requested again, so the scheduled window
+    /// is not overwritten behind the diff engine's back. What is fetched is stored as a baseline:
+    /// no change events, no notifications and no change-log entries, because the user browsing an
+    /// old or a distant week is not a schedule change. Failures leave the cache untouched and do
+    /// not touch the backoff schedule; a 401 pauses polling and signals the expiry exactly as a
+    /// scheduled sync does.
+    pub async fn load_window(&mut self, from: Date, to: Date) -> Result<WindowOutcome, CoreError> {
+        if let Some(reason) = self.paused {
+            return Ok(WindowOutcome::Paused { reason });
+        }
+        let gaps = self.uncovered(from, to)?;
+        if gaps.is_empty() {
+            return Ok(WindowOutcome::Covered);
+        }
+        for (gap_from, gap_to) in gaps {
+            let fetched = match self.source.fetch(gap_from, gap_to).await {
+                Ok(snapshot) => snapshot,
+                Err(SourceError::Unauthorized) => {
+                    self.expire_session().await;
+                    return Ok(WindowOutcome::SessionExpired);
+                }
+                Err(error) => {
+                    tracing::debug!(?error, "window fetch failed; the cache is unchanged");
+                    return Ok(WindowOutcome::Failed { error });
+                }
+            };
+            // Homework markers come from the cached work table, as for a scheduled sync that
+            // could not reach the work source.
+            let fetched = merge_homework_flags(fetched, &self.cache.load_homeworks()?);
+            self.cache.save_snapshot(&fetched)?;
+        }
+        Ok(WindowOutcome::Fetched)
+    }
+
+    /// The maximal sub-ranges of the inclusive window that no earlier fetch covered.
+    fn uncovered(&self, from: Date, to: Date) -> Result<Vec<(Date, Date)>, CoreError> {
+        let mut gaps = Vec::new();
+        let mut cursor = from;
+        for (covered_from, covered_to) in self.cache.covered_ranges(from, to)? {
+            if covered_from > cursor {
+                gaps.push((cursor, covered_from.yesterday()?));
+            }
+            if covered_to >= to {
+                return Ok(gaps);
+            }
+            cursor = covered_to.tomorrow()?;
+        }
+        gaps.push((cursor, to));
+        Ok(gaps)
+    }
+
+    /// Pauses on an unauthorized source and signals the expiry once per pause.
+    async fn expire_session(&mut self) -> PollOutcome {
+        self.pause(PauseReason::SessionExpired);
+        if self.session_expired_emitted {
+            return PollOutcome::Paused {
+                reason: PauseReason::SessionExpired,
+            };
+        }
+        self.session_expired_emitted = true;
+        Self::emit(self.messages.clone(), PollMessage::SessionExpired).await;
+        PollOutcome::SessionExpired
     }
 
     /// Run until [`PollCommand::Shutdown`] or command-channel closure.

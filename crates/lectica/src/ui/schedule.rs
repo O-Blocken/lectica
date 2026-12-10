@@ -7,6 +7,7 @@ use super::shell::TOPBAR_H;
 use super::theme::{CURRENT_MIX, Theme, radius, space, ty};
 use super::widgets::{Glyph, badge_sized, dot, glyph, muted_badge_sized};
 use crate::app::{App, Mode};
+use crate::backend::WindowState;
 use crate::i18n::{self, I18n, k, p};
 use crate::timeline::{self, Marks, Placed};
 use jiff::civil::Date;
@@ -233,8 +234,9 @@ pub fn schedule(s: &App, t: &Theme, win: (f32, f32), sidebar_w: f32) -> El {
         Mode::Week => timeline::week_days(s.anchor).to_vec(),
         Mode::Day => vec![s.anchor],
     };
+    let shown = s.view_snapshot();
     let lessons_of = |d: Date| -> Vec<&Lesson> {
-        s.snapshot
+        shown
             .lessons
             .iter()
             .filter(|l| l.time.date() == d)
@@ -261,6 +263,8 @@ pub fn schedule(s: &App, t: &Theme, win: (f32, f32), sidebar_w: f32) -> El {
         .child(
             col()
                 .key("schedule/scroll")
+                // A week being fetched is announced as busy rather than as an empty grid.
+                .busy(s.window_state() == Some(WindowState::Loading))
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
@@ -308,7 +312,7 @@ fn day_headers(s: &App, t: &Theme, days: &[Date], m: &Metrics) -> El {
     for &d in days {
         let is_today = d == today;
         // A published exam on this day gets a small marker next to the date.
-        let exam_subjects = super::absence::exam_subjects_on(tr, &s.snapshot.exams, d);
+        let exam_subjects = super::absence::exam_subjects_on(tr, &s.view_snapshot().exams, d);
         let number = if is_today {
             row()
                 .size(disc, disc)
