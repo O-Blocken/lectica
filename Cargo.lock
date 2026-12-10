@@ -4829,6 +4829,7 @@ dependencies = [
 name = "studica-core"
 version = "0.1.0"
 dependencies = [
+ "html5gum",
  "jiff",
  "proptest",
  "rand",
