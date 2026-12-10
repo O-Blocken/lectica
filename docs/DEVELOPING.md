@@ -90,3 +90,17 @@ cargo test -p fake-studica
 ```
 
 The integration suite in `tools/fake-studica/tests/` drives `mitid_auth::StudicaLogin` (with the real `ReqwestTransport`), `studica_api::auth::OAuthClient`, `studica_api::StudicaClient`, `studica_core::StudicaSource`, the real Teams device-code auth/client and `TeamsSource` against loopback. Teams coverage verifies Entra pending/slow-down/approval, refresh rotation, decline/expiry/Conditional Access, function-key scraping from the synthetic bundle, fixture-backed assignment/homework/absence/grade mapping, a Microsoft `401` becoming `SourceError::MicrosoftUnauthorized`, and a stale-key `403` recovering by rediscovering the bundle key. No Microsoft, Studica or KMD host is contacted by these tests.
+
+# Developer tooling
+
+The Nix dev shell (`nix develop`) provides every tool below. Outside Nix, install them with `cargo install --locked <name>`.
+
+## Tests with `cargo-nextest`
+
+```bash
+cargo nextest run --workspace          # every unit and integration test, one process per test
+cargo nextest run -p studica-core      # one crate
+cargo test --workspace --doc           # doc-tests, which nextest does not run
+```
+
+`cargo test --workspace` keeps working and is what CI-style verification (see `AGENTS.md`) runs. [`.config/nextest.toml`](../.config/nextest.toml) flags a test as slow after 30 s and terminates it after two minutes, which matters for the Rune UI tests in `crates/lectica`; `--profile ci` keeps going after the first failure.
