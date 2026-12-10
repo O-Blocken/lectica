@@ -23,6 +23,7 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+dhat = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 wiremock = { workspace = true }
 
