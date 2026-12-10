@@ -32,6 +32,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Match the MitID initialization and SRP request shapes, and tolerate protocol error responses while replaying the login chain.
 - Distinguish login failures after MitID approval and improve sync-error diagnostics.
 - Center the username input vertically in the sign-in flow.
+- Render homework HTML descriptions as readable plain text instead of showing raw markup under lessons.
 - Close sanitization and verification gaps found during HAR review, including whole-name pseudonymization and JWT-header validation.
 
 ### Security
