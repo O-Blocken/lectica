@@ -5,6 +5,7 @@
 //! the UI flips fields, the backend persists them and applies side effects (autostart
 //! registration, notification muting). Unknown or missing keys fall back to defaults.
 
+use crate::ui::theme::ThemeMode;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::Path;
@@ -80,6 +81,9 @@ pub struct Settings {
     /// Interface language: follow the OS, or one of the catalog locales. Older settings files
     /// without this key load as [`LanguagePref::System`].
     pub language: LanguagePref,
+    /// Light or dark palette, or follow the OS appearance. Older settings files without this key
+    /// load as [`ThemePref::System`].
+    pub theme: ThemePref,
     /// Ask for the fingerprint, face or device credential before showing a saved session
     /// (Android only; the setting is hidden elsewhere). Off until the user turns it on.
     pub biometric_lock: bool,
@@ -87,6 +91,42 @@ pub struct Settings {
     pub school_code: Option<String>,
     /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
     pub student_entity_id: Option<String>,
+}
+
+/// The colour scheme (DESIGN §2). `System` follows the OS's light/dark setting, which on Android
+/// follows the device's dark mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ThemePref {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "light")]
+    Light,
+}
+
+impl ThemePref {
+    pub const ALL: [ThemePref; 3] = [ThemePref::System, ThemePref::Dark, ThemePref::Light];
+
+    /// The palette to draw, given whether the OS currently prefers dark.
+    pub fn resolve(self, system_dark: bool) -> ThemeMode {
+        match self {
+            ThemePref::System if system_dark => ThemeMode::Dark,
+            ThemePref::System => ThemeMode::Light,
+            ThemePref::Dark => ThemeMode::Dark,
+            ThemePref::Light => ThemeMode::Light,
+        }
+    }
+
+    /// The suffix of the option's UI key (`settings/theme/<id>`).
+    pub fn id(self) -> &'static str {
+        match self {
+            ThemePref::System => "system",
+            ThemePref::Dark => "dark",
+            ThemePref::Light => "light",
+        }
+    }
 }
 
 /// The interface language (DESIGN §2a). `System` follows the OS's preferred languages.
@@ -174,6 +214,7 @@ impl Default for Settings {
             // A phone is too narrow for five day columns: Android opens in Day view.
             week_view: !cfg!(target_os = "android"),
             language: LanguagePref::System,
+            theme: ThemePref::System,
             biometric_lock: false,
             school_code: None,
             student_entity_id: None,
@@ -237,6 +278,7 @@ mod tests {
             sidebar_collapsed: true,
             week_view: false,
             language: LanguagePref::Danish,
+            theme: ThemePref::Light,
             biometric_lock: true,
             school_code: Some("<school-code>".to_owned()),
             student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
@@ -307,5 +349,38 @@ mod tests {
             );
             assert_eq!(load(&path), settings);
         }
+    }
+
+    #[test]
+    fn theme_round_trips_and_older_files_load_as_system() {
+        let dir = TestDir::new();
+        let path = dir.settings();
+        std::fs::write(&path, "week_view = false\nlanguage = \"da\"\n").unwrap();
+        assert_eq!(load(&path).theme, ThemePref::System);
+        for (pref, value) in [
+            (ThemePref::System, "system"),
+            (ThemePref::Dark, "dark"),
+            (ThemePref::Light, "light"),
+        ] {
+            let settings = Settings {
+                theme: pref,
+                ..Settings::default()
+            };
+            save(&path, &settings).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.contains(&format!("theme = \"{value}\"")), "{text}");
+            assert_eq!(load(&path), settings);
+        }
+        // An unknown value falls back to the defaults like any damaged file.
+        std::fs::write(&path, "theme = \"sepia\"\n").unwrap();
+        assert_eq!(load(&path), Settings::default());
+    }
+
+    #[test]
+    fn the_preference_resolves_against_the_os() {
+        assert_eq!(ThemePref::System.resolve(true), ThemeMode::Dark);
+        assert_eq!(ThemePref::System.resolve(false), ThemeMode::Light);
+        assert_eq!(ThemePref::Dark.resolve(false), ThemeMode::Dark);
+        assert_eq!(ThemePref::Light.resolve(true), ThemeMode::Light);
     }
 }

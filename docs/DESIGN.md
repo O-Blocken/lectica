@@ -2,7 +2,7 @@
 
 > **Status:** Draft — defines visual language, theme engine, configurable dashboard architecture, shareable configs, and interaction patterns for the Rune desktop client.
 >
-> **Scope:** [`IDEA.md`](IDEA.md) owns the roadmap. v1.0 ships the semantic theme tokens (Dark Mode default), the Schedule, Assignments, Changes and Absence & grades views, the login view, and the tray. Light Mode, the density toggle, community themes, hot-reload, the configurable dashboard, the absence "What-If" simulator and shareable configs are **v1.1+**, and are marked as such below.
+> **Scope:** [`IDEA.md`](IDEA.md) owns the roadmap. v1.0 ships the semantic theme tokens (Dark and Light Mode, following the system by default), the Schedule, Assignments, Changes and Absence & grades views, the login view, and the tray. The density toggle, community themes, hot-reload, the configurable dashboard, the absence "What-If" simulator and shareable configs are **v1.1+**, and are marked as such below.
 
 ## 1. Design Philosophy
 
@@ -22,9 +22,9 @@ All colors, radii, and density values are resolved through semantic tokens in `c
 
 ### Semantic Token Baseline (v1.0)
 
-v1.0 ships Dark Mode only; the Light Mode column is defined now so the token set does not change when it lands in v1.1.
+Dark and Light ship as built-in palettes. Settings > Appearance picks System (follow the OS appearance, which on Android is the device's dark mode), Dark or Light; the default is System. The status colours darken in Light so the amber and its `*_text` siblings keep 4.5:1 on white and on the pale tinted lesson fills (the contrast tests in `theme.rs` cover both palettes); community themes remain v1.1+.
 
-| Token | Role | Dark Mode (Default) | Light Mode (v1.1+) |
+| Token | Role | Dark Mode (Default) | Light Mode |
 | :--- | :--- | :--- | :--- |
 | `bg_base` | Main window background | `#0F1115` | `#F8F9FA` |
 | `bg_surface` | Cards, sidebar, schedule grid | `#161920` | `#FFFFFF` |

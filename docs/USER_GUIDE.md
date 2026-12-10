@@ -70,6 +70,10 @@ Turn **Pause notifications** on in Settings, or choose **Pause Notifications** f
 
 On the desktop, **Settings → Calendar → Save .ics file** writes your schedule to a file that Apple Calendar, Google Calendar, Proton Calendar, Thunderbird and most other calendar apps can import. The file covers this week and the next seven, as far as the app has them in its local cache (it keeps lessons up to 56 days ahead), and holds lessons, exams and school events. Cancelled lessons are included and marked as cancelled. Times use Danish time and follow daylight saving. Each event has a stable id, so importing a newer export into the same calendar updates the events instead of adding them twice; The file contains subject, room, teacher initials and notes, and no name or other personal identifier. The app shows whether the file was saved and how many events it holds. The Android app has no export yet.
 
+### Appearance
+
+Under **Appearance** in Settings, choose **System** to follow your device's light or dark setting (it changes as the device does), or fix the app to **Dark** or **Light**. The change applies immediately and is remembered.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.

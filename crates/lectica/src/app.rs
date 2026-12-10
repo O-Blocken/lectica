@@ -11,7 +11,7 @@ use crate::i18n::{self, I18n};
 use crate::microsoft::MicrosoftSignInError;
 use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
-use crate::settings::{LanguagePref, Settings};
+use crate::settings::{LanguagePref, Settings, ThemePref};
 use crate::timeline;
 use crate::ui::assignments::Filter;
 use crate::ui::date_picker::Picker;
@@ -452,6 +452,12 @@ impl App {
     pub fn set_language(&mut self, language: LanguagePref) {
         self.settings.language = language;
         self.i18n.set_locale(i18n::locale_for(language, &self.i18n));
+    }
+
+    /// Switches between the system-following, dark and light palettes at once; persisted like
+    /// any other setting.
+    pub fn set_theme(&mut self, theme: ThemePref) {
+        self.settings.theme = theme;
     }
 
     /// Adopts loaded preferences: the remembered Week/Day mode and language apply at once.
