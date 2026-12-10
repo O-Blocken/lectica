@@ -455,6 +455,50 @@ fn navigating_beyond_the_scheduled_window_serves_each_week_from_its_own_window()
     assert!(asked(&mut commands).is_empty());
 }
 
+/// A week whose fetch failed must not be described as a known-empty school week.
+#[test]
+fn unavailable_browsed_week_offers_retry_instead_of_claiming_no_lessons() {
+    let mut app = App::fixed_demo();
+    let (connection, mut commands, events) = BackendConnection::test_connection();
+    app.backend = Some(connection);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, view, (1100.0, 720.0), env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    rt.click("period/next");
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    while commands.try_recv().is_ok() {}
+
+    events
+        .try_send(BackendEvent::Window(WindowData {
+            snapshot: studica_core::model::ScheduleSnapshot {
+                from: "2026-12-14".parse().unwrap(),
+                to: "2026-12-20".parse().unwrap(),
+                lessons: Vec::new(),
+                calendar_events: Vec::new(),
+                exams: Vec::new(),
+            },
+            state: WindowState::Unavailable,
+        }))
+        .unwrap();
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    let tree = rt.accessibility_json().to_string();
+    assert!(tree.contains("could not be loaded"), "{tree}");
+    assert!(!tree.contains("no lessons"), "{tree}");
+    assert!(!tree.contains("No lessons"), "{tree}");
+
+    rt.click("schedule/window-retry");
+    let retried = commands.try_recv().is_ok();
+    assert!(retried, "Retry requests the same week again");
+}
+
 /// The calendar popover at the small default window, a 1080p window and the owner's 2048x1152
 /// at 125%: every text whole, the dialog inside the window and beside its button, seven columns
 /// of equal width, and six weeks of seven days in order.

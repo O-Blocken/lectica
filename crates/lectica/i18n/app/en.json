@@ -41,6 +41,8 @@
   "schedule.day_col": "{{day}}: {{lessons}}",
   "schedule.day_col_empty": "{{day}}: no lessons",
   "schedule.no_lessons": "No lessons",
+  "schedule.window_unavailable": "This week could not be loaded. Showing any lessons already saved on this device.",
+  "schedule.retry_window": "Retry",
   "count.lesson.one": "{{count}} lesson",
   "count.lesson.other": "{{count}} lessons",
   "lesson.homework": "Homework",

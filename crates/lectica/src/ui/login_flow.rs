@@ -594,8 +594,9 @@ impl App {
     pub fn open_login(&mut self) {
         self.screen = Screen::Login;
         self.selected = None;
-        // The Microsoft sheet belongs to the signed-in app; a pending sign-in keeps running.
+        // The Microsoft sheet and calendar belong to the signed-in app; a pending sign-in keeps running.
         self.ms.open = false;
+        self.picker.close();
     }
 
     /// Jumps the scripted flow to `step`, through the same entry points real poll results use;

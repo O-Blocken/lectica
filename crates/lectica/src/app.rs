@@ -484,6 +484,12 @@ impl App {
         }
     }
 
+    /// Retries the shown week after a failed browse without changing its cached days.
+    pub fn retry_window(&mut self) {
+        self.requested_window = None;
+        self.ensure_window();
+    }
+
     /// Keeps a served window for its week. Only the window the user is on is drawn; an answer
     /// for any other week (the user moved on) is kept for a later visit and changes nothing on
     /// screen. Returns whether the shown week changed.

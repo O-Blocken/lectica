@@ -41,6 +41,8 @@
   "schedule.day_col": "{{day}}: {{lessons}}",
   "schedule.day_col_empty": "{{day}}: ingen lektioner",
   "schedule.no_lessons": "Ingen lektioner",
+  "schedule.window_unavailable": "Ugen kunne ikke hentes. Viser de lektioner, der allerede er gemt på enheden.",
+  "schedule.retry_window": "Prøv igen",
   "count.lesson.one": "{{count}} lektion",
   "count.lesson.other": "{{count}} lektioner",
   "lesson.homework": "Lektier",

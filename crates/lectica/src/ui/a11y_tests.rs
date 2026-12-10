@@ -1064,6 +1064,16 @@ fn the_calendar_is_a_named_modal_dialog_with_a_weekday_labelled_month_grid() {
             "Sunday"
         ]
     );
+    let mut grid_nodes = Vec::new();
+    walk(node(&t, "picker/grid"), &mut grid_nodes);
+    assert_eq!(
+        grid_nodes
+            .iter()
+            .filter(|node| role(node) == "column-header")
+            .count(),
+        7,
+        "the grid owns its seven column headers"
+    );
     let cells: Vec<_> = all.iter().filter(|n| role(n) == "grid-cell").collect();
     assert_eq!(cells.len(), 42, "six weeks of seven days");
     // Today carries its own word, in the same form the schedule names a day.
@@ -1283,6 +1293,17 @@ fn day_mode_picks_the_exact_school_day_and_a_weekend_means_the_next_monday() {
     assert_eq!(rt.state.anchor.to_string(), "2026-12-14");
     // The mode survives a pick.
     assert_eq!(rt.state.mode, Mode::Day);
+}
+
+#[test]
+fn opening_login_closes_the_calendar() {
+    let mut rt = runtime_for(scenes::week);
+    open_picker(&mut rt);
+    assert!(rt.state.picker.open);
+    rt.state.open_login();
+    assert!(!rt.state.picker.open);
+    settle(&mut rt);
+    assert!(node_by_key(&rt.accessibility_json(), "picker").is_none());
 }
 
 #[test]

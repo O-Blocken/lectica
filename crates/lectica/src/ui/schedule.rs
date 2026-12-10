@@ -5,7 +5,7 @@
 
 use super::shell::TOPBAR_H;
 use super::theme::{CURRENT_MIX, Theme, radius, space, ty};
-use super::widgets::{Glyph, badge_sized, dot, glyph, muted_badge_sized};
+use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized};
 use crate::app::{App, Mode};
 use crate::backend::WindowState;
 use crate::i18n::{self, I18n, k, p};
@@ -246,7 +246,7 @@ pub fn schedule(s: &App, t: &Theme, win: (f32, f32), sidebar_w: f32) -> El {
     let events = s.events();
     let m = Metrics::new(win, sidebar_w, days.len(), h1 - h0, s.mode == Mode::Day);
 
-    col()
+    let mut root = col()
         .key("schedule")
         .w_full()
         .h_full()
@@ -259,19 +259,56 @@ pub fn schedule(s: &App, t: &Theme, win: (f32, f32), sidebar_w: f32) -> El {
                 .justify_center()
                 .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle)
                 .child(framed(&m, day_headers(s, t, &days, &m))),
+        );
+    if s.window_state() == Some(WindowState::Unavailable) {
+        root = root.child(unavailable_banner(s, t));
+    }
+    root.child(
+        col()
+            .key("schedule/scroll")
+            // A week being fetched is announced as busy rather than as an empty grid.
+            .busy(s.window_state() == Some(WindowState::Loading))
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .child(framed(
+                &m,
+                grid(s, t, &days, (h0, h1), &events, &lessons_of, &m),
+            )),
+    )
+}
+
+/// A failed browse keeps any cached lessons but never claims that the unknown days are empty.
+fn unavailable_banner(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
+    let message = i18n::t(tr, k::SCHEDULE_WINDOW_UNAVAILABLE);
+    row()
+        .key("schedule/window-unavailable")
+        .role("alert")
+        .label(&message)
+        .w_full()
+        .padding(space::S3)
+        .gap(space::S3)
+        .center_y()
+        .fill(t.status_changed.alpha(0.08))
+        .border_sides([0.0, 0.0, 0.0, 1.0], t.status_changed)
+        .child(
+            text(message)
+                .grow(1.0)
+                .min_w(0.0)
+                .font(ty::sm(550.0))
+                .color(t.status_changed_text)
+                .wrap(),
         )
         .child(
-            col()
-                .key("schedule/scroll")
-                // A week being fetched is announced as busy rather than as an empty grid.
-                .busy(s.window_state() == Some(WindowState::Loading))
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(framed(
-                    &m,
-                    grid(s, t, &days, (h0, h1), &events, &lessons_of, &m),
-                )),
+            button(
+                t,
+                "schedule/window-retry",
+                &i18n::t(tr, k::SCHEDULE_RETRY_WINDOW),
+                ButtonKind::Ghost,
+            )
+            .border(1.0, t.border_subtle)
+            .on_press(|s: &mut App| s.retry_window()),
         )
 }
 
@@ -397,6 +434,7 @@ fn grid<'a>(
     m: &Metrics,
 ) -> El {
     let tr = s.tr();
+    let unavailable = s.window_state() == Some(WindowState::Unavailable);
     let total = (h1 - h0) as f32 * m.hour_h + PAD_Y * 2.0;
     let now_min = timeline::minute_of_day(s.now);
     let show_now = days.contains(&s.now.date()) && now_min >= h0 * 60 && now_min <= h1 * 60;
@@ -465,10 +503,12 @@ fn grid<'a>(
         }
         let lessons = lessons_of(d);
         let name = day_label(tr, d, d == s.now.date());
-        column = if lessons.is_empty() {
+        column = if lessons.is_empty() && !unavailable {
             column
                 .role("group")
                 .label(i18n::fmt(tr, k::SCHEDULE_DAY_COL_EMPTY, &[("day", &name)]))
+        } else if lessons.is_empty() {
+            column.role("group").label(name)
         } else {
             let count = i18n::count(tr, p::COUNT_LESSON, lessons.len() as u64, &[]);
             column.role("list").label(i18n::fmt(
@@ -477,7 +517,7 @@ fn grid<'a>(
                 &[("day", &name), ("lessons", &count)],
             ))
         };
-        if lessons.is_empty() && m.detailed {
+        if lessons.is_empty() && m.detailed && !unavailable {
             column = column.child(
                 col()
                     .a11y_hidden()

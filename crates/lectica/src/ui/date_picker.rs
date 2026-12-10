@@ -238,7 +238,8 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
         .role("grid")
         .label(title)
         .w_full()
-        .on_key(grid_key);
+        .on_key(grid_key)
+        .child(weekdays);
     for (index, week) in weeks.iter().enumerate() {
         let mut line = row().key(format!("picker/week/{index}")).role("row");
         for &date in week {
@@ -261,7 +262,6 @@ pub fn popover(s: &App, t: &Theme) -> Option<El> {
         .border(1.0, t.border_subtle)
         .shadow(0.0, 16.0, rune::Color::BLACK.alpha(0.45))
         .child(header)
-        .child(weekdays)
         .child(grid);
     Some(panel.anchored(TRIGGER_KEY, Side::Bottom, Align::End, 6.0))
 }
