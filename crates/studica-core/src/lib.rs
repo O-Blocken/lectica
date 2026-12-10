@@ -14,6 +14,7 @@ pub mod notify;
 pub mod poller;
 pub mod studica_source;
 pub mod teams_source;
+pub mod whatif;
 
 pub use alerts::{
     Alert, AlertOptions, DeadlineItem, DeadlineKind, DeadlineStage, NewGrade, WeeklyPreview,
