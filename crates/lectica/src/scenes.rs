@@ -16,10 +16,11 @@ fn base(s: &mut App) {
     // Headless renders can force the language deterministically:
     // `LECTICA_LANG=da cargo run -p lectica -- --snap out.png --scene week`. Without it every
     // scene stays English, so existing snapshot comparisons keep their meaning.
-    match std::env::var("LECTICA_LANG").as_deref() {
-        Ok("da") => s.set_language(LanguagePref::Danish),
-        Ok("en") => s.set_language(LanguagePref::English),
-        _ => {}
+    if let Some(pref) = std::env::var("LECTICA_LANG")
+        .ok()
+        .and_then(|id| LanguagePref::from_id(&id))
+    {
+        s.set_language(pref);
     }
 }
 

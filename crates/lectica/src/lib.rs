@@ -123,7 +123,14 @@ fn run_native() {
     };
     #[cfg(target_os = "android")]
     let app = rune::App::new(spec()).on_quit(on_quit);
-    let app = app.on_focus(lock::on_focus);
+    // Arabic, Urdu and Persian: prefer fonts that shape the script (Noto on Linux, the
+    // system's own elsewhere) over a last-resort font that would draw unjoined letters.
+    let app = app
+        .script_fallback(
+            *b"Arab",
+            "Noto Sans Arabic, Noto Naskh Arabic, Segoe UI, Geeza Pro",
+        )
+        .on_focus(lock::on_focus);
     let handle = app.handle();
     #[cfg(not(target_os = "android"))]
     let tray = match TrayController::new(handle.clone()) {

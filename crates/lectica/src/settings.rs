@@ -92,6 +92,58 @@ pub enum LanguagePref {
     Danish,
     #[serde(rename = "en")]
     English,
+    #[serde(rename = "ar")]
+    Arabic,
+    #[serde(rename = "uk")]
+    Ukrainian,
+    #[serde(rename = "tr")]
+    Turkish,
+    #[serde(rename = "pl")]
+    Polish,
+    #[serde(rename = "so")]
+    Somali,
+    #[serde(rename = "ur")]
+    Urdu,
+    #[serde(rename = "fa")]
+    Persian,
+}
+
+impl LanguagePref {
+    /// Every explicit language, in no particular order (the picker follows `locales.json`).
+    pub const LANGUAGES: [LanguagePref; 9] = [
+        LanguagePref::Danish,
+        LanguagePref::English,
+        LanguagePref::Arabic,
+        LanguagePref::Ukrainian,
+        LanguagePref::Turkish,
+        LanguagePref::Polish,
+        LanguagePref::Somali,
+        LanguagePref::Urdu,
+        LanguagePref::Persian,
+    ];
+
+    /// The catalog locale id (`locales.json`) this preference picks; `None` for `System`.
+    pub fn id(self) -> Option<&'static str> {
+        Some(match self {
+            LanguagePref::System => return None,
+            LanguagePref::Danish => "da",
+            LanguagePref::English => "en",
+            LanguagePref::Arabic => "ar",
+            LanguagePref::Ukrainian => "uk",
+            LanguagePref::Turkish => "tr",
+            LanguagePref::Polish => "pl",
+            LanguagePref::Somali => "so",
+            LanguagePref::Urdu => "ur",
+            LanguagePref::Persian => "fa",
+        })
+    }
+
+    /// The preference for catalog locale `id`.
+    pub fn from_id(id: &str) -> Option<LanguagePref> {
+        LanguagePref::LANGUAGES
+            .into_iter()
+            .find(|pref| pref.id() == Some(id))
+    }
 }
 
 impl Settings {
@@ -209,6 +261,13 @@ mod tests {
             (LanguagePref::System, "system"),
             (LanguagePref::Danish, "da"),
             (LanguagePref::English, "en"),
+            (LanguagePref::Arabic, "ar"),
+            (LanguagePref::Ukrainian, "uk"),
+            (LanguagePref::Turkish, "tr"),
+            (LanguagePref::Polish, "pl"),
+            (LanguagePref::Somali, "so"),
+            (LanguagePref::Urdu, "ur"),
+            (LanguagePref::Persian, "fa"),
         ] {
             let settings = Settings {
                 language: pref,

@@ -1160,7 +1160,9 @@ impl App {
                 if self.view != View::Schedule || self.selected.is_some() {
                     return false;
                 }
-                self.step(if ev.key == Key::Left { -1 } else { 1 });
+                // Time runs with the reading direction: Left is the next period in Arabic.
+                let back = (ev.key == Key::Left) != i18n::is_rtl(&self.i18n);
+                self.step(if back { -1 } else { 1 });
                 true
             }
             Key::Text(text) if plain => {

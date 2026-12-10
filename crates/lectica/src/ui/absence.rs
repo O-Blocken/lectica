@@ -471,7 +471,7 @@ impl Metrics {
             stat_px,
             disc,
             grade_px,
-            col_badge: (92.0 * wide).round(),
+            col_badge: (104.0 * wide).round(),
             col_percent: (60.0 * wide).round(),
             col_hours: (92.0 * wide).round(),
             col_regs: (104.0 * wide).round(),
