@@ -30,8 +30,12 @@ scripts/android.sh run   [--release] [--abi x86_64|arm64-v8a]   # build, install
 
 The default ABI is `x86_64` (the emulator); use `--abi arm64-v8a` for a phone. The APK lands in
 `target/android/<abi>/<debug|release>/lectica-<abi>.apk`. Debug and release builds are signed with
-a local key in `target/android/debug.keystore`, created on first use and kept, so reinstalls
-update the app in place. A store release needs its own signing key.
+one debug key per user, `~/.android/lectica-debug.keystore` (override with
+`LECTICA_DEBUG_KEYSTORE`), created on first use and shared by every checkout and worktree, so a
+build from any branch updates the installed app in place with `adb install -r`. With different
+keys Android refuses the update, and the only way past that is an uninstall, which deletes the
+app's data and its saved sign-in; never uninstall an app that holds a real account. A store
+release needs its own signing key.
 
 The script builds `liblectica_android.so` with the NDK's clang for API 26, compiles Rune's Kotlin
 host (found through `cargo metadata`), `dk.lectica.app` and the vendored verifier class together,

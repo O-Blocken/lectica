@@ -138,9 +138,13 @@ cp "$SO_PATH" "$OUT/apk/lib/$ABI/$SO_NAME"
 (cd "$OUT/apk" && zip -q -r "$OUT/unaligned.apk" classes.dex "lib/$ABI/$SO_NAME")
 "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 
-# A per-checkout debug key, kept between builds so `adb install -r` can update in place.
-KEYSTORE="$ROOT/target/android/debug.keystore"
+# One debug key per user, shared by every checkout and worktree (as Gradle's
+# ~/.android/debug.keystore is): a build from another branch must still update the installed
+# app in place with `adb install -r`. A different key would make Android refuse the update, and
+# the only way past that is an uninstall, which deletes the app's data and saved sign-in.
+KEYSTORE="${LECTICA_DEBUG_KEYSTORE:-$HOME/.android/lectica-debug.keystore}"
 if [ ! -f "$KEYSTORE" ]; then
+  mkdir -p "$(dirname "$KEYSTORE")"
   keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
     -storepass android -keypass android -alias androiddebugkey \
     -keyalg RSA -keysize 2048 -validity 10000 \
