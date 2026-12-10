@@ -44,6 +44,11 @@ async fn mount_teams(server: &MockServer) {
 
 /// The assignment/homework half of the surface; tests supply their own statistics response.
 async fn mount_teams_core(server: &MockServer) {
+    mount_teams_core_with_calendars(server, CALENDARS).await;
+}
+
+/// The same surface with a synthetic CalandersFunction body, for mapping edge cases.
+async fn mount_teams_core_with_calendars(server: &MockServer, calendars: &str) {
     Mock::given(method("GET"))
         .and(path("/index.html"))
         .respond_with(ResponseTemplate::new(200).set_body_string(INDEX_HTML.to_owned()))
@@ -70,7 +75,7 @@ async fn mount_teams_core(server: &MockServer) {
     Mock::given(method("POST"))
         .and(path("/api/CalandersFunction"))
         .and(body_string_contains("LessonsByPaging"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(CALENDARS.to_owned()))
+        .respond_with(ResponseTemplate::new(200).set_body_string(calendars.to_owned()))
         .mount(server)
         .await;
 }
@@ -527,4 +532,97 @@ async fn statistics_response_tolerates_missing_null_and_unknown_fields() {
         statistics.grades[1].grade_label, "",
         "a missing label stays empty"
     );
+}
+
+/// A synthetic CalandersFunction body with one plain-language or HTML description per entry.
+fn calendars_with_descriptions(descriptions: &[&str]) -> String {
+    let homeworks: Vec<serde_json::Value> = descriptions
+        .iter()
+        .enumerate()
+        .map(|(index, description)| {
+            serde_json::json!({
+                "id": format!("homework-{index}"),
+                "LessonEventId": format!("lesson-{index}"),
+                "lessonDue": "2026-12-10T08:00:00Z",
+                "isCompletedHomework": false,
+                "description": description
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "ClassesWithHomeWorks": [{
+            "id": "class-1",
+            "displayName": "Synthetic class",
+            "HomeWorks": homeworks
+        }],
+        "EventCount": []
+    })
+    .to_string()
+}
+
+/// Issue #15: Teams sends homework descriptions as HTML. The mapping boundary must hand the
+/// domain (and therefore the cache and every view) readable plain text, never markup.
+#[tokio::test]
+async fn homework_descriptions_are_mapped_to_readable_plain_text() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "<p>Læs <strong>kapitel 3</strong> og svar på &oslash;velserne.</p>",
+            "Læs kapitel 3 og svar på øvelserne.",
+        ),
+        (
+            "<p>Første afsnit</p>\n<p>Andet afsnit</p>",
+            "Første afsnit\nAndet afsnit",
+        ),
+        (
+            "<ul><li>Første punkt</li><li>Andet punkt</li></ul>",
+            "- Første punkt\n- Andet punkt",
+        ),
+        (
+            "Se <a href=\"https://example.invalid/side\">denne side</a> for &aelig;ldre noter.",
+            "Se denne side for ældre noter.",
+        ),
+        (
+            "<p>Linje et<br>Linje to</p><script>var skjult = \"<b>hemmelig</b>\";</script><style>p { color: red }</style>",
+            "Linje et\nLinje to",
+        ),
+        (
+            "<p>Uafsluttet <b>fed tekst<p>Nyt afsnit",
+            "Uafsluttet fed tekst\nNyt afsnit",
+        ),
+        (
+            "Læs kapitel 3 og lav opgave 4.",
+            "Læs kapitel 3 og lav opgave 4.",
+        ),
+    ];
+    let server = MockServer::start().await;
+    let descriptions: Vec<&str> = cases.iter().map(|(html, _)| *html).collect();
+    mount_teams_core_with_calendars(&server, &calendars_with_descriptions(&descriptions)).await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentStatisticalAnalytics"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(statistics_with_absences(serde_json::json!([]))),
+        )
+        .mount(&server)
+        .await;
+    let update = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect("work update");
+    assert_eq!(update.homework.len(), cases.len());
+    for ((html, expected), mapped) in cases.iter().zip(&update.homework) {
+        assert_eq!(mapped.text, *expected, "input: {html}");
+        assert!(
+            !mapped.text.contains('<') && !mapped.text.contains('>'),
+            "markup reached the domain text: {:?}",
+            mapped.text
+        );
+        assert!(
+            !mapped.text.contains("href")
+                && !mapped.text.contains("hemmelig")
+                && !mapped.text.contains("color"),
+            "attributes or script/style content reached the domain text: {:?}",
+            mapped.text
+        );
+    }
 }

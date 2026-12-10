@@ -347,7 +347,7 @@ fn map_homeworks(class: &ClassWithHomeworks, out: &mut Vec<Homework>) {
         out.push(Homework {
             id: HomeworkId(id),
             class_name: class.display_name.clone(),
-            text: entry.description.clone(),
+            text: crate::html::to_plain_text(&entry.description),
             completed: entry.is_completed_homework,
             lesson_id: entry
                 .lesson_event_id

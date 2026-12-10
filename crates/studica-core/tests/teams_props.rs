@@ -227,3 +227,61 @@ proptest! {
         });
     }
 }
+
+/// One synthetic fragment of the descriptions Teams sends: readable words, markup and entities.
+fn description_chunk() -> impl Strategy<Value = &'static str> {
+    prop_oneof![
+        Just("<p>"),
+        Just("</p>"),
+        Just("<br>"),
+        Just("<br/>"),
+        Just("<ul>"),
+        Just("</ul>"),
+        Just("<li>"),
+        Just("</li>"),
+        Just("<strong>"),
+        Just("</strong>"),
+        Just("<em>"),
+        Just("</em>"),
+        Just("<a href=\"https://example.invalid/x\">"),
+        Just("</a>"),
+        Just("<script>hemmelig()</script>"),
+        Just("<style>.x { color: red }</style>"),
+        Just("<!-- skjult -->"),
+        Just("&amp;"),
+        Just("&oslash;"),
+        Just("&nbsp;"),
+        Just("Første"),
+        Just("Andet"),
+        Just(" tekst "),
+        Just("Læs"),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Issue #15: whatever mix of tags, attributes, entities and dropped content the wire
+    /// carries, the converted description is readable text with no markup left in it.
+    #[test]
+    fn plain_text_conversion_never_lets_markup_through(chunks in prop::collection::vec(description_chunk(), 0..32)) {
+        let html = chunks.concat();
+        let text = studica_core::html::to_plain_text(&html);
+        prop_assert!(!text.contains('<'), "markup in {:?} from {:?}", text, html);
+        prop_assert!(!text.contains('>'), "markup in {:?} from {:?}", text, html);
+        prop_assert!(!text.contains("href"), "attribute in {:?} from {:?}", text, html);
+        prop_assert!(!text.contains("hemmelig"), "script content in {:?} from {:?}", text, html);
+        prop_assert!(!text.contains("color"), "style content in {:?} from {:?}", text, html);
+    }
+
+    /// Whatever the converter emits is whitespace-normalised: single spaces, no blank lines and
+    /// no surrounding whitespace, so views and the cache see one stable shape.
+    #[test]
+    fn plain_text_conversion_normalises_whitespace(body in "[a-zA-Z0-9 .,;:!?<>&=/\n\tæøåÆØÅ-]{0,160}") {
+        let text = studica_core::html::to_plain_text(&body);
+        prop_assert!(!text.contains("  "), "double space in {:?} from {:?}", text, body);
+        prop_assert!(!text.contains(char::from(13u8)), "carriage return in {:?} from {:?}", text, body);
+        prop_assert!(!text.contains("\n\n"), "blank line in {:?} from {:?}", text, body);
+        prop_assert!(text == text.trim(), "untrimmed {:?} from {:?}", text, body);
+    }
+}
