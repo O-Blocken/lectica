@@ -24,6 +24,8 @@ use std::time::Duration;
 pub const WAKE: WakeKey = WakeKey::new(0x4d);
 /// Width of the sheet's card.
 pub const SHEET_W: f32 = 480.0;
+/// Height of a phone's buttons: Android's 48 dp touch target.
+const PHONE_BUTTON_H: f32 = 48.0;
 
 /// What the open sheet shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,19 +159,22 @@ pub fn error_texts(tr: &I18n, error: MicrosoftSignInError) -> (String, String) {
     (i18n::t(tr, title), i18n::t(tr, body))
 }
 
-/// The dimmed backdrop plus the dialog, or nothing when the sheet is closed.
-pub fn sheet(s: &App, t: &Theme) -> Option<El> {
+/// The dimmed backdrop plus the dialog, or nothing when the sheet is closed. `phone`: the phone
+/// layout, where it is a full-screen dialog with 48 dp buttons that fill the width.
+pub fn sheet(s: &App, t: &Theme, phone: bool) -> Option<El> {
     let phase = s.ms_phase()?;
     let tr = s.tr();
     let body = match phase {
-        Phase::Starting => starting(tr, t),
-        Phase::Code => code_steps(s, t),
-        Phase::Connected => connected(tr, t),
-        Phase::Failed(error) => failed(tr, t, error),
+        Phase::Starting => starting(tr, t, phone),
+        Phase::Code => code_steps(s, t, phone),
+        Phase::Connected => connected(tr, t, phone),
+        Phase::Failed(error) => failed(tr, t, error, phone),
     };
 
+    let close_size = if phone { PHONE_BUTTON_H } else { 32.0 };
     let header = row()
         .gap(space::S3)
+        .center_y()
         .child(
             row()
                 .size(36.0, 36.0)
@@ -191,10 +196,16 @@ pub fn sheet(s: &App, t: &Theme) -> Option<El> {
                 .min_w(0.0),
         )
         .child(
-            icon_button(t, "ms/close", &i18n::t(tr, k::MS_CLOSE), Glyph::Close, 32.0)
-                .min_w(32.0)
-                .min_h(32.0)
-                .on_press(|s: &mut App| s.dismiss_microsoft_panel()),
+            icon_button(
+                t,
+                "ms/close",
+                &i18n::t(tr, k::MS_CLOSE),
+                Glyph::Close,
+                close_size,
+            )
+            .min_w(close_size)
+            .min_h(close_size)
+            .on_press(|s: &mut App| s.dismiss_microsoft_panel()),
         );
 
     let why = text(i18n::t(tr, k::MS_WHY))
@@ -203,6 +214,9 @@ pub fn sheet(s: &App, t: &Theme) -> Option<El> {
         .color(t.text_secondary)
         .wrap();
 
+    if phone {
+        return Some(phone_dialog(s, t, header, why, body));
+    }
     let card = col()
         .key("ms")
         .role("dialog")
@@ -249,7 +263,52 @@ pub fn sheet(s: &App, t: &Theme) -> Option<El> {
     )
 }
 
-fn starting(tr: &I18n, t: &Theme) -> El {
+/// The phone's dialog: the whole screen, the title bar fixed on top and the steps scrolling
+/// under it, so a short screen or a large text size never pushes the close button out of reach.
+fn phone_dialog(s: &App, t: &Theme, header: El, why: El, body: El) -> El {
+    let tr = s.tr();
+    el().key("ms/overlay")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .child(
+            col()
+                .key("ms")
+                .role("dialog")
+                .label(i18n::t(tr, k::MS_DIALOG_LABEL))
+                .description(i18n::t(tr, k::MS_WHY))
+                .modal(true, |s: &mut App| s.dismiss_microsoft_panel())
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .fill(t.bg_surface)
+                .child(
+                    col()
+                        .w_full()
+                        .px(space::S4)
+                        .pt(space::S3)
+                        .pb(space::S2)
+                        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+                        .child(header),
+                )
+                .child(
+                    col()
+                        .key("ms/scroll")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(
+                            col()
+                                .w_full()
+                                .px(space::S4)
+                                .py(space::S4)
+                                .gap(space::S4)
+                                .child(why)
+                                .child(rule(t))
+                                .child(body),
+                        ),
+                ),
+        )
+}
+
+fn starting(tr: &I18n, t: &Theme, phone: bool) -> El {
     col()
         .gap(space::S4)
         .child(
@@ -261,10 +320,10 @@ fn starting(tr: &I18n, t: &Theme) -> El {
                 .color(t.text_primary)
                 .wrap(),
         )
-        .child(footer(t).child(cancel_button(t, tr)))
+        .child(footer(phone).child(cancel_button(t, tr, phone)))
 }
 
-fn code_steps(s: &App, t: &Theme) -> El {
+fn code_steps(s: &App, t: &Theme, phone: bool) -> El {
     let tr = s.tr();
     let MicrosoftStatus::AwaitingCode {
         user_code,
@@ -291,20 +350,28 @@ fn code_steps(s: &App, t: &Theme) -> El {
     )
     .default_button()
     .on_press_tx(move |s: &mut App, tx: &mut Tx| s.ms_open_page(&uri, tx));
+    let open = if phone { open.h(PHONE_BUTTON_H) } else { open };
     // The button, then the address in full (selectable, wrapping) so it can be typed by hand.
-    let mut page = col().gap(space::S2).child(row().child(open)).child(
-        text(verification_uri.clone())
-            .key("ms/url")
-            .label(format!(
-                "{}: {}",
-                i18n::t(tr, k::MS_URL_LABEL),
-                verification_uri
-            ))
-            .selectable(true)
-            .font(ty::sm(500.0))
-            .color(t.text_secondary)
-            .wrap(),
-    );
+    let mut page = col()
+        .gap(space::S2)
+        .child(if phone {
+            col().child(open)
+        } else {
+            row().child(open)
+        })
+        .child(
+            text(verification_uri.clone())
+                .key("ms/url")
+                .label(format!(
+                    "{}: {}",
+                    i18n::t(tr, k::MS_URL_LABEL),
+                    verification_uri
+                ))
+                .selectable(true)
+                .font(ty::sm(500.0))
+                .color(t.text_secondary)
+                .wrap(),
+        );
     if s.ms.open_failed {
         page = page.child(
             text(i18n::t(tr, k::MS_OPEN_FAILED))
@@ -341,13 +408,17 @@ fn code_steps(s: &App, t: &Theme) -> El {
     })
     .border(1.0, t.border_subtle)
     .on_press_tx(move |s: &mut App, tx: &mut Tx| s.ms_copy_code(&code_text, tx));
-    let code = row()
+    // On a phone the copy button sits under the code, as wide as the box, so neither is squeezed.
+    let (code_box, copy) = if phone {
+        (col().gap(space::S3), phone_wide(copy, true))
+    } else {
+        (row().gap(space::S3).center_y(), copy)
+    };
+    let code = code_box
         .key("ms/code-box")
         .w_full()
         .px(space::S4)
         .py(space::S3)
-        .gap(space::S3)
-        .center_y()
         .radius(radius::LG)
         .fill(t.bg_base)
         .border(1.0, t.border_subtle)
@@ -396,7 +467,7 @@ fn code_steps(s: &App, t: &Theme) -> El {
                 .wrap(),
         ))
         .child(
-            footer(t)
+            footer(phone)
                 .child(
                     text(i18n::t(tr, k::MS_WAITING))
                         .key("ms/waiting")
@@ -408,11 +479,11 @@ fn code_steps(s: &App, t: &Theme) -> El {
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .child(cancel_button(t, tr)),
+                .child(cancel_button(t, tr, phone)),
         )
 }
 
-fn connected(tr: &I18n, t: &Theme) -> El {
+fn connected(tr: &I18n, t: &Theme, phone: bool) -> El {
     col()
         .gap(space::S4)
         .child(
@@ -449,18 +520,19 @@ fn connected(tr: &I18n, t: &Theme) -> El {
                 ),
         )
         .child(
-            footer(t).child(
+            footer(phone).child(phone_wide(
                 button(t, "ms/done", &i18n::t(tr, k::MS_DONE), ButtonKind::Primary)
                     .default_button()
                     .on_press(|s: &mut App| s.dismiss_microsoft_panel()),
-            ),
+                phone,
+            )),
         )
 }
 
-fn failed(tr: &I18n, t: &Theme, error: MicrosoftSignInError) -> El {
+fn failed(tr: &I18n, t: &Theme, error: MicrosoftSignInError, phone: bool) -> El {
     let (title, body) = error_texts(tr, error);
     let banner = t.bg_surface.mix(t.status_cancelled, 0.12);
-    let mut buttons = footer(t).child(
+    let mut buttons = footer(phone).child(phone_wide(
         button(
             t,
             "ms/dismiss",
@@ -469,9 +541,10 @@ fn failed(tr: &I18n, t: &Theme, error: MicrosoftSignInError) -> El {
         )
         .border(1.0, t.border_subtle)
         .on_press(|s: &mut App| s.dismiss_microsoft_panel()),
-    );
+        phone,
+    ));
     if retryable(error) {
-        buttons = buttons.child(
+        buttons = buttons.child(phone_wide(
             button(
                 t,
                 "ms/retry",
@@ -480,7 +553,8 @@ fn failed(tr: &I18n, t: &Theme, error: MicrosoftSignInError) -> El {
             )
             .default_button()
             .on_press(|s: &mut App| s.connect_microsoft()),
-        );
+            phone,
+        ));
     }
     col()
         .gap(space::S4)
@@ -546,8 +620,21 @@ fn step(t: &Theme, n: u32, title: &str, key: &str, content: El) -> El {
         )
 }
 
-/// The bottom row of a sheet: content on the left, actions pushed right.
-fn footer(_t: &Theme) -> El {
+/// On a phone a button is 48 dp tall and as wide as the screen.
+fn phone_wide(button: El, phone: bool) -> El {
+    if phone {
+        button.h(PHONE_BUTTON_H).w_full()
+    } else {
+        button
+    }
+}
+
+/// The bottom row of a sheet: content on the left, actions pushed right. On a phone the actions
+/// stack, each full width, the primary one last under the thumb.
+fn footer(phone: bool) -> El {
+    if phone {
+        return col().w_full().gap(space::S3).pt(space::S2);
+    }
     row()
         .w_full()
         .gap(space::S3)
@@ -556,13 +643,16 @@ fn footer(_t: &Theme) -> El {
         .pt(space::S2)
 }
 
-fn cancel_button(t: &Theme, tr: &I18n) -> El {
-    button(
-        t,
-        "ms/cancel",
-        &i18n::t(tr, k::MS_CANCEL),
-        ButtonKind::Ghost,
+fn cancel_button(t: &Theme, tr: &I18n, phone: bool) -> El {
+    phone_wide(
+        button(
+            t,
+            "ms/cancel",
+            &i18n::t(tr, k::MS_CANCEL),
+            ButtonKind::Ghost,
+        )
+        .border(1.0, t.border_subtle)
+        .on_press(|s: &mut App| s.cancel_microsoft_panel()),
+        phone,
     )
-    .border(1.0, t.border_subtle)
-    .on_press(|s: &mut App| s.cancel_microsoft_panel())
 }
