@@ -101,6 +101,20 @@ fn unchanged_poll_cycle_stays_within_its_allocation_budget() {
     let blocks = after.total_blocks - before.total_blocks;
     let bytes = after.total_bytes - before.total_bytes;
     println!("unchanged poll cycle: {blocks} allocations, {bytes} bytes");
+
+    // For reference only: what a poll that did find changes pays to load the previous window
+    // and what cloning that snapshot (as every snapshot handed to the UI is) costs.
+    let before = dhat::HeapStats::get();
+    let loaded = poller.cache().load_snapshot(from, to).expect("load");
+    let mid = dhat::HeapStats::get();
+    let copy = loaded.clone();
+    let end = dhat::HeapStats::get();
+    println!(
+        "load_snapshot of {} lessons: {} allocations; clone: {} allocations",
+        copy.lessons.len(),
+        mid.total_blocks - before.total_blocks,
+        end.total_blocks - mid.total_blocks
+    );
     dhat::assert!(blocks <= BUDGET_BLOCKS, "{blocks} allocations");
     dhat::assert!(bytes <= BUDGET_BYTES, "{bytes} bytes allocated");
 }
