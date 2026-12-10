@@ -5,12 +5,12 @@
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{
-    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented, toggle_row,
+    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented_keyed, toggle_row,
 };
 use crate::app::{App, MicrosoftStatus, Mode, Session};
 use crate::i18n::{self, I18n, k};
 use crate::settings::LanguagePref;
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Direction, El, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
 
@@ -129,46 +129,41 @@ fn section(t: &Theme, key: &str, title: &str, rows: Vec<El>) -> El {
         .child(card)
 }
 
-/// System / Dansk / English: a one-Tab-stop radio group that applies the language at once.
-/// The language names come from the catalog locales in their own language. On a narrow window
-/// (a phone) the options go under the description instead of squeezing it.
+/// System, then every catalog language in its own name (`locales.json` order): a one-Tab-stop
+/// radio group that applies the language at once. The options sit under the description and
+/// wrap onto more lines as the window narrows.
 fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
-    let options = [
-        (
-            LanguagePref::System,
-            "settings/language/system",
-            i18n::t(tr, k::SETTINGS_LANGUAGE_SYSTEM),
-        ),
-        (
-            LanguagePref::Danish,
-            "settings/language/da",
-            i18n::locale_label(tr, "da").to_owned(),
-        ),
-        (
-            LanguagePref::English,
-            "settings/language/en",
-            i18n::locale_label(tr, "en").to_owned(),
-        ),
-    ];
+    let options = std::iter::once((
+        LanguagePref::System,
+        "settings/language/system".to_owned(),
+        i18n::t(tr, k::SETTINGS_LANGUAGE_SYSTEM),
+    ))
+    .chain(tr.locales().iter().filter_map(|info| {
+        let pref = LanguagePref::from_id(info.id())?;
+        Some((
+            pref,
+            format!("settings/language/{}", info.id()),
+            info.label().to_owned(),
+        ))
+    }));
     let label = i18n::t(tr, k::SETTINGS_LANGUAGE);
     let segments = options
-        .into_iter()
         .map(|(pref, key, option)| {
-            segment(t, key, &option, s.settings.language == pref)
+            // Each name reads in its own direction (العربية inside an English page).
+            segment(t, &key, &option, s.settings.language == pref)
+                .dir(Direction::Auto)
                 .on_press(move |s: &mut App| s.set_language(pref))
         })
         .collect();
-    let container = if narrow { col() } else { row().center_y() };
-    container
+    col()
         .key("settings/language-row")
         .w_full()
         .min_h(52.0)
         .px(space::S4)
         .py(space::S3)
-        .gap(if narrow { space::S3 } else { space::S4 })
+        .gap(space::S3)
         .child(
             col()
-                .grow(if narrow { 0.0 } else { 1.0 })
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
@@ -183,7 +178,11 @@ fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
                         .wrap(),
                 ),
         )
-        .child(segmented(t, &label, segments))
+        .child(
+            segmented_keyed(t, "settings/language", &label, segments)
+                .flex_wrap()
+                .max_w(if narrow { f32::MAX } else { 560.0 }),
+        )
 }
 
 /// The biometric app lock (Android). The toggle opens the system prompt before it turns on; a

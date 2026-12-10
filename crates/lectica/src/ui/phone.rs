@@ -16,7 +16,9 @@ use crate::i18n::{self, k, p};
 use crate::timeline::{self, Marks};
 use jiff::civil::Date;
 use rune::tok::TextStyle;
-use rune::{Color, Current, Drag, El, Haptic, Phase, ScrollSpec, Tx, col, el, row, text};
+use rune::{
+    Color, Current, Direction, Drag, El, Haptic, Phase, ScrollSpec, Tx, col, el, row, text,
+};
 use studica_core::model::{Lesson, ScheduleEvent};
 
 /// A window whose shorter side is below this (layout points) is a phone, in either orientation.
@@ -131,7 +133,7 @@ fn tab(s: &App, t: &Theme, view: View) -> El {
         .child(icon)
         .child(
             text(i18n::t(tr, view.nav_key()))
-                .font(ty::sized(11.5, if active { 650.0 } else { 500.0 }))
+                .font(ty::sized(11.0, if active { 650.0 } else { 500.0 }))
                 .color(if active {
                     t.text_primary
                 } else {
@@ -227,13 +229,15 @@ pub fn agenda(s: &App, t: &Theme) -> El {
 /// How far a sideways swipe travels before it turns the page, in points.
 pub const SWIPE_MIN: f32 = 56.0;
 
-/// Ends a sideways swipe on the agenda: right to left is forward in time.
+/// Ends a sideways swipe on the agenda: against the reading direction is forward in time (right
+/// to left in English, left to right in Arabic).
 fn swipe(s: &mut App, d: &mut Drag, tx: &mut Tx) {
     if d.phase != Phase::Up || d.cancelled() {
         return;
     }
     if d.dx.abs() >= SWIPE_MIN && d.dx.abs() > d.dy.abs() * 1.5 {
-        s.step(if d.dx < 0.0 { 1 } else { -1 });
+        let toward_start = (d.dx < 0.0) != (d.direction() == Direction::Rtl);
+        s.step(if toward_start { 1 } else { -1 });
         tx.haptic(Haptic::Selection);
     }
 }

@@ -2,6 +2,13 @@
   "layers": ["app"],
   "locales": [
     { "id": "en", "tag": "en", "label": "English" },
-    { "id": "da", "tag": "da", "label": "Dansk" }
+    { "id": "da", "tag": "da", "label": "Dansk" },
+    { "id": "ar", "tag": "ar", "label": "العربية", "rtl": true },
+    { "id": "uk", "tag": "uk", "label": "Українська" },
+    { "id": "tr", "tag": "tr", "label": "Türkçe" },
+    { "id": "pl", "tag": "pl", "label": "Polski" },
+    { "id": "so", "tag": "so", "label": "Soomaali" },
+    { "id": "ur", "tag": "ur", "label": "اردو", "rtl": true },
+    { "id": "fa", "tag": "fa", "label": "فارسی", "rtl": true }
   ]
 }

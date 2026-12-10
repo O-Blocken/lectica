@@ -19,10 +19,12 @@ pub mod widgets;
 
 use crate::app::{App, Screen, View};
 use crate::i18n;
-use rune::{Cx, El, col, el, row};
+use rune::{Cx, Direction, El, col, el, row};
 use theme::Theme;
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let rtl = i18n::is_rtl(s.tr());
+    widgets::set_rtl(rtl);
     let t = Theme::dark();
     theme::install(cx, &t);
     let page = if s.lock.locked {
@@ -33,6 +35,9 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
             Screen::Main => main_view(s, &t, cx.window_size()),
         }
     };
+    // Arabic, Urdu and Persian mirror the whole page: the sidebar and tab order, alignment,
+    // padding and the directional icons. The safe-area insets around it stay physical.
+    let page = page.dir(if rtl { Direction::Rtl } else { Direction::Ltr });
     safe_area(page, &t, cx)
 }
 
@@ -126,6 +131,8 @@ mod a11y_tests;
 mod absence_tests;
 #[cfg(test)]
 mod assignments_tests;
+#[cfg(test)]
+mod language_tests;
 #[cfg(test)]
 mod phone_tests;
 #[cfg(test)]
