@@ -69,12 +69,28 @@ pub fn locale_for(pref: LanguagePref, tr: &I18n) -> usize {
     }
 }
 
+/// Most call sites pass at most this many placeholders besides `{{app}}`; the argument list for
+/// those lives on the stack, which spares one heap allocation per formatted string (the view
+/// formats hundreds per rebuild).
+const INLINE_ARGS: usize = 8;
+
 /// `key`'s message with `{{app}}` (and any `args`) filled in.
 pub fn fmt(tr: &I18n, key: Key, args: &[(&str, &dyn Display)]) -> String {
-    let mut all: Vec<(&str, &dyn Display)> = Vec::with_capacity(args.len() + 1);
-    all.extend_from_slice(args);
-    all.push(("app", &APP_NAME));
-    tr.format(key, &all)
+    with_app(args, |all| tr.format(key, all))
+}
+
+/// Calls `f` with `args` followed by the `{{app}}` placeholder.
+fn with_app<R>(args: &[(&str, &dyn Display)], f: impl FnOnce(&[(&str, &dyn Display)]) -> R) -> R {
+    if args.len() < INLINE_ARGS {
+        let mut all: [(&str, &dyn Display); INLINE_ARGS] = [("app", &APP_NAME); INLINE_ARGS];
+        all[..args.len()].copy_from_slice(args);
+        f(&all[..=args.len()])
+    } else {
+        let mut all: Vec<(&str, &dyn Display)> = Vec::with_capacity(args.len() + 1);
+        all.extend_from_slice(args);
+        all.push(("app", &APP_NAME));
+        f(&all)
+    }
 }
 
 /// `key`'s message with `{{app}}` filled in.
@@ -85,10 +101,7 @@ pub fn t(tr: &I18n, key: Key) -> String {
 /// The plural message of `key` for `n` (its CLDR category), with `{{count}}` and `args` filled
 /// in.
 pub fn count(tr: &I18n, key: PluralKey, n: u64, args: &[(&str, &dyn Display)]) -> String {
-    let mut all: Vec<(&str, &dyn Display)> = Vec::with_capacity(args.len() + 2);
-    all.extend_from_slice(args);
-    all.push(("app", &APP_NAME));
-    tr.plural_format(key, n, &all)
+    with_app(args, |all| tr.plural_format(key, n, all))
 }
 
 /// The name a language picker shows for locale `id` ("Dansk", "English"), in its own language.
