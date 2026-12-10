@@ -427,10 +427,12 @@ struct Metrics {
     when_w: f32,
     /// The page is too narrow for columns: each row stacks.
     narrow: bool,
+    /// The phone layout: tighter margins, and an exam's countdown under its subject.
+    phone: bool,
 }
 
 impl Metrics {
-    fn of(window: (f32, f32), sidebar_w: f32) -> Metrics {
+    fn of(window: (f32, f32), sidebar_w: f32, phone: bool) -> Metrics {
         let size = Size::of(window.0, window.1);
         let (max_w, title_px, meta_px, chip_px, heading_px, tile, row_py) = match size {
             Size::Regular => (900.0, 14.0, 13.0, 12.0, 16.0, 32.0, 12.0),
@@ -447,7 +449,9 @@ impl Metrics {
             Size::Large => 1.15,
             Size::Huge => 1.3,
         };
-        let pad_x = if size == Size::Regular {
+        let pad_x = if phone {
+            space::S4
+        } else if size == Size::Regular {
             space::S6
         } else {
             space::S6 + space::S4
@@ -474,15 +478,16 @@ impl Metrics {
             col_partial: (84.0 * wide).round(),
             when_w: (150.0 * wide).round(),
             narrow: content < 680.0,
+            phone,
         }
     }
 }
 
 // --- the page -------------------------------------------------------------------------------------
 
-pub fn absence(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32) -> El {
+pub fn absence(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32, phone: bool) -> El {
     let tr = s.tr();
-    let m = Metrics::of(window, sidebar_w);
+    let m = Metrics::of(window, sidebar_w, phone);
     let empty = empty_state(s);
 
     let mut page = col()
@@ -707,11 +712,18 @@ fn exam_row(s: &App, t: &Theme, m: &Metrics, exam: &Exam) -> El {
     if let Some(form) = &form {
         badges = badges.child(muted_badge_sized(t, form, m.chip_px));
     }
+    let when_text = |when: String| {
+        text(when)
+            .a11y_hidden()
+            .font(ty::sized(m.meta_px, 650.0))
+            .color(t.status_changed_text)
+    };
     let mut body = col()
         .grow(1.0)
         .min_w(0.0)
         .gap(space::S1)
         .a11y_hidden()
+        .children(m.phone.then(|| when.clone().map(when_text)).flatten())
         .child(
             row()
                 .gap(space::S2)
@@ -759,12 +771,9 @@ fn exam_row(s: &App, t: &Theme, m: &Metrics, exam: &Exam) -> El {
     )
     .child(tile)
     .child(body);
-    if let Some(when) = when {
+    if let Some(when) = when.filter(|_| !m.phone) {
         r = r.child(
-            text(when)
-                .a11y_hidden()
-                .font(ty::sized(m.meta_px, 650.0))
-                .color(t.status_changed_text)
+            when_text(when)
                 .align(Align::End)
                 .w(m.when_w)
                 .min_w(m.when_w * 0.6)

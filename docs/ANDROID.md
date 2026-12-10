@@ -89,7 +89,11 @@ On a phone (a screen whose shorter side is below 600 pt, in either orientation) 
 the phone layout in `crates/lectica/src/ui/phone.rs`. A bottom tab bar replaces the sidebar, and
 the schedule becomes an agenda: in Day view a strip of the week's days over that day's lesson
 cards, in Week view every school day with its lessons. The top bar stacks its controls and gets
-the sync button, and the detail panel takes the full width. Only the Android build turns the
+the sync button, and the detail panel takes the full width. It behaves like an Android app:
+Back closes the lesson panel or calendar, then returns to the Schedule tab, and only then leaves
+the app; a sideways swipe on the schedule turns the day or week; tabs, day chips and swipes tick
+the haptics; and a running sync lights the sync button and a bar under the top bar. Changes,
+Absence and Settings use tighter margins and stack what would otherwise squeeze. Only the Android build turns the
 layout on (`App::phone`); a tablet keeps the regular layout, and the desktop never gets it. Render
 it headless with `cargo run -p lectica -- --snap out.png --scene phone-day --size 412x915`.
 

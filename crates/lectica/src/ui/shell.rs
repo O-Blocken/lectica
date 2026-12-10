@@ -4,10 +4,10 @@
 use super::date_picker;
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, dot, glyph, icon_button, keycap, segment, segmented};
-use crate::app::{App, Mode, Session, View};
+use crate::app::{App, Mode, Session, SyncStatus, View};
 use crate::i18n::{self, k};
 use crate::timeline;
-use rune::{Color, Current, El, LiveRegion, Tx, col, el, row, text};
+use rune::{Color, Current, El, Haptic, ImpactStrength, LiveRegion, Tx, col, el, row, text};
 
 pub const SIDEBAR_W: f32 = 200.0;
 /// The collapsed icon rail (DESIGN §6).
@@ -539,14 +539,37 @@ pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
     }
     if narrow {
         let title_row = if phone {
-            let sync = icon_button(
-                t,
-                "sync/refresh",
-                &i18n::t(tr, k::PHONE_SYNC),
-                Glyph::Refresh,
-                40.0,
-            )
-            .on_press(|s: &mut App| s.request_sync());
+            // While a sync runs the button turns accent and a bar lines the foot of the top
+            // bar, as Android's swipe-to-refresh indicator would.
+            let syncing = s.sync_status == SyncStatus::Syncing;
+            let sync = row()
+                .key("sync/refresh")
+                .role("button")
+                .label(i18n::t(tr, k::PHONE_SYNC))
+                .busy(syncing)
+                .focusable(true)
+                .size(44.0, 44.0)
+                .center()
+                .radius(22.0)
+                .fill(if syncing {
+                    t.accent_primary.alpha(0.16)
+                } else {
+                    Color::TRANSPARENT
+                })
+                .press_fill(t.bg_elevated)
+                .child(glyph(
+                    Glyph::Refresh,
+                    22.0,
+                    if syncing {
+                        t.accent_primary
+                    } else {
+                        t.text_secondary
+                    },
+                ))
+                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                    tx.haptic(Haptic::Impact(ImpactStrength::Light));
+                    s.request_sync();
+                });
             row()
                 .w_full()
                 .center_y()
@@ -566,7 +589,14 @@ pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
             .fill(t.bg_base)
             .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
             .child(title_row)
-            .children(has_controls.then(|| right.wrap()));
+            .children(has_controls.then(|| right.wrap()))
+            .children((s.sync_status == SyncStatus::Syncing).then(|| {
+                el().key("sync/bar")
+                    .a11y_hidden()
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(2.0)
+                    .fill(t.accent_primary)
+            }));
     }
     row()
         .key("topbar")

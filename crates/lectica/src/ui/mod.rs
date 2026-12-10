@@ -71,8 +71,8 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
         View::Schedule if phone => phone::agenda(s, t),
         View::Schedule => schedule::schedule(s, t, window, sidebar_w),
         View::Assignments => assignments::assignments(s, t, window, sidebar_w),
-        View::Changes => changes::changes(s, t),
-        View::Absence => absence::absence(s, t, window, sidebar_w),
+        View::Changes => changes::changes(s, t, phone),
+        View::Absence => absence::absence(s, t, window, sidebar_w, phone),
         View::Settings => settings::settings(s, t, narrow),
     };
     let content = col()

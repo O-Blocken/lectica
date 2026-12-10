@@ -28,9 +28,13 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
         .key("settings/page")
         .w_full()
         .max_w(PAGE_W)
-        .px(space::S6)
-        .py(space::S6)
-        .gap(space::S6)
+        .px(if narrow { space::S4 } else { space::S6 })
+        .py(if narrow { space::S4 } else { space::S6 })
+        .gap(if narrow {
+            space::S4 + space::S1
+        } else {
+            space::S6
+        })
         .child(section(
             t,
             "notifications",
@@ -86,8 +90,8 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
                 },
             )],
         ))
-        .child(session_section(s, tr, t))
-        .child(microsoft_section(s, tr, t))
+        .child(session_section(s, tr, t, narrow))
+        .child(microsoft_section(s, tr, t, narrow))
         .child(about_section(tr, t));
 
     col()
@@ -212,7 +216,7 @@ fn security_section(s: &App, tr: &I18n, t: &Theme) -> El {
     section(t, "security", &i18n::t(tr, k::SETTINGS_SECURITY), rows)
 }
 
-fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
+fn session_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let (status, detail) = match s.session {
         Session::Active => (
             i18n::t(tr, k::SETTINGS_SESSION_ACTIVE),
@@ -266,23 +270,30 @@ fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
         t,
         "session",
         &i18n::t(tr, k::SETTINGS_SESSION),
-        vec![
-            row()
-                .w_full()
-                .min_h(52.0)
-                .px(space::S4)
-                .py(space::S3)
-                .center_y()
-                .gap(space::S4)
-                .child(info)
-                .child(sign_out),
-        ],
+        vec![action_row(narrow, info, sign_out)],
     )
+}
+
+/// A status with its one action: side by side, or on the phone layout the action under the
+/// status at full width, so neither has to squeeze.
+fn action_row(narrow: bool, info: El, action: El) -> El {
+    let container = if narrow {
+        col().gap(space::S3)
+    } else {
+        row().center_y().gap(space::S4)
+    };
+    container
+        .w_full()
+        .min_h(52.0)
+        .px(space::S4)
+        .py(space::S3)
+        .child(info)
+        .child(if narrow { action.w_full() } else { action })
 }
 
 /// The school Microsoft account behind assignments and homework: its state in words and one
 /// action (Connect, Reconnect, Show code while a sign-in waits, Disconnect once connected).
-fn microsoft_section(s: &App, tr: &I18n, t: &Theme) -> El {
+fn microsoft_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let (status, detail, dot_color) = match (&s.microsoft, s.microsoft_expired) {
         (MicrosoftStatus::SignedIn, _) => (
             i18n::t(tr, k::SETTINGS_MS_CONNECTED),
@@ -374,17 +385,7 @@ fn microsoft_section(s: &App, tr: &I18n, t: &Theme) -> El {
         t,
         "microsoft",
         &i18n::t(tr, k::SETTINGS_MICROSOFT),
-        vec![
-            row()
-                .w_full()
-                .min_h(52.0)
-                .px(space::S4)
-                .py(space::S3)
-                .center_y()
-                .gap(space::S4)
-                .child(info)
-                .child(action),
-        ],
+        vec![action_row(narrow, info, action)],
     )
 }
 
