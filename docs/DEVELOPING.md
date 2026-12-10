@@ -125,3 +125,20 @@ cargo insta test --review -p lectica   # run the tests and review in one go
 ```
 
 Without `cargo-insta`, `INSTA_UPDATE=always cargo test -p lectica tree_snapshot` rewrites them and `git diff` shows the change.
+
+## Unused dependencies with `cargo-machete`
+
+```bash
+cargo machete
+```
+
+Reports dependencies that no source file mentions. It is a text search, so macro- or feature-only dependencies show up as false positives; list those in `[package.metadata.cargo-machete] ignored = [...]` of the crate with a comment saying why, and remove real ones after a `cargo check --workspace --all-targets`.
+
+## Binary size with `cargo-bloat`
+
+```bash
+cargo bloat --release -p lectica --crates      # size per crate
+cargo bloat --release -p lectica -n 30         # the 30 largest functions
+```
+
+Use it before and after adding a dependency to the desktop app to see what it costs. The release profile is slow to build, so run it on demand, not in the usual check loop.
