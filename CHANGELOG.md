@@ -8,6 +8,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 - Sign in through the Studica MitID route and sync the real schedule, with school selection, refresh handling, and offline replay coverage.
 - Danish and English interface catalogs, system-language selection, and a language preference in Settings.
+- Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian interface languages. Arabic, Urdu and Persian mirror the whole layout right to left. The translations are machine-assisted and await review by native speakers.
 - Keyboard and screen-reader support across the main views, including focus management, live regions, and layouts for narrow windows.
 - Browse any schedule week or day with a localized calendar picker; weeks outside the regular polling window load from the local cache first and fetch only their missing date ranges without creating historical change notifications.
 - Assignments and homework: a unified list of hand-ins and homework grouped by urgency (overdue, due today, this week, upcoming, done) with filters, due dates, status and attachment marks, in English and Danish. A second sign-in with the school Microsoft account (device code, shown large with a copy button, a countdown and a clear message for every failure, such as a school policy blocking it) connects it; Settings shows the connection and can disconnect it, and lessons list their homework in the detail panel.
