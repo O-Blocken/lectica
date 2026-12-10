@@ -64,6 +64,7 @@ uuid = { version = "1.10", features = ["v4"] }
 
 # Shared (dev).
 proptest = "1.6"
+divan = "0.1"
 
 # studica-api (dev).
 wiremock = "0.6"
