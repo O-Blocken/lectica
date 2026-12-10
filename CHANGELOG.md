@@ -33,6 +33,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Distinguish login failures after MitID approval and improve sync-error diagnostics.
 - Center the username input vertically in the sign-in flow.
 - Render homework HTML descriptions as readable plain text instead of showing raw markup under lessons.
+- Keep notification ordering deterministic when lesson IDs, times and event kinds tie.
 - Close sanitization and verification gaps found during HAR review, including whole-name pseudonymization and JWT-header validation.
 
 ### Security
