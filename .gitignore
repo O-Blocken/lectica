@@ -43,3 +43,7 @@ __pycache__/
 /result
 /result-*
 /.direnv/
+
+# Android signing keys: never commit a keystore (see docs/RELEASING.md).
+*.jks
+*.keystore

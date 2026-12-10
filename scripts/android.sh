@@ -1,24 +1,32 @@
 #!/usr/bin/env bash
 # Build, install and run the Lectica Android app without Gradle.
 #
-# Usage: scripts/android.sh <check|build|run|clippy> [--release] [--abi x86_64|arm64-v8a]
+# Usage: scripts/android.sh <check|build|run|clippy|release> [--release] [--abi x86_64|arm64-v8a]
 #
-#   check   cargo check the app for the Android target
-#   clippy  cargo clippy the Android-only code paths (-D warnings)
-#   build   build a signed APK under target/android/<abi>/
-#   run     build, install on the running emulator/device (adb) and launch it
+#   check    cargo check the app for the Android target
+#   clippy   cargo clippy the Android-only code paths (-D warnings)
+#   build    build an APK under target/android/<abi>/, signed with the local debug key
+#   run      build, install on the running emulator/device (adb) and launch it
+#   release  build an optimised (LTO, stripped) APK signed with YOUR release keystore; the
+#            default ABI is arm64-v8a (phones). Never installs anything. Needs
+#              LECTICA_KEYSTORE            path to the .jks/.keystore file
+#              LECTICA_KEY_ALIAS           the key's alias in that keystore
+#              LECTICA_KEYSTORE_PASSWORD   the keystore password
+#              LECTICA_KEY_PASSWORD        the key password (defaults to the keystore password)
+#            The passwords are handed to apksigner through the environment, never argv.
 #
 # Run it from `nix develop .#android`, which provides ANDROID_HOME, the NDK, a JDK, kotlinc and
 # the Rust Android targets. See docs/ANDROID.md.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 APP_DIR="$ROOT/crates/lectica-android/android"
 CMD="${1:-}"
 [ -n "$CMD" ] && shift
 PROFILE="debug"
 CARGO_PROFILE_ARGS=()
-ABI="x86_64"
+ABI=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -31,8 +39,29 @@ done
 
 case "$CMD" in
   check|clippy|build|run) ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  release)
+    PROFILE="release"; CARGO_PROFILE_ARGS=(--release)
+    # Fail before the long build when the signing setup is incomplete.
+    for var in LECTICA_KEYSTORE LECTICA_KEY_ALIAS LECTICA_KEYSTORE_PASSWORD; do
+      if [ -z "${!var:-}" ]; then
+        echo "release: $var is not set (see 'scripts/android.sh' usage and docs/RELEASING.md)" >&2
+        exit 1
+      fi
+    done
+    if [ ! -f "$LECTICA_KEYSTORE" ]; then
+      echo "release: keystore not found: $LECTICA_KEYSTORE" >&2
+      exit 1
+    fi
+    # A smaller, faster library than the workspace's default release profile; only for this build.
+    export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-thin}"
+    export CARGO_PROFILE_RELEASE_STRIP="${CARGO_PROFILE_RELEASE_STRIP:-true}"
+    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}"
+    ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
+if [ -z "$ABI" ]; then
+  if [ "$CMD" = "release" ]; then ABI="arm64-v8a"; else ABI="x86_64"; fi
+fi
 
 case "$ABI" in
   arm64-v8a) TARGET="aarch64-linux-android" ;;
@@ -89,14 +118,14 @@ ANDROID_JAR="$PLATFORM_DIR/android.jar"
 echo "Building lectica-android ($TARGET, $PROFILE)..."
 cargo build --target "$TARGET" -p lectica-android "${CARGO_PROFILE_ARGS[@]}"
 SO_NAME="liblectica_android.so"
-SO_PATH="$ROOT/target/$TARGET/$PROFILE/$SO_NAME"
+SO_PATH="$TARGET_DIR/$TARGET/$PROFILE/$SO_NAME"
 
 # The Kotlin host comes from the pinned Rune checkout that Cargo resolved.
 RUNE_DIR="$(cargo metadata --format-version 1 --locked 2>/dev/null \
   | python3 -I -c 'import json,sys,os; d=json.load(sys.stdin); print(next(os.path.dirname(p["manifest_path"]) for p in d["packages"] if p["name"]=="rune"))')"
 RUNE_KOTLIN="$RUNE_DIR/android/src/main/java/dev/rune"
 
-OUT="$ROOT/target/android/$ABI/$PROFILE"
+OUT="$TARGET_DIR/android/$ABI/$PROFILE"
 rm -rf "$OUT"
 mkdir -p "$OUT/dex" "$OUT/apk/lib/$ABI" "$OUT/res"
 
@@ -138,15 +167,29 @@ cp "$SO_PATH" "$OUT/apk/lib/$ABI/$SO_NAME"
 (cd "$OUT/apk" && zip -q -r "$OUT/unaligned.apk" classes.dex "lib/$ABI/$SO_NAME")
 "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 
+APK="$OUT/lectica-$ABI.apk"
+if [ "$CMD" = "release" ]; then
+  # The release key comes from the environment; the passwords never appear on a command line.
+  export LECTICA_KEYSTORE_PASSWORD
+  export LECTICA_KEY_PASSWORD="${LECTICA_KEY_PASSWORD:-$LECTICA_KEYSTORE_PASSWORD}"
+  "$BUILD_TOOLS/apksigner" sign --ks "$LECTICA_KEYSTORE" --ks-key-alias "$LECTICA_KEY_ALIAS" \
+    --ks-pass env:LECTICA_KEYSTORE_PASSWORD --key-pass env:LECTICA_KEY_PASSWORD \
+    --out "$APK" "$OUT/aligned.apk"
+  "$BUILD_TOOLS/apksigner" verify --min-sdk-version "$MIN_API" "$APK"
+  echo "Built release APK: $APK ($(wc -c <"$APK") bytes)"
+  echo "Signing certificate SHA-256:"
+  "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | grep "SHA-256 digest"
+  exit 0
+fi
+
 # A per-checkout debug key, kept between builds so `adb install -r` can update in place.
-KEYSTORE="$ROOT/target/android/debug.keystore"
+KEYSTORE="$TARGET_DIR/android/debug.keystore"
 if [ ! -f "$KEYSTORE" ]; then
   keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
     -storepass android -keypass android -alias androiddebugkey \
     -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Lectica Debug,O=Lectica,C=DK" >/dev/null 2>&1
 fi
-APK="$OUT/lectica-$ABI.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
   --out "$APK" "$OUT/aligned.apk"
 echo "Built APK: $APK"
