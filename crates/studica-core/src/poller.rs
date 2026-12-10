@@ -294,31 +294,39 @@ impl<S: ScheduleSource> Poller<S> {
         };
 
         let work = self.sync_work(from, to).await;
-        // Only days a previous fetch already covered are diffed against `next`. The sliding
-        // window rolls forward every Monday, and the freshly exposed week has never been
-        // fetched: treating it as a known-empty snapshot would report every one of its lessons
-        // as newly added. A fetched-but-empty week (a holiday) is covered, so make-up lessons
-        // added to it later are still detected.
-        let covered = self.cache.covered_ranges(from, to)?;
-        let baseline = covered.is_empty();
         // Homework markers come from the fetched homework links, or — while work data is
         // unavailable — from the cached homework table (see `merge_homework_flags`).
         let next = match &work {
             Some(work) => merge_homework_flags(next, &work.homework),
             None => merge_homework_flags(next, &self.cache.load_homeworks()?),
         };
+        // An unchanged fetch (the common case: most polls find the schedule as it was) holds the
+        // same lessons the cache already has, so there is nothing to diff, notify or rewrite.
+        let unchanged = self.cache.holds_snapshot(&next)?;
+        let mut baseline = false;
         let mut events = Vec::new();
-        for (covered_from, covered_to) in &covered {
-            let previous = self.cache.load_snapshot(*covered_from, *covered_to)?;
-            events.extend(diff(&previous, &next));
+        // Only days a previous fetch already covered are diffed against `next`. The sliding
+        // window rolls forward every Monday, and the freshly exposed week has never been
+        // fetched: treating it as a known-empty snapshot would report every one of its lessons
+        // as newly added. A fetched-but-empty week (a holiday) is covered, so make-up lessons
+        // added to it later are still detected.
+        if !unchanged {
+            let covered = self.cache.covered_ranges(from, to)?;
+            baseline = covered.is_empty();
+            for (covered_from, covered_to) in &covered {
+                let previous = self.cache.load_snapshot(*covered_from, *covered_to)?;
+                events.extend(diff(&previous, &next));
+            }
+            events.sort_by(compare_events);
         }
-        events.sort_by(compare_events);
-        let notifications = if baseline {
+        let notifications = if baseline || events.is_empty() {
             Vec::new()
         } else {
             coalesce(&events, now)
         };
-        self.cache.save_snapshot(&next)?;
+        if !unchanged {
+            self.cache.save_snapshot(&next)?;
+        }
         if let Some(work) = &work {
             self.cache.save_work(work)?;
         }

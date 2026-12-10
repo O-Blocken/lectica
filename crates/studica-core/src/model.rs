@@ -35,7 +35,7 @@ pub enum LessonStatus {
 }
 
 /// One scheduled lesson (a "modul") as the user sees it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Lesson {
     pub id: LessonId,
     /// Display name, e.g. "Matematik A".
@@ -63,7 +63,7 @@ impl Lesson {
 ///
 /// `calendar_events` and `exams` ride along with the lessons of the same window; the diff engine
 /// ignores them (see [`diff`](crate::diff)) and the UI reads them as parallel lists.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ScheduleSnapshot {
     /// First day covered (inclusive).
     pub from: Date,
@@ -83,7 +83,7 @@ pub struct ScheduleSnapshot {
 pub struct CalendarEventId(pub String);
 
 /// A school-wide calendar event (assemblies, project days, exam periods) spanning whole days.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CalendarEvent {
     pub id: CalendarEventId,
     /// Display title as the school wrote it.
@@ -126,7 +126,7 @@ pub enum ExamActivityKind {
 }
 
 /// One scheduled slot of an exam, e.g. the written part or the oral part.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ExamActivity {
     pub kind: ExamActivityKind,
     /// Danish wall-clock time of the slot.
@@ -134,7 +134,7 @@ pub struct ExamActivity {
 }
 
 /// One published exam, with its rooms resolved to display designations.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Exam {
     pub id: ExamId,
     /// Display name of the subject, resolved through the SessionPlan's subject courses.

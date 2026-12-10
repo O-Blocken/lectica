@@ -42,6 +42,10 @@ const LAST_SUCCESSFUL_SYNC_KEY: &str = "last_successful_sync";
 const LAST_PRUNE_KEY: &str = "last_prune";
 const ROOMS_FETCHED_AT_KEY: &str = "lookup_rooms_fetched_at";
 const SNAPSHOT_WINDOW_KEY_PREFIX: &str = "snapshot_window:";
+/// Metadata key prefix for the content digest of the last snapshot saved for a window. Any write
+/// that can change cached lessons drops every digest, so a present digest proves the stored rows
+/// still equal the snapshot it was computed from.
+const SNAPSHOT_DIGEST_KEY_PREFIX: &str = "snapshot_digest:";
 
 /// How far back lesson snapshots are kept, in days.
 ///
@@ -184,6 +188,7 @@ impl Cache {
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
         let transaction = write_transaction(&self.connection)?;
+        drop_snapshot_digests(&transaction)?;
         transaction.execute(
             "DELETE FROM lessons WHERE lesson_date BETWEEN ?1 AND ?2",
             params![snapshot.from.to_string(), snapshot.to.to_string()],
@@ -270,8 +275,30 @@ impl Cache {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![snapshot_window_key(snapshot.from, snapshot.to), "saved"],
         )?;
+        transaction.execute(
+            "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![
+                snapshot_digest_key(snapshot.from, snapshot.to),
+                snapshot_digest(snapshot)
+            ],
+        )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Whether the cache already holds exactly this snapshot for its window.
+    ///
+    /// True only when the last write that touched cached lessons was a [`Self::save_snapshot`]
+    /// of an identical snapshot (same window, lessons, calendar events and exams, including
+    /// homework markers). A background poll that fetched unchanged data uses it to skip the diff
+    /// and the rewrite: one hash pass and one indexed read instead of loading, diffing and
+    /// re-serialising every lesson. A 64-bit digest collision would skip one real change until
+    /// the next differing poll; the digest is not a security boundary.
+    pub fn holds_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<bool, CoreError> {
+        validate_window(snapshot.from, snapshot.to)?;
+        let stored = self.metadata_value(&snapshot_digest_key(snapshot.from, snapshot.to))?;
+        Ok(stored.is_some_and(|stored| stored == snapshot_digest(snapshot)))
     }
 
     /// Return whether this window was saved previously, including an empty snapshot.
@@ -541,6 +568,7 @@ impl Cache {
     /// personal-ish and never logged.
     pub fn clear_work(&self) -> Result<(), CoreError> {
         let transaction = write_transaction(&self.connection)?;
+        drop_snapshot_digests(&transaction)?;
         for table in ["assignments", "homeworks", "absence_summary", "grades"] {
             transaction.execute(&format!("DELETE FROM {table}"), [])?;
         }
@@ -594,6 +622,7 @@ impl Cache {
         let lookup_cutoff = today.saturating_sub(days(LOOKUP_RETENTION_DAYS));
 
         let transaction = write_transaction(&self.connection)?;
+        drop_snapshot_digests(&transaction)?;
         let lessons = transaction.execute(
             "DELETE FROM lessons WHERE lesson_date < ?1 OR lesson_date > ?2",
             params![first_lesson.to_string(), last_lesson.to_string()],
@@ -1077,6 +1106,25 @@ fn priority_code(event: &ScheduleEvent) -> i64 {
 
 fn priority_high() -> i64 {
     1
+}
+
+fn snapshot_digest_key(from: Date, to: Date) -> String {
+    format!("{SNAPSHOT_DIGEST_KEY_PREFIX}{from}:{to}")
+}
+
+fn snapshot_digest(snapshot: &ScheduleSnapshot) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    snapshot.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+fn drop_snapshot_digests(connection: &Connection) -> Result<(), CoreError> {
+    connection.execute(
+        "DELETE FROM sync_metadata WHERE key LIKE ?1",
+        params![format!("{SNAPSHOT_DIGEST_KEY_PREFIX}%")],
+    )?;
+    Ok(())
 }
 
 fn snapshot_window_key(from: Date, to: Date) -> String {
