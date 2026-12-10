@@ -26,6 +26,7 @@ scripts/android.sh check                  # cargo check for the Android target
 scripts/android.sh clippy                 # clippy with -D warnings
 scripts/android.sh build [--release] [--abi x86_64|arm64-v8a]
 scripts/android.sh run   [--release] [--abi x86_64|arm64-v8a]   # build, install, start
+scripts/android.sh release [--abi x86_64|arm64-v8a]              # optimised APK, your signing key
 ```
 
 The default ABI is `x86_64` (the emulator); use `--abi arm64-v8a` for a phone. The APK lands in
@@ -34,8 +35,14 @@ one debug key per user, `~/.android/lectica-debug.keystore` (override with
 `LECTICA_DEBUG_KEYSTORE`), created on first use and shared by every checkout and worktree, so a
 build from any branch updates the installed app in place with `adb install -r`. With different
 keys Android refuses the update, and the only way past that is an uninstall, which deletes the
-app's data and its saved sign-in; never uninstall an app that holds a real account. A store
-release needs its own signing key.
+app's data and its saved sign-in; never uninstall an app that holds a real account.
+A distributable release needs its own signing key: `scripts/android.sh release` builds an
+optimised (LTO, stripped) APK, arm64-v8a by default, signs it with the keystore named by
+`LECTICA_KEYSTORE`, `LECTICA_KEY_ALIAS`, `LECTICA_KEYSTORE_PASSWORD` and optionally
+`LECTICA_KEY_PASSWORD`, verifies it and prints the certificate fingerprint. It refuses to start
+without those variables and never installs. Creating the keystore and the release checklist are in
+[`RELEASING.md`](RELEASING.md#android-apk); keystores (`*.jks`, `*.keystore`) are git-ignored and
+must never be committed.
 
 The script builds `liblectica_android.so` with the NDK's clang for API 26, compiles Rune's Kotlin
 host (found through `cargo metadata`), `dk.lectica.app` and the vendored verifier class together,
@@ -97,8 +104,8 @@ cards, in Week view every school day with its lessons. The top bar stacks its co
 the sync button, and the detail panel takes the full width. It behaves like an Android app:
 Back closes the lesson panel or calendar, then returns to the Schedule tab, and only then leaves
 the app; a sideways swipe on the schedule turns the day or week; tabs, day chips and swipes tick
-the haptics; and a running sync lights the sync button and a bar under the top bar. Changes,
-Absence and Settings use tighter margins and stack what would otherwise squeeze. Only the Android build turns the
+the haptics; and a running sync lights the sync button and a bar under the top bar. The calendar opens as a bottom sheet over a scrim and the school Microsoft sign-in as a full-screen dialog, both with 48 dp touch targets; Back closes them. Changes,
+Absence and Settings use tighter margins and stack what would otherwise squeeze. The app follows the device's light or dark mode unless Settings > Appearance fixes one. Only the Android build turns the
 layout on (`App::phone`); a tablet keeps the regular layout, and the desktop never gets it. Render
 it headless with `cargo run -p lectica -- --snap out.png --scene phone-day --size 412x915`.
 
