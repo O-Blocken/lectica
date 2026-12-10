@@ -528,10 +528,8 @@ mod tests {
     const CRLF: &str = "\r\n";
 
     /// Serves one HTTP/1.1 response with a chunked body (no `Content-Length`) on a loopback port.
-    ///
-    /// The response is written first and the request is then drained: closing a loopback socket
-    /// that still holds unread input resets the connection, which would abort the client's
-    /// request instead of delivering the response.
+    /// The request headers are consumed before the response starts, so closing the socket cannot
+    /// reset an as-yet-unread request on Windows.
     fn serve_chunked(chunks: Vec<Vec<u8>>) -> std::net::SocketAddr {
         use std::io::{Read as _, Write as _};
 
@@ -541,6 +539,25 @@ mod tests {
             let Ok((mut stream, _)) = listener.accept() else {
                 return;
             };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let mut request = Vec::with_capacity(1024);
+            let mut buffer = [0_u8; 1024];
+            let header_end = format!("{CRLF}{CRLF}");
+            while !request
+                .windows(header_end.len())
+                .any(|window| window == header_end.as_bytes())
+            {
+                match stream.read(&mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(read) => {
+                        request.extend_from_slice(&buffer[..read]);
+                        if request.len() > 16 * 1024 {
+                            return;
+                        }
+                    }
+                }
+            }
+
             let head = [
                 "HTTP/1.1 200 OK",
                 "Content-Type: application/json",
@@ -554,9 +571,12 @@ mod tests {
                 return;
             }
             for chunk in chunks {
-                let _ = write!(stream, "{:x}{}", chunk.len(), CRLF);
-                let _ = stream.write_all(&chunk);
-                let _ = stream.write_all(CRLF.as_bytes());
+                if write!(stream, "{:x}{}", chunk.len(), CRLF).is_err()
+                    || stream.write_all(&chunk).is_err()
+                    || stream.write_all(CRLF.as_bytes()).is_err()
+                {
+                    return;
+                }
             }
             if stream
                 .write_all(format!("0{CRLF}{CRLF}").as_bytes())
@@ -564,10 +584,7 @@ mod tests {
             {
                 return;
             }
-            // Drain the request so the close is not a reset, and never block on it.
-            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-            let mut buffer = [0_u8; 1024];
-            while matches!(stream.read(&mut buffer), Ok(read) if read > 0) {}
+            let _ = stream.shutdown(std::net::Shutdown::Write);
         });
         address
     }
