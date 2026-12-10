@@ -25,6 +25,7 @@ sha2 = { workspace = true }
 divan = { workspace = true }
 tempfile = { workspace = true }
 proptest = { workspace = true }
+dhat = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 wiremock = { workspace = true }
 
