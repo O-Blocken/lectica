@@ -1,0 +1,45 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::phone_day, PHONE)"
+---
+window
+  group #root
+    banner #topbar
+      heading "الأربعاء، 9 ديسمبر" #topbar/title level=1 [live-polite]
+      label "أسبوع 50" #topbar/week
+      button "مزامنة الآن" #sync/refresh
+      radio-group "نطاق الجدول" #topbar/segmented
+        radio-button "أسبوع" #mode/week [unchecked]
+        radio-button "يوم" #mode/day [checked]
+      group "تغيير اليوم" #topbar/period
+        button "اليوم السابق (Left)" #period/prev
+        button "الانتقال إلى اليوم (T)" #period/today
+        button "اليوم التالي (Right)" #period/next
+        button "اختر يوم\u{64b}ا" #period/calendar [collapsed]
+    main "الجدول"
+      group #schedule
+        group #agenda/days
+          button "الاثنين، 7 ديسمبر" #agenda/day/2026-12-07
+          button "الثلاثاء، 8 ديسمبر" #agenda/day/2026-12-08
+          button "الأربعاء، 9 ديسمبر، اليوم" #agenda/day/2026-12-09
+          button "الخميس، 10 ديسمبر" #agenda/day/2026-12-10
+          button "الجمعة، 11 ديسمبر" #agenda/day/2026-12-11
+        scroll-view #schedule/scroll [clips]
+          group #agenda
+            list "الأربعاء، 9 ديسمبر، اليوم: 4 دروس" #agenda/2026-12-09
+              button "Dansk A, الأربعاء، 08:15 إلى 09:45, القاعة A101, المعلم KLM" #lesson/demo-2-0
+              button "Matematik A, الأربعاء، 10:05 إلى 11:35, القاعة 214, المعلم ABC, جار\u{64d} الآن, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-1
+                label "Opgave 4.12–4.18. Medbring lommeregner."
+                label "الواجب المنزلي"
+              button "Fysik B, الأربعاء، 12:10 إلى 13:40, القاعة C04, المعلم DEF, تغي\u{651}رت القاعة من B12 إلى C04, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-2
+                label "B12 → C04"
+                label "Forsøg: pendul. Husk kittel."
+                label "الواجب المنزلي"
+              button "Idræt C, الأربعاء، 13:55 إلى 15:25, القاعة Hal 1, المعلم PQR" #lesson/demo-2-3
+    navigation "الأقسام الرئيسية" #tabbar
+      link "الجدول" #tab/nav/schedule
+      link "الواجبات" #tab/nav/assignments
+      link "التغييرات، 4 عالية الأهمية" #tab/nav/changes
+      link "الغياب والدرجات" #tab/nav/absence
+      link "الإعدادات" #tab/settings
+  status [live-polite]

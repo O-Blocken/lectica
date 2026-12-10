@@ -44,6 +44,7 @@ rune-i18n = { workspace = true, features = ["codegen"] }
 tokio = { workspace = true, features = ["test-util"] }
 wiremock = { workspace = true }
 num-bigint = { workspace = true }
+insta = { workspace = true }
 
 [lints]
 workspace = true

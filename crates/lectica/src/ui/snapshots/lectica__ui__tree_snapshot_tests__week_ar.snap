@@ -1,0 +1,93 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::week, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "الأقسام الرئيسية"
+        link "الجدول (اضغط 2)" #nav/schedule
+        link "الواجبات (اضغط 3)" #nav/assignments
+        link "التغييرات، 4 عالية الأهمية (اضغط 4)" #nav/changes
+        link "الغياب والدرجات (اضغط 5)" #nav/absence
+      status "تمت المزامنة 10:12" #sync/status [live-polite]
+      button "مزامنة الآن (R)" #sync/refresh
+      button "الإعدادات" #settings
+      button "الجلسة نشطة" #session
+        label "مسج\u{64e}\u{651}ل الدخول · الجلسة نشطة"
+      button "طي الشريط الجانبي" #sidebar/toggle
+    banner #topbar
+      heading "الأسبوع 50 · ديسمبر 2026" #topbar/title level=1 [live-polite]
+      radio-group "نطاق الجدول" #topbar/segmented
+        radio-button "أسبوع" #mode/week [checked]
+        radio-button "يوم" #mode/day [unchecked]
+      group "تغيير الأسبوع" #topbar/period
+        button "الأسبوع السابق (Left)" #period/prev
+        button "الانتقال إلى اليوم (T)" #period/today
+        button "الأسبوع التالي (Right)" #period/next
+        button "اختر أسبوع\u{64b}ا" #period/calendar [collapsed]
+    main "الجدول"
+      group #schedule
+        heading "الاثنين، 7 ديسمبر" #day-head/2026-12-07 level=2
+        heading "الثلاثاء، 8 ديسمبر" #day-head/2026-12-08 level=2
+        heading "الأربعاء، 9 ديسمبر، اليوم" #day-head/2026-12-09 level=2
+        heading "الخميس، 10 ديسمبر؛ امتحان: Matematik A" #day-head/2026-12-10 level=2
+        heading "الجمعة، 11 ديسمبر؛ امتحان: Matematik A, Engelsk B" #day-head/2026-12-11 level=2
+        scroll-view #schedule/scroll [clips]
+          group #grid
+            list "الاثنين، 7 ديسمبر: 4 دروس" #day/2026-12-07
+              list-item #slot/demo-0-0
+                button "Dansk A, الاثنين، 08:15 إلى 09:45, القاعة A101, المعلم KLM, تم تحديث الملاحظة" #lesson/demo-0-0
+              list-item #slot/demo-0-1
+                button "Matematik A, الاثنين، 10:05 إلى 11:35, القاعة 214, المعلم ABC, يوجد واجب منزلي" #lesson/demo-0-1
+              list-item #slot/demo-0-2
+                button "Engelsk B, الاثنين، 12:10 إلى 13:40, القاعة B12, المعلم GHI" #lesson/demo-0-2
+              list-item #slot/demo-0-3
+                button "Kemi C, الاثنين، 13:55 إلى 15:25, القاعة Lab 2, المعلم JKL" #lesson/demo-0-3
+            list "الثلاثاء، 8 ديسمبر: 4 دروس" #day/2026-12-08
+              list-item #slot/demo-1-0
+                button "Fysik B, الثلاثاء، 08:15 إلى 09:45, القاعة Lab 2, المعلم DEF" #lesson/demo-1-0
+              list-item #slot/demo-1-1
+                button "Historie B, الثلاثاء، 10:05 إلى 11:35, القاعة 112, المعلم MNO" #lesson/demo-1-1
+              list-item #slot/demo-1-2
+                button "Matematik A, الثلاثاء، 12:10 إلى 13:40, القاعة 214, المعلم ABC" #lesson/demo-1-2
+              list-item #slot/demo-1-3
+                button "Engelsk B, الثلاثاء، 14:10 إلى 15:40, القاعة B12, المعلم GHI, تغي\u{651}ر الوقت، كان 13:55 إلى 15:25" #lesson/demo-1-3
+                  label "GHI · 14:10–15:40"
+                  label "13:55 → 14:10"
+            list "الأربعاء، 9 ديسمبر، اليوم: 4 دروس" #day/2026-12-09
+              list-item #slot/demo-2-0
+                button "Dansk A, الأربعاء، 08:15 إلى 09:45, القاعة A101, المعلم KLM" #lesson/demo-2-0
+              list-item #slot/demo-2-1
+                button "Matematik A, الأربعاء، 10:05 إلى 11:35, القاعة 214, المعلم ABC, جار\u{64d} الآن, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-1
+              list-item #slot/demo-2-2
+                button "Fysik B, الأربعاء، 12:10 إلى 13:40, القاعة C04, المعلم DEF, تغي\u{651}رت القاعة من B12 إلى C04, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-2
+                  label "B12 → C04"
+              list-item #slot/demo-2-3
+                button "Idræt C, الأربعاء، 13:55 إلى 15:25, القاعة Hal 1, المعلم PQR" #lesson/demo-2-3
+            list "الخميس، 10 ديسمبر: 4 دروس" #day/2026-12-10
+              list-item #slot/demo-3-0
+                button "Engelsk B, الخميس، 08:15 إلى 09:45, القاعة B12, المعلم GHI" #lesson/demo-3-0
+              list-item #slot/demo-3-1
+                button "Kemi C, الخميس، 10:05 إلى 11:35, القاعة Lab 2, المعلم JKL, ملغى" #lesson/demo-3-1
+              list-item #slot/demo-3-2
+                button "Dansk A, الخميس، 12:10 إلى 13:40, القاعة A101, المعلم KLM" #lesson/demo-3-2
+              list-item #slot/demo-3-3
+                button "Matematik A, الخميس، 13:55 إلى 15:25, القاعة 214, المعلم ABC, درس جديد, يوجد واجب منزلي" #lesson/demo-3-3
+            list "الجمعة، 11 ديسمبر: 3 دروس" #day/2026-12-11
+              list-item #slot/demo-4-0
+                button "Fysik B, الجمعة، 08:15 إلى 09:45, القاعة Lab 2, المعلم DEF" #lesson/demo-4-0
+              list-item #slot/demo-4-1
+                button "Historie B, الجمعة، 10:05 إلى 11:35, القاعة 112, المعلم STU, تغي\u{651}ر المعلم من MNO إلى STU" #lesson/demo-4-1
+                  label "المعلم: MNO → STU"
+              list-item #slot/demo-4-2
+                button "Kemi C, الجمعة، 12:10 إلى 13:40, القاعة Lab 2, المعلم JKL" #lesson/demo-4-2
+            group #now/2026-12-07
+            group #now/2026-12-08
+            group #now/2026-12-09
+            group #now/2026-12-10
+            group #now/2026-12-11
+  status [live-polite]

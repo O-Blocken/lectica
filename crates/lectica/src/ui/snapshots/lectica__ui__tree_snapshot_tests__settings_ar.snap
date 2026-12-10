@@ -1,0 +1,76 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::settings, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "الأقسام الرئيسية"
+        link "الجدول (اضغط 2)" #nav/schedule
+        link "الواجبات (اضغط 3)" #nav/assignments
+        link "التغييرات، 4 عالية الأهمية (اضغط 4)" #nav/changes
+        link "الغياب والدرجات (اضغط 5)" #nav/absence
+      status "تمت المزامنة 10:12" #sync/status [live-polite]
+      button "مزامنة الآن (R)" #sync/refresh
+      button "الإعدادات" #settings
+      button "الجلسة نشطة" #session
+        label "مسج\u{64e}\u{651}ل الدخول · الجلسة نشطة"
+      button "طي الشريط الجانبي" #sidebar/toggle
+    banner #topbar
+      heading "الإعدادات" #topbar/title level=1 [live-polite]
+      button "رجوع (Esc)" #settings/back
+    main "الإعدادات"
+      scroll-view #settings/view [clips]
+        group #settings/page
+          heading "الإشعارات" level=2
+          group "الإشعارات" #settings/section/notifications
+            switch "إيقاف الإشعارات مؤقت\u{64b}ا" #settings/pause-notifications [unchecked]
+          heading "بدء التشغيل" level=2
+          group "بدء التشغيل" #settings/section/startup
+            switch "تشغيل Lectica عند تسجيل الدخول" #settings/start-with-os [unchecked]
+          heading "اللغة" level=2
+          group "اللغة" #settings/section/language
+            group #settings/language-row
+              label "اللغة"
+              label "لغة الواجهة. خيار \"النظام\" يتبع لغة جهازك."
+              radio-group "اللغة" #settings/language
+                radio-button "النظام" #settings/language/system [unchecked]
+                radio-button "English" #settings/language/en [unchecked]
+                radio-button "Dansk" #settings/language/da [unchecked]
+                radio-button "العربية" #settings/language/ar [checked]
+                radio-button "Українська" #settings/language/uk [unchecked]
+                radio-button "Türkçe" #settings/language/tr [unchecked]
+                radio-button "Polski" #settings/language/pl [unchecked]
+                radio-button "Soomaali" #settings/language/so [unchecked]
+                radio-button "اردو" #settings/language/ur [unchecked]
+                radio-button "فارسی" #settings/language/fa [unchecked]
+          heading "الجدول" level=2
+          group "الجدول" #settings/section/schedule
+            switch "عرض الأسبوع افتراضي\u{64b}ا" #settings/week-view [checked]
+          heading "الجلسة" level=2
+          group "الجلسة" #settings/section/session
+            image
+            label "مسج\u{64e}\u{651}ل الدخول" #settings/session-status
+            label "جلسة MitID نشطة على هذا الجهاز."
+            button "تسجيل الخروج" #settings/sign-out
+          heading "حساب Microsoft المدرسي" level=2
+          group "حساب Microsoft المدرسي" #settings/section/microsoft
+            image
+            label "غير مرتبط" #settings/microsoft-status
+            label "مطلوب للواجبات والفروض المنزلية والغياب والدرجات، فهي موجودة في تطبيق Studica على Microsoft Teams."
+            button "ربط حساب Microsoft المدرسي" #settings/microsoft
+          heading "حول" level=2
+          group "حول" #settings/section/about
+            group #settings/version
+              label "الإصدار"
+              label "0.1.0"
+            group #settings/licence
+              label "الترخيص"
+              label "GPL-3.0"
+            group #settings/disclaimer
+              image
+              label "تطبيق غير رسمي، وغير تابع لـ KMD أو Studica أو STIL أو MitID."
+  status [live-polite]

@@ -1,0 +1,48 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::phone_day, PHONE)"
+---
+window
+  group #root
+    banner #topbar
+      heading "Wednesday, Dec 9" #topbar/title level=1 [live-polite]
+      label "Week 50" #topbar/week
+      button "Sync now" #sync/refresh
+      radio-group "Schedule range" #topbar/segmented
+        radio-button "Week" #mode/week [unchecked]
+        radio-button "Day" #mode/day [checked]
+      group "Change day" #topbar/period
+        button "Previous day (Left)" #period/prev
+        button "Jump to today (T)" #period/today
+          label "Today"
+        button "Next day (Right)" #period/next
+        button "Choose a day" #period/calendar [collapsed]
+    main "Schedule"
+      group #schedule
+        group #agenda/days
+          button "Monday, Dec 7" #agenda/day/2026-12-07
+          button "Tuesday, Dec 8" #agenda/day/2026-12-08
+          button "Wednesday, Dec 9, today" #agenda/day/2026-12-09
+          button "Thursday, Dec 10" #agenda/day/2026-12-10
+          button "Friday, Dec 11" #agenda/day/2026-12-11
+        scroll-view #schedule/scroll [clips]
+          group #agenda
+            list "Wednesday, Dec 9, today: 4 lessons" #agenda/2026-12-09
+              button "Dansk A, Wednesday, 08:15 to 09:45, room A101, teacher KLM" #lesson/demo-2-0
+              button "Matematik A, Wednesday, 10:05 to 11:35, room 214, teacher ABC, in progress, note updated, homework attached" #lesson/demo-2-1
+                label "Note updated"
+                label "Opgave 4.12–4.18. Medbring lommeregner."
+                label "Homework"
+              button "Fysik B, Wednesday, 12:10 to 13:40, room C04, teacher DEF, room changed from B12 to C04, note updated, homework attached" #lesson/demo-2-2
+                label "B12 → C04"
+                label "Note updated"
+                label "Forsøg: pendul. Husk kittel."
+                label "Homework"
+              button "Idræt C, Wednesday, 13:55 to 15:25, room Hal 1, teacher PQR" #lesson/demo-2-3
+    navigation "Primary views" #tabbar
+      link "Schedule" #tab/nav/schedule
+      link "Assignments" #tab/nav/assignments
+      link "Changes, 4 high priority" #tab/nav/changes
+      link "Absence & grades" #tab/nav/absence
+      link "Settings" #tab/settings
+  status [live-polite]
