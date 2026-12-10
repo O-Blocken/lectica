@@ -130,6 +130,8 @@ mod a11y_tests;
 #[cfg(test)]
 mod absence_tests;
 #[cfg(test)]
+mod alloc_tests;
+#[cfg(test)]
 mod assignments_tests;
 #[cfg(test)]
 mod language_tests;

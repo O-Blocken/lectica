@@ -2535,6 +2535,7 @@ name = "lectica"
 version = "0.1.0"
 dependencies = [
  "android-native-keyring-store",
+ "dhat",
  "directories",
  "insta",
  "jiff",
