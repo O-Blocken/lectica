@@ -15,6 +15,9 @@
 //! why (not connected, session expired, sign-in pending, waiting for the first sync) and offers
 //! the next step, exactly like Assignments. All wording comes from the message catalogs.
 
+mod charts;
+mod whatif;
+
 use super::schedule::Size;
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized, rule};
@@ -510,7 +513,13 @@ pub fn absence(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32, phone: bo
         Some(reason) => page.child(empty_view(s, t, reason)),
         None => {
             page = match &s.absence {
-                Some(summary) => page.child(absence_section(s, t, &m, summary)),
+                Some(summary) => {
+                    page = page.child(absence_section(s, t, &m, summary));
+                    match whatif::whatif_section(s, t, &m, summary) {
+                        Some(section) => page.child(section),
+                        None => page,
+                    }
+                }
                 None => page.child(missing_section(
                     t,
                     "absence/none",
@@ -799,7 +808,17 @@ fn absence_section(s: &App, t: &Theme, m: &Metrics, summary: &AbsenceSummary) ->
         ))
         .child(overall_card(s, t, m, summary));
     if !summary.per_subject.is_empty() {
-        section = section.child(subject_table(s, t, m, summary));
+        section = section
+            .child(charts::subject_chart(
+                s,
+                t,
+                m,
+                summary,
+                None,
+                "absence/chart",
+                false,
+            ))
+            .child(subject_table(s, t, m, summary));
     }
     section
 }
@@ -1532,6 +1551,10 @@ fn subject_card(s: &App, t: &Theme, m: &Metrics, index: usize, group: &SubjectGr
             .radius(radius::LG - 2.0),
     )
     .child(latest_block);
+
+    if let Some(chart) = charts::trend_chart(t, m, tr, group, format!("grades/{index}/trend")) {
+        card_el = card_el.child(chart);
+    }
 
     if !earlier.is_empty() {
         let mut history = col()

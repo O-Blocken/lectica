@@ -246,6 +246,16 @@ pub fn absence(s: &mut App) {
     s.set_view(View::Absence);
 }
 
+/// The what-if calculator with a few coming lessons marked as missed: the estimate beside the
+/// current figures.
+pub fn absence_whatif(s: &mut App) {
+    absence(s);
+    let marks = [(2, 1), (3, 0), (3, 2), (4, 0)];
+    for (day, slot) in marks {
+        s.toggle_whatif(demo::lesson_id(day, slot));
+    }
+}
+
 /// Never connected to Microsoft and no exams published: explains why and offers to connect.
 pub fn absence_empty_disconnected(s: &mut App) {
     base(s);
@@ -488,6 +498,11 @@ pub fn phone_assignments(s: &mut App) {
     s.phone = true;
 }
 
+pub fn phone_absence_whatif(s: &mut App) {
+    absence_whatif(s);
+    s.phone = true;
+}
+
 pub fn phone_absence(s: &mut App) {
     absence(s);
     s.phone = true;
@@ -535,6 +550,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("microsoft-error-expired", microsoft_error_expired),
     ("microsoft-connected", microsoft_connected),
     ("absence", absence),
+    ("absence-whatif", absence_whatif),
     ("absence-empty-disconnected", absence_empty_disconnected),
     ("absence-empty-connected", absence_empty_connected),
     ("absence-expired", absence_expired),
@@ -574,6 +590,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("phone-changes", phone_changes),
     ("phone-assignments", phone_assignments),
     ("phone-absence", phone_absence),
+    ("phone-absence-whatif", phone_absence_whatif),
     ("phone-settings", phone_settings),
     ("phone-detail", phone_detail),
 ];
