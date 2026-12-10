@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}, {{count}} muhiimad sare",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Cusboonaysii",
-  "phone.now": "Hadda"
+  "phone.now": "Hadda",
+  "settings.calendar": "Kalandar",
+  "settings.calendar_export": "U dhoofi kalandarka",
+  "settings.calendar_export_desc": "Keydi 8-ka toddobaad ee soo socda ee jadwalkaaga, laga bilaabo toddobaadkan oo ay le'eg tahay inta {{app}} isku xiray, sida fayl .ics ah oo u shaqeeya app kasta oo kalandar ah. Waxaa ku jira casharrada, imtixaannada iyo dhacdooyinka dugsiga, casharrada la joojiyay waxaa lagu calaamadeeyaa la joojiyay. Soo dejinta fayl cusub waxay cusboonaysiisaa dhacdooyinka halkii ay laba jeer ku dari lahayd.",
+  "settings.calendar_save": "Keydi faylka .ics",
+  "settings.calendar_saved.one": "{{count}} dhacdo ayaa la keydiyay",
+  "settings.calendar_saved.other": "{{count}} dhacdooyin ayaa la keydiyay",
+  "settings.calendar_empty": "Wax la dhoofiyo ma jiraan weli. Marka hore isku xir jadwalka.",
+  "settings.calendar_failed": "Faylka kalandarka lama keydin karin."
 }

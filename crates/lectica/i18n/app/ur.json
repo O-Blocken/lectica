@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}، {{count}} اہم تبدیلیاں",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "ابھی سنک کریں",
-  "phone.now": "ابھی"
+  "phone.now": "ابھی",
+  "settings.calendar": "کیلنڈر",
+  "settings.calendar_export": "کیلنڈر میں برآمد کریں",
+  "settings.calendar_export_desc": "اپنے شیڈول کے اگلے آٹھ ہفتے، اس ہفتے سے شروع کر کے اور جتنا {{app}} نے سنک کیا ہے، ایک .ics فائل کی صورت میں محفوظ کریں جو کسی بھی کیلنڈر ایپ میں چلے۔ اسباق، امتحانات اور اسکول کی سرگرمیاں شامل ہیں، اور منسوخ اسباق منسوخ کے طور پر نشان زد ہوتے ہیں۔ نئی فائل دوبارہ درآمد کرنے سے ایونٹس دو بار شامل ہونے کے بجائے اپڈیٹ ہو جاتے ہیں۔",
+  "settings.calendar_save": ".ics فائل محفوظ کریں",
+  "settings.calendar_saved.one": "{{count}} ایونٹ محفوظ ہو گیا",
+  "settings.calendar_saved.other": "{{count}} ایونٹس محفوظ ہو گئے",
+  "settings.calendar_empty": "ابھی برآمد کرنے کے لیے کچھ نہیں ہے۔ پہلے شیڈول سنک کریں۔",
+  "settings.calendar_failed": "کیلنڈر فائل محفوظ نہیں ہو سکی۔"
 }

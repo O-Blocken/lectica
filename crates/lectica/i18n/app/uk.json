@@ -427,5 +427,15 @@
   "phone.tab_alerts": "{{view}}, з високим пріоритетом: {{count}}",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Синхронізувати",
-  "phone.now": "Зараз"
+  "phone.now": "Зараз",
+  "settings.calendar": "Календар",
+  "settings.calendar_export": "Експорт до календаря",
+  "settings.calendar_export_desc": "Збережіть наступні вісім тижнів вашого розкладу, починаючи з поточного і наскільки {{app}} їх синхронізував, у файл .ics для будь-якого календарного застосунку. До нього входять уроки, іспити та шкільні події, а скасовані уроки позначено як скасовані. Імпорт новішого файлу оновлює події замість того, щоб додавати їх удруге.",
+  "settings.calendar_save": "Зберегти файл .ics",
+  "settings.calendar_saved.one": "Збережено {{count}} подію",
+  "settings.calendar_saved.few": "Збережено {{count}} події",
+  "settings.calendar_saved.many": "Збережено {{count}} подій",
+  "settings.calendar_saved.other": "Збережено {{count}} події",
+  "settings.calendar_empty": "Поки що нічого експортувати. Спершу синхронізуйте розклад.",
+  "settings.calendar_failed": "Не вдалося зберегти файл календаря."
 }

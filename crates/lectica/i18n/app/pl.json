@@ -427,5 +427,15 @@
   "phone.tab_alerts": "{{view}}, ważne zmiany: {{count}}",
   "phone.tab_status": "{{view}}, {{status}}",
   "phone.sync": "Synchronizuj",
-  "phone.now": "Teraz"
+  "phone.now": "Teraz",
+  "settings.calendar": "Kalendarz",
+  "settings.calendar_export": "Eksportuj do kalendarza",
+  "settings.calendar_export_desc": "Zapisz najbliższe osiem tygodni planu, począwszy od bieżącego i w zakresie, w jakim zsynchronizowała je aplikacja {{app}}, jako plik .ics dla dowolnej aplikacji kalendarza. Plik zawiera lekcje, egzaminy i wydarzenia szkolne, a odwołane lekcje są oznaczone jako odwołane. Ponowne zaimportowanie nowszego pliku aktualizuje wydarzenia zamiast dodawać je drugi raz.",
+  "settings.calendar_save": "Zapisz plik .ics",
+  "settings.calendar_saved.one": "Zapisano {{count}} wydarzenie",
+  "settings.calendar_saved.few": "Zapisano {{count}} wydarzenia",
+  "settings.calendar_saved.many": "Zapisano {{count}} wydarzeń",
+  "settings.calendar_saved.other": "Zapisano {{count}} wydarzenia",
+  "settings.calendar_empty": "Nie ma jeszcze nic do wyeksportowania. Najpierw zsynchronizuj plan.",
+  "settings.calendar_failed": "Nie udało się zapisać pliku kalendarza."
 }

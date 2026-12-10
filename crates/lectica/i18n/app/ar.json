@@ -453,5 +453,17 @@
   "phone.tab_alerts": "{{view}}، {{count}} عالية الأهمية",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "مزامنة الآن",
-  "phone.now": "الآن"
+  "phone.now": "الآن",
+  "settings.calendar": "التقويم",
+  "settings.calendar_export": "التصدير إلى التقويم",
+  "settings.calendar_export_desc": "احفظ الأسابيع الثمانية القادمة من جدولك، بدءًا من هذا الأسبوع وبقدر ما زامنه {{app}}، في ملف .ics يناسب أي تطبيق تقويم. تتضمن الدروس والاختبارات والفعاليات المدرسية، وتُعلَّم الدروس الملغاة على أنها ملغاة. استيراد ملف أحدث يحدّث الأحداث بدلًا من إضافتها مرتين.",
+  "settings.calendar_save": "حفظ ملف .ics",
+  "settings.calendar_saved.zero": "لم يُحفظ أي حدث",
+  "settings.calendar_saved.one": "تم حفظ حدث واحد",
+  "settings.calendar_saved.two": "تم حفظ حدثين",
+  "settings.calendar_saved.few": "تم حفظ {{count}} أحداث",
+  "settings.calendar_saved.many": "تم حفظ {{count}} حدثًا",
+  "settings.calendar_saved.other": "تم حفظ {{count}} حدث",
+  "settings.calendar_empty": "لا يوجد ما يمكن تصديره بعد. زامن الجدول أولًا.",
+  "settings.calendar_failed": "تعذّر حفظ ملف التقويم."
 }

@@ -3,7 +3,8 @@
 //! tested directly.
 
 use crate::backend::{
-    BackendCommand, BackendConnection, BackendEvent, SnapshotData, WindowData, WindowState,
+    BackendCommand, BackendConnection, BackendEvent, CalendarExportError, SnapshotData, WindowData,
+    WindowState,
 };
 use crate::demo;
 use crate::i18n::{self, I18n};
@@ -135,6 +136,17 @@ pub enum SyncStatus {
     Failed,
 }
 
+/// The outcome of the last "Export to calendar" (Settings shows it under the button).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarExport {
+    Idle,
+    /// The file was written; the number is how many events it holds.
+    Saved(usize),
+    /// Nothing is cached for the export range yet.
+    Empty,
+    Failed,
+}
+
 /// One detected change with the moment the poller noticed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeEntry {
@@ -218,6 +230,8 @@ pub struct App {
     pub settings_from: View,
     pub sync_status: SyncStatus,
     pub last_error: Option<String>,
+    /// The result of the last calendar export.
+    pub calendar_export: CalendarExport,
     pub(crate) backend: Option<BackendConnection>,
     tray: Option<TrayController>,
     pub(crate) notifications: NotificationDispatcher,
@@ -297,6 +311,7 @@ impl App {
             settings_from: View::Schedule,
             sync_status: SyncStatus::Idle,
             last_error: None,
+            calendar_export: CalendarExport::Idle,
             backend: None,
             tray: None,
             notifications: NotificationDispatcher::default(),
@@ -731,6 +746,48 @@ impl App {
         self.ms.open = false;
     }
 
+    /// Asks where to save the schedule as an `.ics` file, then writes it: the backend reads the
+    /// local cache (this week and the weeks after it, [`crate::backend::EXPORT_WEEKS`] in all);
+    /// without a backend the schedule on screen is exported instead. The dialog is the
+    /// desktop's; the Android build offers no export.
+    pub fn export_calendar(&mut self, tx: &mut Tx) {
+        let mut options = rune::FileDialogOptions::new().filter("iCalendar", &["ics"]);
+        options.title = i18n::t(&self.i18n, i18n::k::SETTINGS_CALENDAR_EXPORT);
+        options.file_name = Some("lectica-schedule.ics".to_owned());
+        tx.save_file(options, |s: &mut App, result, _| match result {
+            Ok(Some(path)) => s.write_calendar(path),
+            Ok(None) => {}
+            Err(_) => s.calendar_export = CalendarExport::Failed,
+        });
+    }
+
+    pub(crate) fn write_calendar(&mut self, path: std::path::PathBuf) {
+        let from = timeline::week_start(self.now.date());
+        if let Some(backend) = &self.backend {
+            if !backend.send(BackendCommand::ExportCalendar { path, from }) {
+                self.calendar_export = CalendarExport::Failed;
+            }
+            return;
+        }
+        let events = self.snapshot.lessons.len()
+            + self.snapshot.calendar_events.len()
+            + self
+                .snapshot
+                .exams
+                .iter()
+                .map(|exam| exam.activities.len())
+                .sum::<usize>();
+        self.calendar_export = if events == 0 {
+            CalendarExport::Empty
+        } else {
+            let text = studica_core::to_ical(&self.snapshot, &[], jiff::Timestamp::now());
+            match std::fs::write(path, text) {
+                Ok(()) => CalendarExport::Saved(events),
+                Err(_) => CalendarExport::Failed,
+            }
+        };
+    }
+
     /// Drops the Microsoft session: the stored credential and every cached Teams artefact
     /// (assignments, homework, absence, grades) go, and the schedule keeps syncing.
     pub fn disconnect_microsoft(&mut self) {
@@ -1017,6 +1074,14 @@ impl App {
                     self.settings.school_code = settings.school_code.clone();
                     self.settings.student_entity_id = settings.student_entity_id.clone();
                     self.applied_settings = settings;
+                }
+                BackendEvent::CalendarExported(result) => {
+                    self.calendar_export = match result {
+                        Ok(count) => CalendarExport::Saved(count),
+                        Err(CalendarExportError::Empty) => CalendarExport::Empty,
+                        Err(CalendarExportError::Failed) => CalendarExport::Failed,
+                    };
+                    changed = true;
                 }
                 BackendEvent::Error(error) => {
                     self.sync_status = SyncStatus::Failed;
@@ -2142,5 +2207,58 @@ mod tests {
             app.grades.is_empty(),
             "no grades come back while disconnected"
         );
+    }
+
+    #[test]
+    fn exporting_with_a_backend_asks_it_for_the_week_start_and_applies_the_answer() {
+        let (mut app, mut commands, events) = windowed_app();
+        app.write_calendar("export.ics".into());
+        match commands.try_recv() {
+            Ok(BackendCommand::ExportCalendar { from, .. }) => {
+                assert_eq!(from, timeline::week_start(demo::fixed_now().date()));
+            }
+            other => panic!("unexpected command {other:?}"),
+        }
+        assert_eq!(app.calendar_export, CalendarExport::Idle);
+        for (event, want) in [
+            (Ok(4), CalendarExport::Saved(4)),
+            (Err(CalendarExportError::Empty), CalendarExport::Empty),
+            (Err(CalendarExportError::Failed), CalendarExport::Failed),
+        ] {
+            events
+                .try_send(BackendEvent::CalendarExported(event))
+                .unwrap();
+            assert!(app.drain_backend());
+            assert_eq!(app.calendar_export, want);
+        }
+    }
+
+    #[test]
+    fn exporting_without_a_backend_writes_the_schedule_on_screen() {
+        let mut app = App::fixed_demo();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("demo.ics");
+        app.write_calendar(path.clone());
+        let CalendarExport::Saved(count) = app.calendar_export else {
+            panic!("expected a saved export, got {:?}", app.calendar_export);
+        };
+        assert!(count > 0);
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.starts_with("BEGIN:VCALENDAR\r\n"));
+        assert_eq!(text.matches("BEGIN:VEVENT").count(), count);
+
+        app.snapshot.lessons.clear();
+        app.snapshot.calendar_events.clear();
+        app.snapshot.exams.clear();
+        app.write_calendar(directory.path().join("none.ics"));
+        assert_eq!(app.calendar_export, CalendarExport::Empty);
+        app.snapshot.lessons = demo::build(
+            timeline::week_start(demo::fixed_now().date()),
+            demo::fixed_now(),
+        )
+        .snapshot
+        .lessons;
+        app.write_calendar(directory.path().join("missing").join("x.ics"));
+        assert_eq!(app.calendar_export, CalendarExport::Failed);
     }
 }

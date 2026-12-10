@@ -401,5 +401,13 @@
   "phone.tab_alerts": "{{view}}، {{count}} مورد مهم",
   "phone.tab_status": "{{view}}، {{status}}",
   "phone.sync": "همگام‌سازی",
-  "phone.now": "اکنون"
+  "phone.now": "اکنون",
+  "settings.calendar": "تقویم",
+  "settings.calendar_export": "برون‌بری به تقویم",
+  "settings.calendar_export_desc": "هشت هفتهٔ آیندهٔ برنامه‌تان را، از همین هفته و تا آنجا که {{app}} همگام‌سازی کرده است، به‌صورت یک فایل .ics برای هر برنامهٔ تقویم ذخیره کنید. درس‌ها، امتحان‌ها و رویدادهای مدرسه شامل می‌شوند و درس‌های لغوشده به‌عنوان لغوشده علامت می‌خورند. وارد کردن دوبارهٔ فایلی جدیدتر رویدادها را به‌روز می‌کند و دوباره اضافه نمی‌کند.",
+  "settings.calendar_save": "ذخیرهٔ فایل .ics",
+  "settings.calendar_saved.one": "{{count}} رویداد ذخیره شد",
+  "settings.calendar_saved.other": "{{count}} رویداد ذخیره شد",
+  "settings.calendar_empty": "هنوز چیزی برای برون‌بری نیست. ابتدا برنامه را همگام‌سازی کنید.",
+  "settings.calendar_failed": "ذخیرهٔ فایل تقویم ممکن نشد."
 }

@@ -5,12 +5,13 @@
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{
-    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented_keyed, toggle_row,
+    ButtonKind, Glyph, button, button_icon, dot, eyebrow, glyph, rule, segment, segmented_keyed,
+    toggle_row,
 };
-use crate::app::{App, MicrosoftStatus, Mode, Session};
-use crate::i18n::{self, I18n, k};
+use crate::app::{App, CalendarExport, MicrosoftStatus, Mode, Session};
+use crate::i18n::{self, I18n, k, p};
 use crate::settings::LanguagePref;
-use rune::{Direction, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Direction, El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
 
@@ -67,7 +68,7 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
     if crate::lock::SUPPORTED {
         page = page.child(security_section(s, tr, t));
     }
-    let page = page
+    let mut page = page
         .child(section(
             t,
             "language",
@@ -91,8 +92,12 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
             )],
         ))
         .child(session_section(s, tr, t, narrow))
-        .child(microsoft_section(s, tr, t, narrow))
-        .child(about_section(tr, t));
+        .child(microsoft_section(s, tr, t, narrow));
+    // Android has no file dialog for paths: the export is a desktop feature there.
+    if !cfg!(target_os = "android") {
+        page = page.child(calendar_section(s, tr, t, narrow));
+    }
+    let page = page.child(about_section(tr, t));
 
     col()
         .key("settings/view")
@@ -183,6 +188,59 @@ fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
                 .flex_wrap()
                 .max_w(if narrow { f32::MAX } else { 560.0 }),
         )
+}
+
+/// Export of the cached schedule as an `.ics` file: what is included, the button that opens
+/// the save dialog and, once there is one, the outcome in a polite live region.
+fn calendar_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
+    let info = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            text(i18n::t(tr, k::SETTINGS_CALENDAR_EXPORT))
+                .font(ty::base(600.0))
+                .color(t.text_primary),
+        )
+        .child(
+            text(i18n::t(tr, k::SETTINGS_CALENDAR_EXPORT_DESC))
+                .font(ty::sm(400.0))
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    let action = button_icon(
+        t,
+        "settings/calendar-export",
+        &i18n::t(tr, k::SETTINGS_CALENDAR_SAVE),
+        ButtonKind::Ghost,
+        Glyph::Calendar,
+    )
+    .border(1.0, t.border_subtle)
+    .on_press_tx(|s: &mut App, tx: &mut Tx| s.export_calendar(tx));
+    let mut rows = vec![action_row(narrow, info, action)];
+    let outcome = match s.calendar_export {
+        CalendarExport::Idle => None,
+        CalendarExport::Saved(n) => Some((
+            i18n::count(tr, p::SETTINGS_CALENDAR_SAVED, n as u64, &[]),
+            t.text_primary,
+        )),
+        CalendarExport::Empty => Some((i18n::t(tr, k::SETTINGS_CALENDAR_EMPTY), t.text_primary)),
+        CalendarExport::Failed => Some((i18n::t(tr, k::SETTINGS_CALENDAR_FAILED), t.text_primary)),
+    };
+    if let Some((message, ink)) = outcome {
+        rows.push(
+            el().px(space::S4).py(space::S3).child(
+                text(message)
+                    .key("settings/calendar-status")
+                    .role("status")
+                    .live_region(LiveRegion::Polite)
+                    .font(ty::sm(500.0))
+                    .color(ink)
+                    .wrap(),
+            ),
+        );
+    }
+    section(t, "calendar", &i18n::t(tr, k::SETTINGS_CALENDAR), rows)
 }
 
 /// The biometric app lock (Android). The toggle opens the system prompt before it turns on; a

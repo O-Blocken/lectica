@@ -13,6 +13,7 @@ use crate::real::{
     SchoolChoice,
 };
 use crate::settings::{self, Settings, SharedSettings};
+use crate::timeline;
 use crate::ui::login_flow::LoginError;
 #[cfg(not(target_os = "android"))]
 use directories::ProjectDirs;
@@ -206,6 +207,13 @@ pub enum BackendCommand {
     /// artefact (assignments, homework, absence, grades, lesson homework markers) go; the
     /// schedule keeps syncing.
     MicrosoftSignOut,
+    /// Write the cached schedule from `from` for [`EXPORT_WEEKS`] weeks to `path` as an
+    /// iCalendar file; answered with [`BackendEvent::CalendarExported`].
+    #[cfg_attr(target_os = "android", allow(dead_code))] // desktop file dialog only
+    ExportCalendar {
+        path: PathBuf,
+        from: Date,
+    },
     #[cfg_attr(target_os = "android", allow(dead_code))] // tray-only; Android has no tray
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
@@ -239,6 +247,11 @@ impl fmt::Debug for BackendCommand {
                 .field("to", to)
                 .finish(),
             Self::MicrosoftSignOut => formatter.write_str("MicrosoftSignOut"),
+            // The chosen path can name the student's home directory: never print it.
+            Self::ExportCalendar { from, .. } => formatter
+                .debug_struct("ExportCalendar")
+                .field("from", from)
+                .finish_non_exhaustive(),
             Self::SetNotificationsPaused(paused) => formatter
                 .debug_tuple("SetNotificationsPaused")
                 .field(paused)
@@ -326,8 +339,24 @@ pub enum BackendEvent {
     /// user signs in again. Schedule syncing is unaffected.
     MicrosoftSessionExpired,
     SettingsApplied(Settings),
+    /// The answer to [`BackendCommand::ExportCalendar`]: how many events the file holds.
+    CalendarExported(Result<usize, CalendarExportError>),
     Error(String),
 }
+
+/// Why a calendar export wrote no file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarExportError {
+    /// The cache holds nothing to export.
+    Empty,
+    /// The cache could not be read or the file could not be written.
+    Failed,
+}
+
+/// How many weeks, counted from the start of the current one, a calendar export covers. The
+/// export wording in the message catalogs spells this number out. Eight weeks is as far ahead
+/// as the cache keeps lessons (56 days).
+pub const EXPORT_WEEKS: i32 = 8;
 
 /// UI-side channel endpoints. The receiver is drained only by `app::poll`.
 pub struct BackendConnection {
@@ -646,6 +675,10 @@ where
                 }
                 WakeReason::Command(Some(BackendCommand::LoadWindow { from, to })) => {
                     self.load_window(from, to).await;
+                }
+                WakeReason::Command(Some(BackendCommand::ExportCalendar { path, from })) => {
+                    let result = self.export_calendar(&path, from).await;
+                    self.emit(BackendEvent::CalendarExported(result)).await;
                 }
                 WakeReason::Command(Some(BackendCommand::StartLogin { attempt, username })) => {
                     let delay = self.start_login(attempt, &username).await;
@@ -1045,6 +1078,34 @@ where
     /// A fetch in flight is dropped when the user asks for another window meanwhile (its answer
     /// would be stale anyway), so a slow network never delays the next window's cached days. Any
     /// other command that arrives in the meantime waits in `stash` and runs afterwards.
+    /// Render the cached schedule (lessons, exams and school events) to an `.ics` file. Nothing
+    /// is fetched and nothing is logged.
+    async fn export_calendar(
+        &mut self,
+        path: &Path,
+        from: Date,
+    ) -> Result<usize, CalendarExportError> {
+        let to = timeline::add_days(from, EXPORT_WEEKS * 7 - 1);
+        let snapshot = self
+            .poller
+            .cache()
+            .load_snapshot(from, to)
+            .map_err(|_| CalendarExportError::Failed)?;
+        let count = snapshot.lessons.len()
+            + snapshot.calendar_events.len()
+            + snapshot
+                .exams
+                .iter()
+                .map(|exam| exam.activities.len())
+                .sum::<usize>();
+        if count == 0 {
+            return Err(CalendarExportError::Empty);
+        }
+        let text = studica_core::to_ical(&snapshot, &[], jiff::Timestamp::now());
+        std::fs::write(path, text).map_err(|_| CalendarExportError::Failed)?;
+        Ok(count)
+    }
+
     async fn load_window(&mut self, from: Date, to: Date) {
         let Some(from_to) = checked_window(from, to) else {
             tracing::debug!("window request outside the supported span ignored");
@@ -1686,6 +1747,79 @@ mod tests {
             "the second visit never reached the source"
         );
         drop(connection);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_export_writes_the_cached_schedule_and_reports_empty_and_failed_cases() {
+        let source = WindowSource::default();
+        let (worker, mut connection) = window_worker(source.clone());
+        let (from, to) = week_offset(-3);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("schedule.ics");
+        let blocked = directory.path().join("missing").join("schedule.ics");
+        let (empty_from, _) = week_offset(40);
+        let export_path = path.clone();
+        let driver = async move {
+            next_snapshot(&mut connection.events).await;
+            connection.send(BackendCommand::LoadWindow { from, to });
+            next_window(&mut connection.events).await;
+            next_window(&mut connection.events).await;
+
+            let result = |event| match event {
+                BackendEvent::CalendarExported(result) => result,
+                _ => unreachable!(),
+            };
+            connection.send(BackendCommand::ExportCalendar {
+                path: export_path,
+                from,
+            });
+            let saved = next_matching(&mut connection.events, |event| {
+                matches!(event, BackendEvent::CalendarExported(_))
+            })
+            .await;
+            assert!(matches!(result(saved), Ok(count) if count >= 1));
+
+            connection.send(BackendCommand::ExportCalendar {
+                path: blocked,
+                from,
+            });
+            let failed = next_matching(&mut connection.events, |event| {
+                matches!(event, BackendEvent::CalendarExported(_))
+            })
+            .await;
+            assert_eq!(result(failed), Err(CalendarExportError::Failed));
+
+            connection.send(BackendCommand::ExportCalendar {
+                path: directory.path().join("empty.ics"),
+                from: empty_from,
+            });
+            let empty = next_matching(&mut connection.events, |event| {
+                matches!(event, BackendEvent::CalendarExported(_))
+            })
+            .await;
+            assert_eq!(result(empty), Err(CalendarExportError::Empty));
+            assert!(!directory.path().join("empty.ics").exists());
+            connection.send(BackendCommand::Shutdown);
+            (connection, directory)
+        };
+        let (connection, _directory) = tokio::time::timeout(Duration::from_secs(1), async {
+            tokio::join!(worker.run(Arc::new(|| {})), driver).1
+        })
+        .await
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("BEGIN:VCALENDAR\r\n"));
+        assert!(text.contains("BEGIN:VEVENT\r\n"));
+        drop(connection);
+    }
+
+    #[test]
+    fn the_export_command_never_prints_its_path() {
+        let command = BackendCommand::ExportCalendar {
+            path: PathBuf::from("/home/someone/secret-name.ics"),
+            from: jiff::civil::date(2026, 12, 7),
+        };
+        assert!(!format!("{command:?}").contains("secret"));
     }
 
     #[tokio::test(start_paused = true)]
