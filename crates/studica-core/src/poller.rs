@@ -10,11 +10,16 @@ use rand::{Rng, RngExt};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
+use crate::alerts::{self, Alert, AlertOptions, Plan};
 use crate::cache::{Cache, CoreError};
 use crate::diff::{compare_events, diff};
 use crate::model::{Homework, ScheduleSnapshot, WorkUpdate};
 use crate::notify::{Notification, coalesce};
 
+/// How much change history the weekly preview reads.
+const WEEKLY_EVENT_LIMIT: usize = 2000;
+/// Added to the exact alert moment when the poller schedules itself for it.
+const ALERT_WAKE_SLACK: Duration = Duration::from_secs(5);
 const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
 
 /// Transport-independent failures a schedule source can report.
@@ -66,6 +71,9 @@ pub enum PollCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PollMessage {
     Notifications(Vec<Notification>),
+    /// Deadline reminders, new-grade notices and the weekly preview (see [`crate::alerts`]);
+    /// already recorded as announced, so each is delivered at most once.
+    Alerts(Vec<Alert>),
     SessionExpired,
     /// The Microsoft (Teams) session expired: work syncing pauses until re-authentication,
     /// while schedule syncing continues. Emitted at most once per expiry.
@@ -205,6 +213,7 @@ pub struct Poller<S> {
     /// continues) until `resume`.
     work_paused: bool,
     microsoft_expired_emitted: bool,
+    alert_options: AlertOptions,
 }
 
 impl<S: ScheduleSource> Poller<S> {
@@ -218,7 +227,15 @@ impl<S: ScheduleSource> Poller<S> {
             consecutive_failures: 0,
             work_paused: false,
             microsoft_expired_emitted: false,
+            alert_options: AlertOptions::default(),
         }
+    }
+
+    /// Choose which extra notifications (deadlines, grades, weekly preview) are produced. A
+    /// disabled grade notice still records grades as announced, so switching it on later never
+    /// announces old ones.
+    pub fn set_alert_options(&mut self, options: AlertOptions) {
+        self.alert_options = options;
     }
 
     pub fn cache(&self) -> &Cache {
@@ -279,12 +296,17 @@ impl<S: ScheduleSource> Poller<S> {
             Err(error) => {
                 self.consecutive_failures = self.consecutive_failures.saturating_add(1);
                 let retry_in = backoff(base_interval(now), self.consecutive_failures);
-                let next_delay = with_jitter(retry_in, rng);
+                let next_delay = self.bound_by_alerts(with_jitter(retry_in, rng), now);
+                // Reminders come from the cache, so they are still due while the network is not.
+                let due = self.due_alerts(now, false);
                 Self::emit(
                     self.messages.clone(),
                     PollMessage::SyncFailed { error, retry_in },
                 )
                 .await;
+                if !due.is_empty() {
+                    Self::emit(self.messages.clone(), PollMessage::Alerts(due)).await;
+                }
                 return Ok(PollOutcome::Backoff {
                     error,
                     retry_in,
@@ -351,7 +373,9 @@ impl<S: ScheduleSource> Poller<S> {
         }
         self.consecutive_failures = 0;
         self.session_expired_emitted = false;
-        let next_delay = with_jitter(base_interval(now), rng);
+        let grades_fresh = work.as_ref().is_some_and(|work| work.statistics.is_some());
+        let due_alerts = self.due_alerts(now, grades_fresh);
+        let next_delay = self.bound_by_alerts(with_jitter(base_interval(now), rng), now);
 
         let outcome = if baseline {
             PollOutcome::Baseline { next_delay }
@@ -369,7 +393,110 @@ impl<S: ScheduleSource> Poller<S> {
             )
             .await;
         }
+        if !due_alerts.is_empty() {
+            Self::emit(self.messages.clone(), PollMessage::Alerts(due_alerts)).await;
+        }
         Ok(outcome)
+    }
+
+    /// The extra alerts due at `now`, recorded as announced before they are returned. Failures
+    /// are logged and skip the alerts; they never fail a sync.
+    fn due_alerts(&self, now: DateTime, grades_fresh: bool) -> Vec<Alert> {
+        match self.plan_alerts(now, grades_fresh) {
+            Ok(alerts) => alerts,
+            Err(error) => {
+                tracing::warn!(%error, "alerts could not be evaluated; they retry on the next sync");
+                Vec::new()
+            }
+        }
+    }
+
+    fn plan_alerts(&self, now: DateTime, grades_fresh: bool) -> Result<Vec<Alert>, CoreError> {
+        let options = self.alert_options;
+        let cache = &self.cache;
+        let mut alerts = Vec::new();
+        let assignments = cache.load_assignments()?;
+        let homework = cache.load_homeworks()?;
+        if options.deadlines {
+            let announced = cache.load_announced(alerts::KIND_DEADLINE)?;
+            let plan = alerts::plan_deadlines(&assignments, &homework, &announced, now);
+            self.commit(alerts::KIND_DEADLINE, plan, now, &mut alerts)?;
+        }
+        if grades_fresh {
+            let announced = cache.load_announced(alerts::KIND_GRADE)?;
+            let seeded = cache.grades_seeded()?;
+            let plan = alerts::plan_grades(
+                &cache.load_grades()?,
+                &announced,
+                seeded,
+                options.grades,
+                now,
+            );
+            self.commit(alerts::KIND_GRADE, plan, now, &mut alerts)?;
+            if !seeded {
+                cache.set_grades_seeded(now)?;
+            }
+        }
+        if options.weekly
+            && let Some(week_start) = alerts::weekly_due(now)
+        {
+            let announced = cache.load_announced(alerts::KIND_WEEKLY)?;
+            if !announced.contains(&week_start.to_string()) {
+                let week_end = week_start.saturating_add(jiff::Span::new().days(6));
+                let events: Vec<_> = cache
+                    .recent_events(WEEKLY_EVENT_LIMIT)?
+                    .into_iter()
+                    .map(|entry| entry.event)
+                    .collect();
+                let preview = alerts::weekly_preview(
+                    week_start,
+                    &cache.load_snapshot(week_start, week_end)?.lessons,
+                    &events,
+                    &assignments,
+                    &homework,
+                    &cache.load_exams(week_start, week_end)?,
+                );
+                let plan = alerts::plan_weekly(preview, &announced, now);
+                self.commit(alerts::KIND_WEEKLY, plan, now, &mut alerts)?;
+            }
+        }
+        Ok(alerts)
+    }
+
+    /// Persists the plan's keys, then hands its alerts out: at most once, even across a crash.
+    fn commit(
+        &self,
+        kind: &str,
+        plan: Plan,
+        now: DateTime,
+        out: &mut Vec<Alert>,
+    ) -> Result<(), CoreError> {
+        self.cache.mark_announced(kind, &plan.announce, now)?;
+        out.extend(plan.alerts);
+        Ok(())
+    }
+
+    /// Shortens `delay` so the poller is awake when the next reminder or weekly preview is due.
+    fn bound_by_alerts(&self, delay: Duration, now: DateTime) -> Duration {
+        let wake = (|| {
+            let assignments = self.cache.load_assignments().ok()?;
+            let homework = self.cache.load_homeworks().ok()?;
+            alerts::next_wakeup(
+                &assignments,
+                &homework,
+                &self.cache.load_announced(alerts::KIND_DEADLINE).ok()?,
+                &self.cache.load_announced(alerts::KIND_WEEKLY).ok()?,
+                self.alert_options,
+                now,
+            )
+        })();
+        let Some(wake) = wake else { return delay };
+        let until = now.duration_until(wake);
+        let Ok(until) = Duration::try_from(until) else {
+            return delay;
+        };
+        // A few seconds past the moment, so the alert is certainly due when the poll runs.
+        delay.min(until + ALERT_WAKE_SLACK)
     }
 
     /// Whether every day of the inclusive window was fetched before.
