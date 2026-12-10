@@ -105,7 +105,11 @@ fn run_native() {
     let startup_session = pending.startup_session();
     let startup_microsoft = pending.startup_microsoft();
 
-    let mut app = rune::App::new(spec()).keep_running().on_quit(on_quit);
+    // Closing the window to the tray also drops the GPU device, surface and renderer caches.
+    let mut app = rune::App::new(spec())
+        .keep_running()
+        .release_gpu_when_closed()
+        .on_quit(on_quit);
     if std::env::args_os().any(|argument| argument == "--hidden") {
         app = app.windowless();
     }
