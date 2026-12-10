@@ -22,9 +22,15 @@ tracing = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+divan = { workspace = true }
+tempfile = { workspace = true }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 wiremock = { workspace = true }
+
+[[bench]]
+name = "core"
+harness = false
 
 [lints]
 workspace = true

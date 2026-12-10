@@ -104,3 +104,11 @@ cargo test --workspace --doc           # doc-tests, which nextest does not run
 ```
 
 `cargo test --workspace` keeps working and is what CI-style verification (see `AGENTS.md`) runs. [`.config/nextest.toml`](../.config/nextest.toml) flags a test as slow after 30 s and terminates it after two minutes, which matters for the Rune UI tests in `crates/lectica`; `--profile ci` keeps going after the first failure.
+
+## Benchmarks with `divan`
+
+```bash
+cargo bench -p studica-core
+```
+
+[`crates/studica-core/benches/core.rs`](../crates/studica-core/benches/core.rs) measures the schedule diff (an unchanged and a heavily changed week of 30 lessons), notification coalescing of the resulting events, and saving and loading a week through the SQLite cache (a temporary database file). The data is a synthetic anonymized week, so runs are comparable. Filter by name (`cargo bench -p studica-core -- diff`) and compare the median column before and after a change to a hot path.
