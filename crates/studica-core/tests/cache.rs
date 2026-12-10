@@ -964,6 +964,45 @@ fn calendar_events_and_exams_roundtrip_and_replace_by_overlapping_window() {
 }
 
 #[test]
+fn rescheduled_lessons_leave_no_stale_twin_and_keep_same_window_duplicates() {
+    let cache = Cache::open_in_memory().unwrap();
+    let stays = lesson("stays", "2026-12-08T08:15:00", "2026-12-08T09:45:00");
+    let moving = lesson("moving", "2026-12-09T08:15:00", "2026-12-09T09:45:00");
+    cache
+        .save_snapshot(&snapshot(
+            "2026-12-07",
+            "2026-12-13",
+            vec![stays.clone(), moving],
+        ))
+        .unwrap();
+
+    let moved = lesson("moving", "2026-12-15T10:05:00", "2026-12-15T11:35:00");
+    let mut duplicate = moved.clone();
+    duplicate.subject = "Duplicate API row".to_owned();
+    cache
+        .save_snapshot(&snapshot(
+            "2026-12-14",
+            "2026-12-20",
+            vec![moved, duplicate],
+        ))
+        .unwrap();
+
+    let old_window = cache
+        .load_snapshot(common::date("2026-12-07"), common::date("2026-12-13"))
+        .unwrap();
+    assert_eq!(old_window.lessons, vec![stays]);
+    assert_eq!(
+        cache
+            .load_snapshot(common::date("2026-12-14"), common::date("2026-12-20"))
+            .unwrap()
+            .lessons
+            .len(),
+        2,
+        "same-window duplicate IDs remain distinct deterministic-diff inputs"
+    );
+}
+
+#[test]
 fn rescheduled_calendar_events_and_exams_replace_rows_in_disjoint_windows() {
     let cache = Cache::open_in_memory().unwrap();
     let mut before = snapshot("2026-12-07", "2026-12-13", vec![]);
@@ -997,6 +1036,25 @@ fn rescheduled_calendar_events_and_exams_replace_rows_in_disjoint_windows() {
     assert_eq!(old_window.calendar_events, vec![unchanged_event]);
     assert_eq!(old_window.exams, vec![unchanged_exam]);
     assert_eq!(cache.load_snapshot(after.from, after.to).unwrap(), after);
+}
+
+#[test]
+fn repeated_saves_do_not_multiply_items_outside_the_snapshot_window() {
+    let cache = Cache::open_in_memory().unwrap();
+    let mut current = snapshot("2026-12-07", "2026-12-20", vec![]);
+    current.calendar_events = vec![calendar_event("cal-jan", "2027-01-05", "2027-01-06")];
+    current.exams = vec![exam_with_slots(
+        "exam-jan",
+        &[("2027-01-05T08:15:00", "2027-01-05T09:45:00")],
+    )];
+    cache.save_snapshot(&current).unwrap();
+    cache.save_snapshot(&current).unwrap();
+
+    let wide = cache
+        .load_snapshot(common::date("2026-12-07"), common::date("2027-01-10"))
+        .unwrap();
+    assert_eq!(wide.calendar_events, current.calendar_events);
+    assert_eq!(wide.exams, current.exams);
 }
 
 #[test]

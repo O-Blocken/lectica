@@ -176,7 +176,10 @@ impl Cache {
 
     /// Replace all cached lessons, calendar events and exams in the snapshot's inclusive window.
     ///
-    /// Lessons outside that window are ignored, and lessons in other cached windows are retained.
+    /// Lessons outside that window are ignored. Other cached windows are retained, except for an
+    /// older row with the same stable ID as a lesson in this snapshot: a rescheduled lesson must
+    /// not remain visible at its old time. Duplicate IDs inside the new window are preserved for
+    /// deterministic diffing.
     /// Calendar events and exams are replaced per overlapping span and updated by stable ID.
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
@@ -187,6 +190,10 @@ impl Cache {
         )?;
 
         {
+            let mut remove_stale = transaction.prepare_cached(
+                "DELETE FROM lessons
+                 WHERE lesson_id = ?1 AND lesson_date NOT BETWEEN ?2 AND ?3",
+            )?;
             let mut statement = transaction.prepare_cached(
                 "INSERT INTO lessons (lesson_id, lesson_date, payload) VALUES (?1, ?2, ?3)",
             )?;
@@ -195,6 +202,11 @@ impl Cache {
                 if date < snapshot.from || date > snapshot.to {
                     continue;
                 }
+                remove_stale.execute(params![
+                    lesson.id.0,
+                    snapshot.from.to_string(),
+                    snapshot.to.to_string(),
+                ])?;
                 statement.execute(params![
                     lesson.id.0,
                     date.to_string(),

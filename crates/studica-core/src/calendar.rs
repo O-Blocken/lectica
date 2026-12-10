@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use jiff::Timestamp;
 use sha2::{Digest, Sha256};
 
@@ -19,12 +21,14 @@ pub fn to_ical(
     for lesson in &snapshot.lessons {
         append_event(&mut output, lesson, &stamp, lesson.is_cancelled());
     }
+    let mut emitted_cancellations = HashSet::new();
     for change in changes {
         if let ScheduleEvent::LessonCancelled { lesson } = change
             && !snapshot
                 .lessons
                 .iter()
                 .any(|current| current.id == lesson.id)
+            && emitted_cancellations.insert(&lesson.id)
         {
             append_event(&mut output, lesson, &stamp, true);
         }
@@ -177,6 +181,23 @@ mod tests {
         }
         assert!(output.contains("\r\n "));
         assert!(!output.replace("\r\n", "").contains('\n'));
+    }
+
+    #[test]
+    fn repeated_cancellations_emit_one_event_with_a_unique_uid() {
+        let cancelled = lesson(29, LessonStatus::Normal, None);
+        let output = to_ical(
+            &snapshot(Vec::new()),
+            &[
+                ScheduleEvent::LessonCancelled {
+                    lesson: cancelled.clone(),
+                },
+                ScheduleEvent::LessonCancelled { lesson: cancelled },
+            ],
+            Timestamp::UNIX_EPOCH,
+        );
+        assert_eq!(output.matches("BEGIN:VEVENT").count(), 1);
+        assert_eq!(output.matches("UID:").count(), 1);
     }
 
     #[test]
