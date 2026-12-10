@@ -97,6 +97,80 @@ fn snapshot_presence_tracks_saved_windows_even_when_empty() {
 }
 
 #[test]
+fn holds_snapshot_matches_only_the_content_last_saved_for_the_window() {
+    let cache = Cache::open_in_memory().unwrap();
+    let original = snapshot(
+        "2026-12-07",
+        "2026-12-13",
+        vec![lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+    );
+    assert!(
+        !cache.holds_snapshot(&original).unwrap(),
+        "nothing saved yet"
+    );
+
+    cache.save_snapshot(&original).unwrap();
+    assert!(cache.holds_snapshot(&original).unwrap());
+
+    let mut moved = original.clone();
+    moved.lessons[0].rooms = vec!["B204".to_owned()];
+    assert!(!cache.holds_snapshot(&moved).unwrap(), "changed content");
+    let mut homework = original.clone();
+    homework.lessons[0].has_homework = true;
+    assert!(!cache.holds_snapshot(&homework).unwrap(), "homework marker");
+    let mut wider = original.clone();
+    wider.to = common::date("2026-12-14");
+    assert!(!cache.holds_snapshot(&wider).unwrap(), "another window");
+}
+
+#[test]
+fn any_write_that_can_change_cached_lessons_invalidates_the_digest() {
+    let from = "2026-12-07";
+    let to = "2026-12-13";
+    let scheduled = snapshot(
+        from,
+        to,
+        vec![lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+    );
+
+    // Another window saved afterwards may remove a same-ID lesson from this one.
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    cache
+        .save_snapshot(&snapshot(
+            "2026-12-14",
+            "2026-12-20",
+            vec![lesson("ma-1", "2026-12-14T08:15:00", "2026-12-14T09:45:00")],
+        ))
+        .unwrap();
+    assert!(
+        !cache.holds_snapshot(&scheduled).unwrap(),
+        "rescheduled elsewhere"
+    );
+
+    // Retention may delete rows.
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    cache.prune(datetime("2026-12-09T12:00:00")).unwrap();
+    assert!(!cache.holds_snapshot(&scheduled).unwrap(), "after prune");
+
+    // Clearing the Microsoft work resets homework markers on cached lessons.
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    cache.clear_work().unwrap();
+    assert!(
+        !cache.holds_snapshot(&scheduled).unwrap(),
+        "after clear_work"
+    );
+
+    // A purge empties everything.
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    cache.purge().unwrap();
+    assert!(!cache.holds_snapshot(&scheduled).unwrap(), "after purge");
+}
+
+#[test]
 fn saving_replaces_only_the_saved_date_window() {
     let cache = Cache::open_in_memory().unwrap();
     let monday = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");
