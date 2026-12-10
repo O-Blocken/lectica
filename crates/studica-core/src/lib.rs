@@ -13,6 +13,7 @@ pub mod notify;
 pub mod poller;
 pub mod studica_source;
 pub mod teams_source;
+pub mod whatif;
 
 pub use cache::{Cache, ChangeLogEntry, CoreError, PruneReport, lookup_is_fresh};
 pub use calendar::to_ical;
