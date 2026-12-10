@@ -49,6 +49,17 @@ Running `cargo audit --deny warnings` and `cargo deny --locked --workspace check
 
 `cargo deny check bans` warns on **30** duplicate crate versions across the full workspace (only **1** in `studica-api`'s normal closure: `syn` 2.0.119 and 3.0.10). Almost all duplicates come from transitive dependencies of Rune across OS backends (`windows-sys` ×5, `windows-targets` / `windows_*` ×2, `hashbrown` ×3, `redox_syscall` ×3, `objc2*` ×2, `thiserror` 1.x/2.x, `tiny-skia` 0.11/0.12, `rustix` 0.38/1.1, `bitflags` 1.3/2.13, `foldhash` 0.1/0.2, `miniz_oxide` 0.8/0.9, `jni` 0.21/0.22). None are caused by mismatched workspace declarations; `multiple-versions` is kept at `"warn"` in `deny.toml` so new duplicates remain visible without blocking builds on upstream Rune dependencies.
 
+## Development-only tooling crates
+
+Added from the blessed.rs / awesome-rust review (issue 18). They are `[dev-dependencies]` only, so none of them reaches a shipped binary or `studica-api`'s dependency closure (checked with `cargo deny --manifest-path crates/studica-api/Cargo.toml --exclude-dev list`).
+
+| Crate | Used by | Licence | Purpose |
+| --- | --- | --- | --- |
+| `divan` | `studica-core` (`benches/core.rs`) | `MIT OR Apache-2.0` | Benchmarks for diff, coalescing and cache loads |
+| `insta` | `lectica` (`src/ui/tree_snapshot_tests.rs`) | `Apache-2.0` | Accessibility-tree snapshot tests |
+
+`tempfile` (already a workspace dependency of `lectica`) is now also a `studica-core` dev-dependency, for the benchmark database. The command-line tools (`cargo-nextest`, `cargo-machete`, `cargo-bloat`, `cargo-insta`) are provided by the Nix dev shell and are not part of the dependency graph. `cargo-machete` removed `tracing` from `fake-studica` and `reqwest` from `mitid-pp-probe`, neither of which used it.
+
 ## How to re-run the audit
 
 Install `cargo-deny` and `cargo-audit` (or download their prebuilt binaries from GitHub releases):
