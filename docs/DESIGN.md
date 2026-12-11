@@ -239,6 +239,16 @@ Rendered from the message catalogs in the interface language (§2a), from the st
   - Title: `3 schedule changes today` / `3 ændringer i skemaet i dag`
   - Body: `2 lessons cancelled, 1 room change (Fysik B -> Lab 2)` / `2 lektioner aflyst, 1 lokaleændring (Fysik B → Lab 2)`
 
+### Reminders, new grades and the weekly preview
+
+Three further notifications, each with its own toggle in Settings and all silenced by Pause notifications. Each is announced at most once; what was announced is stored in the local cache.
+
+- **Deadline reminders** (default on): for a hand-in not yet handed in or homework not done, at 18:00 the evening before and, if still open, three hours before the deadline (never earlier than 07:00 on the deadline day, and skipped when it would lead by under 30 minutes). Several due items are one notification; handed-in, done and passed items never remind, and a moved deadline reminds again. Title `Deadline: Opgave 2 (Matematik A)` or `3 deadlines coming up`, body `Due tomorrow at 08:00` or one line per item (four at most, then `+2 more`). Homework text is never shown.
+- **New grades** (default on): `New grade in Matematik`. The grade itself appears only when **Show the grade in the notification** is on (default off, so a locked screen never shows it); otherwise the body says to open the app. Several grades in one sync are one notification. The first sync after sign-in, after reconnecting the school Microsoft account or after the toggle was off records the existing grades silently, so there is no flood.
+- **Weekly preview** (default on): Sunday from 19:00, one notification `The week ahead` with the counts of schedule changes already known (not counting cancellations), cancelled lessons, open deadlines and exams in the coming Monday-to-Sunday week; nothing is sent when all are zero. It stays due until Monday 07:00 in case the device was off. Tapping a notification opens the app on the schedule as usual; it does not jump to the next week.
+
+The desktop poller wakes for the next reminder or Sunday 19:00 instead of waiting out its adaptive interval; the Android sync job (every 30 minutes) delivers them on its next run, so they can arrive up to that much late.
+
 ---
 
 ## 8. Keyboard Shortcuts
