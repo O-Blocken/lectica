@@ -1,9 +1,19 @@
 //! Allocation budgets for the Schedule view, measured with `dhat`.
 //!
-//! `dhat` replaces the global allocator for this test binary, and its counters are process wide,
-//! so a measurement is only exact while no other test runs. The budget test therefore re-runs
-//! itself in a child process that executes only `measure_week_view` on one thread. Run
-//! `cargo test -p lectica alloc_tests -- --nocapture` to print the measured numbers.
+//! `dhat` replaces the global allocator of the whole `lectica` lib test binary, not only of these
+//! two tests: every allocation made by any `cargo test -p lectica --lib` test goes through it. The
+//! wrapper adds bookkeeping to each allocation (counter updates, plus allocation-site tracking
+//! while a profiler is running), so the entire lib suite runs slower than with the system
+//! allocator, including tests that never look at the numbers. Scoping the allocator to these tests
+//! alone would mean moving them into their own test binary; the module is kept in the lib because
+//! it needs the private `view` and `scenes` items, and the cost is paid knowingly.
+//!
+//! Its counters are process wide, so a measurement is only exact while no other test runs. The
+//! budget test therefore re-runs itself in a child process that executes only `measure_week_view`
+//! on one thread. The `Profiler` is built in `testing()` mode, which keeps the profile in memory;
+//! a profiler without it writes `dhat-heap.json` into the working directory (that file is
+//! git-ignored). Run `cargo test -p lectica alloc_tests -- --nocapture` to print the measured
+//! numbers.
 
 use super::view;
 use crate::app::{self, App};
@@ -61,8 +71,10 @@ fn measure_week_view() {
     let (idle_blocks, idle_bytes) = allocations_of(|| {
         rt.frame(1.0 / 60.0);
     });
-    println!("week view rebuild: {rebuild_blocks} allocations, {rebuild_bytes} bytes");
-    println!("week view idle frame: {idle_blocks} allocations, {idle_bytes} bytes");
+    // A leading newline: the harness has printed "test <name> ... " without one, so the
+    // parent's line filter would otherwise only see the idle frame.
+    println!("\nweek view rebuild: {rebuild_blocks} allocations, {rebuild_bytes} bytes");
+    println!("\nweek view idle frame: {idle_blocks} allocations, {idle_bytes} bytes");
     dhat::assert!(
         rebuild_blocks <= REBUILD_BLOCKS,
         "{rebuild_blocks} allocations"
@@ -90,7 +102,15 @@ fn week_view_allocations_stay_within_budget() {
     }
 }
 
-/// Measured 2,845 allocations per rebuild before `i18n::fmt` stopped building a `Vec` per call,
-/// 2,647 after; most of the rest are Rune's own element nodes. An idle frame re-runs nothing.
-const REBUILD_BLOCKS: u64 = 3_000;
+/// Measured 2,647 allocations per rebuild in this test's runtime (1536x864, scale 1.0, dark),
+/// the same figure as before the assignment and absence work added its rows to the views;
+/// 2,845 before `i18n::fmt` stopped building a `Vec` per call. Most of the rest are Rune's own
+/// element nodes. The budget keeps about 35 % over the measured value: wide enough that another
+/// machine's glyph cache or font metrics do not fail it, tight enough that one new allocation
+/// per element does.
+const REBUILD_BLOCKS: u64 = 3_575;
+
+/// An idle frame measured 3 allocations (416 bytes): Rune's per-frame bookkeeping, not the view.
+/// The budget stays at 16 deliberately, because an idle frame must not rebuild anything; only a
+/// per-frame leak the size of a rebuild would ever approach it.
 const IDLE_BLOCKS: u64 = 16;
