@@ -236,7 +236,9 @@ fn purge_clears_assignments_and_homework() {
 
 #[test]
 fn clear_work_removes_every_teams_artefact_but_keeps_the_schedule() {
-    let cache = Cache::open_in_memory().unwrap();
+    let database = TestDb::new();
+    let cache = Cache::open(database.path()).unwrap();
+    let journal = database.path().with_extension("db-wal");
     let mut marked = lesson("lesson-1", "2026-12-07T08:00:00", "2026-12-07T08:45:00");
     marked.has_homework = true;
     cache
@@ -252,8 +254,10 @@ fn clear_work_removes_every_teams_artefact_but_keeps_the_schedule() {
     let mut update = work();
     update.statistics = Some(statistics());
     cache.save_work(&update).unwrap();
+    assert!(std::fs::metadata(&journal).unwrap().len() > 0);
 
     cache.clear_work().unwrap();
+    assert_eq!(std::fs::metadata(&journal).unwrap().len(), 0);
 
     assert!(cache.load_assignments().unwrap().is_empty());
     assert!(cache.load_homeworks().unwrap().is_empty());

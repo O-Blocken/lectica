@@ -585,7 +585,7 @@ impl RealControl {
     }
 }
 
-fn signed_out_marker_is_set(path: Option<&Path>) -> Result<bool, RealError> {
+pub(crate) fn signed_out_marker_is_set(path: Option<&Path>) -> Result<bool, RealError> {
     let Some(path) = path else {
         return Ok(false);
     };
@@ -596,7 +596,7 @@ fn signed_out_marker_is_set(path: Option<&Path>) -> Result<bool, RealError> {
     }
 }
 
-fn write_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
+pub(crate) fn write_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
     let Some(path) = path else {
         return Ok(());
     };
@@ -608,7 +608,7 @@ fn write_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
     std::fs::write(path, SIGNED_OUT_MARKER_CONTENTS).map_err(RealError::SignOutMarker)
 }
 
-fn clear_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
+pub(crate) fn clear_signed_out_marker(path: Option<&Path>) -> Result<(), RealError> {
     let Some(path) = path else {
         return Ok(());
     };

@@ -367,6 +367,13 @@ impl<T: HttpTransport> StudicaLogin<T> {
             })?
             .to_owned();
         let post_url = form_action(form, &nemlogin.url, STEP_BOOTSTRAP)?;
+        // The confirmation form later carries the MitID authorization code. Only the
+        // NemLog-in origin that served the form may receive it.
+        if post_url.origin() != nemlogin.url.origin() {
+            return Err(MitIdError::UnexpectedPage {
+                step: STEP_BOOTSTRAP,
+            });
+        }
         let session_uuid = extract_js_string_assignment(&html, "uuid")
             .filter(|value| !value.is_empty())
             .ok_or(MitIdError::MissingField {
@@ -671,6 +678,7 @@ fn redirect_target(
 fn validate_inputs(authorize_url: &Url, redirect_prefix: &Url) -> Result<(), MitIdError> {
     if authorize_url.scheme() != "https"
         || authorize_url.host_str() != Some("identity.kmd.dk")
+        || authorize_url.port_or_known_default() != Some(443)
         || authorize_url.path() != "/adfs/oauth2/authorize/"
         || !authorize_url.username().is_empty()
         || authorize_url.password().is_some()
@@ -680,6 +688,7 @@ fn validate_inputs(authorize_url: &Url, redirect_prefix: &Url) -> Result<(), Mit
     }
     if redirect_prefix.scheme() != "https"
         || redirect_prefix.host_str() != Some("app.studica.dk")
+        || redirect_prefix.port_or_known_default() != Some(443)
         || !redirect_prefix.path().ends_with('/')
         || redirect_prefix.query().is_some()
         || redirect_prefix.fragment().is_some()
@@ -700,6 +709,7 @@ fn validate_navigation_url(url: &Url, step: &'static str) -> Result<(), MitIdErr
         "nemlog-in.mitid.dk",
     ];
     if url.scheme() != "https"
+        || url.port_or_known_default() != Some(443)
         || !url.username().is_empty()
         || url.password().is_some()
         || !HOSTS.contains(&url.host_str().unwrap_or_default())
