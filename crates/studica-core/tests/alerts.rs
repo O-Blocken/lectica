@@ -23,8 +23,8 @@ use studica_core::model::{
     HomeworkId, LessonStatus, StatisticsUpdate, WorkUpdate,
 };
 use studica_core::{
-    Cache, DayRelation, PollMessage, Poller, ScheduleEvent, ScheduleSnapshot, ScheduleSource,
-    SourceError,
+    Cache, DayRelation, PauseReason, PollMessage, PollOutcome, Poller, ScheduleEvent,
+    ScheduleSnapshot, ScheduleSource, SourceError,
 };
 use tokio::sync::mpsc;
 
@@ -1101,3 +1101,134 @@ async fn a_weekly_preview_missed_while_paused_is_sent_late_only_inside_its_windo
     );
 }
 
+/// Every message the poller sent, in order, so a test can assert the whole batch (an expiry
+/// must not be accompanied by reminders).
+fn all_messages(receiver: &mut mpsc::Receiver<PollMessage>) -> Vec<PollMessage> {
+    let mut messages = Vec::new();
+    while let Ok(message) = receiver.try_recv() {
+        messages.push(message);
+    }
+    messages
+}
+
+/// A source whose schedule call always answers 401.
+#[derive(Clone, Copy)]
+struct Expired;
+
+impl ScheduleSource for Expired {
+    fn fetch(
+        &self,
+        _from: Date,
+        _to: Date,
+    ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
+        // Nothing of `self` is captured: every call answers the same 401.
+        let answer = Err(SourceError::Unauthorized);
+        async move { answer }
+    }
+
+    fn fetch_work(
+        &self,
+        _from: Date,
+        _to: Date,
+    ) -> impl Future<Output = Result<WorkUpdate, SourceError>> + Send {
+        let answer = Ok(WorkUpdate::default());
+        async move { answer }
+    }
+}
+
+#[tokio::test]
+async fn an_unauthorized_poll_signals_the_expiry_and_sends_no_reminders() {
+    let (sender, mut receiver) = mpsc::channel(32);
+    let mut poller = Poller::new(Expired, Cache::open_in_memory().unwrap(), sender);
+    // A reminder is due at this moment: the expiry must win and it must not be sent.
+    poller
+        .cache()
+        .save_work(&WorkUpdate {
+            assignments: vec![assignment(
+                "a",
+                "2026-12-11T12:00:00",
+                AssignmentStatus::NotHandedIn,
+            )],
+            ..WorkUpdate::default()
+        })
+        .unwrap();
+    let mut rng = StdRng::seed_from_u64(5);
+
+    assert_eq!(
+        poller
+            .sync(datetime("2026-12-10T18:00:10"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::SessionExpired
+    );
+    assert!(poller.is_paused());
+    assert_eq!(poller.pause_reason(), Some(PauseReason::SessionExpired));
+    assert_eq!(
+        all_messages(&mut receiver),
+        vec![PollMessage::SessionExpired],
+        "exactly one expiry, and no reminder"
+    );
+
+    // Paused: the next sync neither fetches nor reminds.
+    assert_eq!(
+        poller
+            .sync(datetime("2026-12-10T18:20:00"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::Paused {
+            reason: PauseReason::SessionExpired
+        }
+    );
+    assert!(all_messages(&mut receiver).is_empty());
+}
+
+#[tokio::test]
+async fn a_fresh_poller_over_the_same_cache_sends_a_delivered_reminder_no_second_time() {
+    let dir = std::env::temp_dir().join(format!("lectica-alerts-restart-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cache.db");
+    let work = WorkUpdate {
+        assignments: vec![assignment(
+            "a",
+            "2026-12-11T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+
+    {
+        let (sender, mut receiver) = mpsc::channel(32);
+        let source = Source {
+            work: Arc::new(Mutex::new(work.clone())),
+        };
+        let mut poller = Poller::new(source, Cache::open(&path).unwrap(), sender);
+        poller
+            .sync(
+                datetime("2026-12-10T18:00:10"),
+                &mut StdRng::seed_from_u64(6),
+            )
+            .await
+            .unwrap();
+        assert_eq!(drain(&mut receiver).len(), 1, "the reminder is delivered");
+    }
+
+    // A restart over the same database: the announced row survives, so the reminder does not.
+    let (sender, mut receiver) = mpsc::channel(32);
+    let source = Source {
+        work: Arc::new(Mutex::new(work)),
+    };
+    let mut poller = Poller::new(source, Cache::open(&path).unwrap(), sender);
+    poller
+        .sync(
+            datetime("2026-12-10T18:30:00"),
+            &mut StdRng::seed_from_u64(7),
+        )
+        .await
+        .unwrap();
+    assert!(
+        drain(&mut receiver).is_empty(),
+        "a delivered reminder never repeats after a restart"
+    );
+    drop(poller);
+    let _ = std::fs::remove_dir_all(&dir);
+}

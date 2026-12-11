@@ -556,6 +556,84 @@ async fn fetched_empty_still_detects_makeup_lessons_on_the_rollover() {
 const POLL_FROM: &str = "2026-12-07";
 const POLL_TO: &str = "2026-12-20";
 
+#[tokio::test]
+async fn an_unchanged_poll_shortcut_still_reports_the_next_real_change() {
+    // The digest shortcut skips the diff and the rewrite when a fetch repeats the cached
+    // snapshot. It must not swallow the change that follows: the poll after it still diffs,
+    // appends a change-log row and notifies.
+    let poll = snapshot(
+        POLL_FROM,
+        POLL_TO,
+        vec![lesson("ma-1", "2026-12-08T08:15:00", "2026-12-08T09:45:00")],
+    );
+    let mut moved = lesson("ma-1", "2026-12-08T08:15:00", "2026-12-08T09:45:00");
+    moved.rooms = vec!["B204".to_owned()];
+    let changed = snapshot(POLL_FROM, POLL_TO, vec![moved]);
+    let source = FakeSource::with_responses(vec![
+        Ok(poll.clone()),
+        Ok(poll.clone()),
+        Ok(poll.clone()),
+        Ok(changed),
+    ]);
+    let (mut poller, mut messages) = baseline_poller(source, poll.lessons.clone()).await;
+    let mut rng = StdRng::seed_from_u64(32);
+
+    // A repeated fetch that has to rewrite the digest (the first sync of the day pruned it).
+    assert!(matches!(
+        poller
+            .sync(datetime("2026-12-08T07:20:00"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::Synced {
+            events: 0,
+            notifications: 0,
+            ..
+        }
+    ));
+    assert!(
+        poller.cache().holds_snapshot(&poll).unwrap(),
+        "the identical fetch left a matching digest"
+    );
+
+    // Now the shortcut itself: the same snapshot is held, so nothing is diffed or rewritten.
+    assert!(matches!(
+        poller
+            .sync(datetime("2026-12-08T07:40:00"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::Synced {
+            events: 0,
+            notifications: 0,
+            ..
+        }
+    ));
+    assert!(poller.cache().recent_events(10).unwrap().is_empty());
+    assert!(messages.try_recv().is_err());
+
+    // The first real change after two unchanged polls is still detected and delivered.
+    assert!(matches!(
+        poller
+            .sync(datetime("2026-12-08T08:00:00"), &mut rng)
+            .await
+            .unwrap(),
+        PollOutcome::Synced {
+            events: 1,
+            notifications: 1,
+            ..
+        }
+    ));
+    let entries = poller.cache().recent_events(10).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(matches!(
+        entries[0].event,
+        ScheduleEvent::RoomChanged { .. }
+    ));
+    match messages.recv().await {
+        Some(PollMessage::Notifications(notifications)) => assert_eq!(notifications.len(), 1),
+        other => panic!("unexpected message: {other:?}"),
+    }
+}
+
 #[allow(clippy::unwrap_used)]
 async fn baseline_poller(
     source: FakeSource,
