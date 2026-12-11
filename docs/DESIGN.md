@@ -36,15 +36,22 @@ Dark and Light ship as built-in palettes. Settings > Appearance picks System (fo
 
 ### Status & Schedule Diff Tokens
 
-| State | Visual Treatment | Default Accent |
-| :--- | :--- | :--- |
-| **Normal Lesson** | Neutral surface card with subtle left subject strip | `border_subtle` / subject hue |
-| **Current Lesson** | Highlighted border + live horizontal "now" line across the grid | `accent_primary` (`#3B82F6`) |
-| **Cancelled (`LessonCancelled`)** | Muted opacity (`50%`), strikethrough title, red status pill/border | `status_cancelled` (`#EF4444`) |
-| **Changed (`RoomChanged` / `TimeShifted`)** | Amber left accent bar + inline delta badge (e.g., `B12 -> C04`) | `status_changed` (`#F59E0B`) |
-| **Added (`LessonAdded`)** | Green left accent bar + `NEW` badge | `status_added` (`#10B981`) |
-| **Minor change (`TeacherChanged` / `NoteUpdated`)** | No accent bar; small muted inline badge (e.g., `Teacher: ABC -> DEF`, `Note updated`) in the bottom row | `text_secondary` |
-| **Homework / Note Attached** | Small corner indicator dot or paperclip/book icon | `text_secondary` / `#8B5CF6` |
+| State | Visual Treatment | Dark Mode (Default) | Light Mode |
+| :--- | :--- | :--- | :--- |
+| **Normal Lesson** | Neutral surface card with subtle left subject strip | `border_subtle` (`#262B36`) / subject hue | `border_subtle` (`#E2E6EC`) / subject hue |
+| **Current Lesson** | Highlighted border + live horizontal "now" line across the grid | `accent_primary` (`#3B82F6`) | `accent_primary` (`#2563EB`) |
+| **Cancelled (`LessonCancelled`)** | Muted opacity (`50%`), strikethrough title, red status pill/border | `status_cancelled` (`#EF4444`) | `status_cancelled` (`#DC2626`) |
+| **Changed (`RoomChanged` / `TimeShifted`)** | Amber left accent bar + inline delta badge (e.g., `B12 -> C04`) | `status_changed` (`#F59E0B`) | `status_changed` (`#A04A0B`) |
+| **Added (`LessonAdded`)** | Green left accent bar + `NEW` badge | `status_added` (`#10B981`) | `status_added` (`#059669`) |
+| **Minor change (`TeacherChanged` / `NoteUpdated`)** | No accent bar; small muted inline badge (e.g., `Teacher: ABC -> DEF`, `Note updated`) in the bottom row | `text_secondary` (`#AEB4C0`) | `text_secondary` (`#4B5563`) |
+| **Homework / Note Attached** | Small corner indicator dot or paperclip/book icon | `homework` (`#8B5CF6`) | `homework` (`#7C3AED`) |
+
+Every value above is the token in `crates/lectica/src/ui/theme.rs`, never a hex literal in a view. The
+subject hue is generated per subject: `oklch(0.68 0.09 <hue>)` in Dark and a deeper `oklch(0.58 0.10 <hue>)`
+in Light so the strip and dots stay visible on white. Pill and badge text uses the `*_text` siblings, which
+flip from pastel in Dark to deep in Light: `status_cancelled_text` (`#FECACA` / `#B91C1C`),
+`status_changed_text` (`#FDE68A` / `#92400E`), `status_added_text` (`#A7F3D0` / `#065F46`) and
+`homework_text` (`#C4B5FD` / `#6D28D9`).
 
 ### Community Themes (`themes/*.toml`) — v1.1+
 
