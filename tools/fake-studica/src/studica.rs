@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header::AUTHORIZATION},
     response::{IntoResponse, Response},
 };
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -217,13 +218,54 @@ pub async fn calendar_events_plan(
     Json(Vec::<serde_json::Value>::new()).into_response()
 }
 
-/// `PublishedExamsForStudent`: no published exams in the fake data, so an empty list.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishedExamParams {
+    student_id: String,
+    from_date: Option<Date>,
+    to_date: Option<Date>,
+}
+
+/// Replay the exam fixture with inclusive activity-date filtering.
 pub async fn published_exams_for_student(
     State(state): State<SharedState>,
     headers: HeaderMap,
+    Query(params): Query<PublishedExamParams>,
 ) -> Response {
     if let Err(resp) = require_bearer(&state, &headers) {
         return resp;
     }
-    Json(Vec::<serde_json::Value>::new()).into_response()
+    let Ok(guard) = state.inner.lock() else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    if guard.studica.student_profile["id"].as_str() != Some(&params.student_id) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Ok(zone) = TimeZone::get("Europe/Copenhagen") else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let exams: Vec<&Value> = guard
+        .studica
+        .published_exams
+        .iter()
+        .filter(|exam| {
+            exam["activities"].as_array().is_some_and(|activities| {
+                activities.iter().any(|activity| {
+                    let start = activity["startTime"]
+                        .as_str()
+                        .and_then(|value| value.parse::<Timestamp>().ok())
+                        .map(|timestamp| timestamp.to_zoned_datetime(zone.clone()).date());
+                    let end = activity["endTime"]
+                        .as_str()
+                        .and_then(|value| value.parse::<Timestamp>().ok())
+                        .map(|timestamp| timestamp.to_zoned_datetime(zone.clone()).date());
+                    start.zip(end).is_some_and(|(start, end)| {
+                        params.from_date.is_none_or(|from| end >= from)
+                            && params.to_date.is_none_or(|to| start <= to)
+                    })
+                })
+            })
+        })
+        .collect();
+    Json(exams).into_response()
 }

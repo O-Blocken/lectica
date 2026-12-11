@@ -295,6 +295,7 @@ pub struct StudicaData {
     pub authorization_claims: Value,
     pub student_profile: Value,
     pub session_plan: Value,
+    pub published_exams: Vec<Value>,
     pub employee_names: Value,
     pub room_designations: Value,
     pub school_hour_entry_times: Value,
@@ -311,6 +312,9 @@ impl StudicaData {
             serde_json::from_str(include_str!("../../../fixtures/student-profile.json"))?;
         let mut session_plan: Value =
             serde_json::from_str(include_str!("../../../fixtures/session-plan.json"))?;
+        let published_exams = serde_json::from_str(include_str!(
+            "../../../fixtures/published-exams-for-student.json"
+        ))?;
         let employee_names: Value =
             serde_json::from_str(include_str!("../../../fixtures/employee-names.json"))?;
         let mut room_designations: Value =
@@ -337,6 +341,7 @@ impl StudicaData {
             authorization_claims,
             student_profile,
             session_plan,
+            published_exams,
             employee_names,
             room_designations,
             school_hour_entry_times,

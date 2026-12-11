@@ -10,7 +10,7 @@ use fake_studica::{
     state::{FakeConfig, SharedState},
     tls::FAKE_HOSTS,
 };
-use jiff::civil::Date;
+use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
 use mitid_auth::{
     MitIdError, ReqwestTransport, StudicaLogin,
     flow::{AppChallenge, PollOutcome},
@@ -18,9 +18,12 @@ use mitid_auth::{
 use studica_api::{
     ApiError, ClientConfig, StudicaClient,
     auth::{AuthError, OAuthClient, OAuthConfig, PkceVerifier},
+    models::exams::PublishedExamsForStudentQuery,
     models::schedule::{EntityType, SessionPlanQuery},
 };
-use studica_core::{StudicaSource, diff::diff, model::ScheduleEvent, poller::ScheduleSource};
+use studica_core::{
+    Cache, StudicaSource, diff::diff, model::ScheduleEvent, poller::ScheduleSource,
+};
 use url::Url;
 
 const REDIRECT_URI: &str = "https://app.studica.dk/";
@@ -50,6 +53,34 @@ async fn full_login_chain_oauth_pkce_refresh_studica_api_and_mutations() {
         ..FakeConfig::default()
     })
     .unwrap();
+
+    let now = Timestamp::now()
+        .to_zoned_datetime(TimeZone::get("Europe/Copenhagen").unwrap())
+        .datetime();
+    let published_day = now.date().checked_add(Span::new().months(3)).unwrap();
+    let beyond_horizon = now.date().checked_add(Span::new().months(13)).unwrap();
+    for (id, day) in [
+        ("exam-in-three-months", published_day),
+        ("exam-next-year", beyond_horizon),
+    ] {
+        state
+            .inner
+            .lock()
+            .unwrap()
+            .studica
+            .published_exams
+            .push(serde_json::json!({
+                "examTeamId": id,
+                "subjectId": "synthetic-subject",
+                "evaluationForm": "Written",
+                "examType": "Exam",
+                "activities": [{
+                    "startTime": format!("{day}T08:00:00Z"),
+                    "endTime": format!("{day}T10:00:00Z"),
+                    "activityType": "Exam"
+                }]
+            }));
+    }
 
     let https_server = spawn_https_with_state(loopback_ephemeral(), state.clone())
         .await
@@ -171,8 +202,44 @@ async fn full_login_chain_oauth_pkce_refresh_studica_api_and_mutations() {
         .unwrap();
     assert_eq!(raw_plan.sessions.len(), 3);
 
+    // The fake serves exam dates inclusively and filters out records outside the request.
+    let narrow_exams = client
+        .published_exams_for_student(
+            PublishedExamsForStudentQuery::new(&entity_id).within(published_day, published_day),
+        )
+        .await
+        .unwrap();
+    assert_eq!(narrow_exams.len(), 1);
+    assert_eq!(narrow_exams[0].exam_team_id, "exam-in-three-months");
+
     // 6. Exercise StudicaSource + schedule mutations (`/_fake/mutate?kind=...`).
     let source = StudicaSource::new(client, entity_id);
+    let (scheduled_from, scheduled_to) = studica_core::poller::fetch_window(now).unwrap();
+    let scheduled = source.fetch(scheduled_from, scheduled_to).await.unwrap();
+    assert!(published_day > scheduled.to);
+    assert!(
+        scheduled
+            .exams
+            .iter()
+            .all(|exam| exam.id.0 != "exam-next-year")
+    );
+    let distant = scheduled
+        .exams
+        .iter()
+        .find(|exam| exam.id.0 == "exam-in-three-months")
+        .unwrap();
+    assert_eq!(distant.activities[0].time.start.date(), published_day);
+    let cache = Cache::open_in_memory().unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    cache.prune(now).unwrap();
+    let loaded = cache
+        .load_scheduled_snapshot(scheduled_from, scheduled_to, now.date())
+        .unwrap();
+    assert_eq!(
+        loaded.exams.iter().find(|exam| exam.id == distant.id),
+        Some(distant)
+    );
+
     let baseline = source.fetch(from, to).await.unwrap();
     assert_eq!(baseline.lessons.len(), 3);
 
