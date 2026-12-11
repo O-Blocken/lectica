@@ -45,6 +45,12 @@ captures. `scripts/tests/synthetic.har.json` is synthetic test input.
 
 - [ ] Bump `version` in `[workspace.package]` (root `Cargo.toml`); `cargo check` to
       refresh `Cargo.lock`.
+- [ ] Re-accept the two `settings` accessibility trees: they print the version label,
+      so a new number changes both of them. Run
+      `INSTA_UPDATE=always cargo test -p lectica --lib -- tree_snapshot_tests::settings`
+      and commit the two rewritten
+      `crates/lectica/src/ui/snapshots/lectica__ui__tree_snapshot_tests__settings_{en,ar}.snap`
+      files together with the bump (`git diff` then shows only the version line changing).
 - [ ] Fill in `CHANGELOG.md`: move the entries under `## Unreleased` into a dated
       `## x.y.z` section, keeping the Added/Changed/Fixed/Security groups and dropping
       the `Unreleased` heading until the next cycle.
