@@ -27,6 +27,13 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 - Teams work syncs reuse one HTTP client and function-key cache per school instead of rediscovering them on every poll; bounded response reads reserve only an announced length that already fits their cap.
 - Build and contributor guidance now covers the full workspace, offline HAR tests, Ubuntu setup, and dependency auditing.
 
+### Performance
+
+- Closing the window to the tray now releases the renderer, GPU device and surface instead of keeping them for an instant reopen.
+- A background poll that finds the schedule unchanged no longer loads, diffs and rewrites it: one unchanged poll of a ten-school-day window went from 866 allocations (78 KB) to 9 (0.4 KB).
+- Localized strings are formatted without a per-call argument list allocation; a week-view rebuild allocates about 7% less.
+- Allocation budgets (`dhat`) guard the unchanged poll cycle and the week-view rebuild, and `docs/DEVELOPING.md` describes how to measure memory.
+
 ### Fixed
 
 - Match the MitID initialization and SRP request shapes, and tolerate protocol error responses while replaying the login chain.
