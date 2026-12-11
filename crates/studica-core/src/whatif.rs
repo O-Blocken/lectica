@@ -15,9 +15,10 @@
 //!    needs both to be positive. A subject with no absence yet (0 % and 0 h) or with a missing
 //!    figure has no derivable denominator, so it gets no per-subject projection. (The reported
 //!    percentage is rounded, so a small percentage gives a rough denominator.)
-//! 3. **The total's denominator** is derived the same way from the summed per-subject absence
-//!    hours and the reported total percentage: `held = sum(hours) * 100 / total`. This assumes
-//!    the total is the time-weighted figure over the same subjects, which is not verified.
+//! 3. **The total's denominator** is derived the same way from the reported total absence hours
+//!    (when they are positive) or else the summed per-subject absence hours, and the reported
+//!    total percentage: `held = hours * 100 / total`. This assumes the total is the time-weighted
+//!    figure over the same subjects, which is not verified.
 //! 4. **The window counts as held.** Every non-cancelled lesson in the window adds its length to
 //!    the denominator (the term goes on while the student decides), and only the lessons marked
 //!    as missed add to the numerator. "Attend everything" is the same window with nothing
@@ -200,14 +201,16 @@ pub fn project(summary: &AbsenceSummary, window: &[Planned]) -> Projection {
         });
     }
 
-    // The total: every subject's reported absence hours over the held time they imply.
+    // The total: the reported total absence hours when they are positive, else every subject's
+    // reported absence hours summed, over the held time they imply.
     let absent_sum: f64 = rows
         .iter()
         .filter_map(|r| r.hours)
         .filter(|h| h.is_finite() && *h > 0.0)
         .sum();
+    let absent = positive(summary.overall_hours).or(positive(Some(absent_sum)));
     let overall = positive(summary.overall_percent)
-        .zip(positive(Some(absent_sum)))
+        .zip(absent)
         .map(|(percent, absent)| {
             let held = absent * 100.0 / percent;
             Figure {
@@ -355,6 +358,29 @@ mod tests {
         near(o.current, 5.0);
         near(o.attend_all, 10.0 / 210.0 * 100.0);
         near(o.with_missed, 12.0 / 210.0 * 100.0);
+    }
+
+    #[test]
+    fn the_total_prefers_the_reported_total_hours() {
+        // The subjects report 6 h + 4 h, but the summary reports 20 h in total: the total's
+        // denominator follows the reported figure (20 h at 5 % is 400 h held), not the sum.
+        let mut s = summary(
+            Some(5.0),
+            vec![
+                row("Dansk", Some(6.0), Some(6.0)),
+                row("Fysik", Some(4.0), Some(4.0)),
+            ],
+        );
+        s.overall_hours = Some(20.0);
+        let window = [planned("Dansk", 2.0, true), planned("Fysik", 8.0, false)];
+        let o = project(&s, &window).overall.expect("derivable");
+        near(o.current, 5.0);
+        near(o.attend_all, 20.0 / 410.0 * 100.0);
+        near(o.with_missed, 22.0 / 410.0 * 100.0);
+        // A non-positive reported total falls back to the summed hours (10 h at 5 % is 200 h).
+        s.overall_hours = Some(0.0);
+        let o = project(&s, &window).overall.expect("derivable");
+        near(o.attend_all, 10.0 / 210.0 * 100.0);
     }
 
     #[test]
