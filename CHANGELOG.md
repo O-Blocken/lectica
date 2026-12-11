@@ -48,6 +48,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Fixed
 
+- The Windows installer uses the packaged icon for the Start Menu and desktop shortcuts and the Windows Settings entry, and removes it on uninstall.
 - Deadline reminders and the weekly preview that come due while notifications are paused are no longer silently used up: after unpausing, the ones still relevant are delivered. Two identical-looking grades on the same day are now both announced, and reminder wake-ups stay on time across daylight-saving changes.
 - Show published exams up to 12 months ahead in Absence & grades, including when you reopen the app offline.
 - Keep sign-in responsive when MitID returns oversized QR or SRP values, and limit how much oversized homework HTML is processed. Script and style content stays hidden even when the opening tag ends with a slash.
