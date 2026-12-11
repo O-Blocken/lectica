@@ -48,6 +48,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Fixed
 
+- `Lectica.exe` now carries the application icon (Explorer, taskbar, Alt+Tab and the window title bar) and a version resource with the product name and file version.
 - Absence what-if: the lesson chips are one Tab stop (arrows move between them, Space or Enter toggles), only lessons that have not started can be marked, and per-subject estimates show even when no total can be derived; the total follows Studica's reported total absence hours when present.
 - Grades what-if: the subject picker matches the projection's subject grouping, "Add grade" is disabled with a reason at the twelve-grade cap or without a subject, and the change figure is rounded like the figures shown.
 - Small absence bars and the gauge keep their exact share of the track, so they line up with the 10 % tick.
