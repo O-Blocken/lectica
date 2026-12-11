@@ -41,9 +41,8 @@ pub fn to_plain_text(html: &str) -> String {
                     continue;
                 }
                 if let Some(kind) = dropped_element(&tag.name) {
-                    if !tag.self_closing {
-                        dropped = Some(kind);
-                    }
+                    // A trailing slash does not close an HTML script or style element.
+                    dropped = Some(kind);
                     continue;
                 }
                 match tag.name.as_slice() {
