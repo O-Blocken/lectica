@@ -491,8 +491,7 @@ impl<S: ScheduleSource> Poller<S> {
             )
         })();
         let Some(wake) = wake else { return delay };
-        let until = now.duration_until(wake);
-        let Ok(until) = Duration::try_from(until) else {
+        let Some(until) = until_in_local_zone(now, wake) else {
             return delay;
         };
         // A few seconds past the moment, so the alert is certainly due when the poll runs.
@@ -677,8 +676,35 @@ impl<S: ScheduleSource> Poller<S> {
 }
 
 fn local_now() -> Result<DateTime, CoreError> {
-    let zone = TimeZone::get("Europe/Copenhagen")?;
-    Ok(ZonedDateTime::now().with_time_zone(zone).datetime())
+    Ok(ZonedDateTime::now()
+        .with_time_zone(local_zone()?)
+        .datetime())
+}
+
+/// The wall-clock zone the poller schedules in: Danish local time.
+fn local_zone() -> Result<TimeZone, CoreError> {
+    Ok(TimeZone::get("Europe/Copenhagen")?)
+}
+
+/// How long the local clock actually runs from `now` until `wake`.
+///
+/// Both are civil wall-clock moments, so subtracting them directly (as
+/// [`DateTime::duration_until`] does) is wrong across a daylight-saving transition: on the night
+/// the clocks go forward an 18:00 wake is one hour earlier in real time than the civil
+/// subtraction says, and on the night they go back it is one hour later. Resolving both through
+/// the local zone first takes the elapsed duration between the two instants instead. `None` when
+/// the zone cannot be loaded or `wake` is not after `now`.
+fn until_in_local_zone(now: DateTime, wake: DateTime) -> Option<Duration> {
+    until_in_zone(&local_zone().ok()?, now, wake)
+}
+
+/// [`until_in_local_zone`] against an explicit zone, so a test can pin the transition days.
+fn until_in_zone(zone: &TimeZone, now: DateTime, wake: DateTime) -> Option<Duration> {
+    let now = zone.to_zoned_datetime(now).ok()?;
+    let wake = zone.to_zoned_datetime(wake).ok()?;
+    // The guard is kept: a `wake` before `now` is not a positive duration and must leave the
+    // scheduled interval alone rather than count backwards.
+    Duration::try_from(now.duration_until(&wake)).ok()
 }
 
 /// Applies homework markers to the fetched snapshot before it is diffed and stored.
@@ -709,4 +735,101 @@ enum Wake {
     Timer,
     Command(PollCommand),
     Closed,
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use crate::model::{Assignment, AssignmentId, AssignmentStatus};
+    use jiff::SignedDuration;
+    use jiff::civil::datetime;
+
+    /// A source the DST tests never call: they only exercise the wake-up arithmetic.
+    struct NoSource;
+
+    impl ScheduleSource for NoSource {
+        fn fetch(
+            &self,
+            _from: Date,
+            _to: Date,
+        ) -> impl Future<Output = Result<ScheduleSnapshot, SourceError>> + Send {
+            // Nothing of `self` is captured; the wake-up tests never fetch.
+            let answer = Err(SourceError::Other);
+            async move { answer }
+        }
+    }
+
+    fn copenhagen() -> TimeZone {
+        TimeZone::get("Europe/Copenhagen").unwrap()
+    }
+
+    #[test]
+    fn a_wakeup_over_the_spring_transition_counts_elapsed_not_wall_clock_hours() {
+        // 2027-03-28 is the spring transition: 02:00 CET becomes 03:00 CEST, so the day is 23
+        // hours long and an 18:00 wake is one hour sooner than the civil difference claims.
+        let zone = copenhagen();
+        let now = datetime(2027, 3, 27, 23, 0, 0, 0);
+        let wake = datetime(2027, 3, 28, 18, 0, 0, 0);
+        assert_eq!(now.duration_until(wake), SignedDuration::from_hours(19));
+        assert_eq!(
+            until_in_zone(&zone, now, wake),
+            Some(Duration::from_secs(18 * 60 * 60))
+        );
+    }
+
+    #[test]
+    fn a_wakeup_over_the_autumn_transition_counts_elapsed_not_wall_clock_hours() {
+        // 2027-10-31 is the autumn transition: 03:00 CEST becomes 02:00 CET, so the day is 25
+        // hours long and the 19:00 wake is one hour later than the civil difference claims.
+        let zone = copenhagen();
+        let now = datetime(2027, 10, 31, 0, 30, 0, 0);
+        let wake = datetime(2027, 10, 31, 19, 0, 0, 0);
+        assert_eq!(
+            now.duration_until(wake),
+            SignedDuration::from_mins(18 * 60 + 30)
+        );
+        assert_eq!(
+            until_in_zone(&zone, now, wake),
+            Some(Duration::from_mins(19 * 60 + 30))
+        );
+    }
+
+    #[test]
+    fn a_wakeup_that_already_passed_is_not_a_positive_interval() {
+        let zone = copenhagen();
+        let now = datetime(2027, 3, 28, 18, 0, 0, 0);
+        let wake = datetime(2027, 3, 27, 18, 0, 0, 0);
+        assert_eq!(until_in_zone(&zone, now, wake), None);
+    }
+
+    #[tokio::test]
+    async fn the_alert_bound_shortens_the_interval_by_the_elapsed_time_across_a_transition() {
+        // Saturday night before the spring transition, with a hand-in due on Monday that
+        // reminds at Sunday 18:00 local. The poller must wake 18 hours later (plus the slack),
+        // not the 19 wall-clock hours a civil subtraction gives.
+        let (sender, _receiver) = mpsc::channel(4);
+        let poller = Poller::new(NoSource, Cache::open_in_memory().unwrap(), sender);
+        poller
+            .cache()
+            .save_work(&WorkUpdate {
+                assignments: vec![Assignment {
+                    id: AssignmentId("a".to_owned()),
+                    class_name: "Matematik A".to_owned(),
+                    title: "Opgave a".to_owned(),
+                    due: datetime(2027, 3, 29, 12, 0, 0, 0),
+                    status: AssignmentStatus::NotHandedIn,
+                    grade: None,
+                    has_attachments: false,
+                }],
+                ..WorkUpdate::default()
+            })
+            .unwrap();
+        let now = datetime(2027, 3, 27, 23, 0, 0, 0);
+        assert_eq!(
+            poller.bound_by_alerts(Duration::from_secs(20 * 60 * 60), now),
+            Duration::from_secs(18 * 60 * 60) + ALERT_WAKE_SLACK
+        );
+    }
 }
