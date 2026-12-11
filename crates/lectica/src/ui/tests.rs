@@ -25,6 +25,21 @@ fn runtime_for(scene: fn(&mut App)) -> Runtime<App> {
     rt
 }
 
+/// Settings in a window tall enough to show every row without scrolling.
+fn tall_settings() -> Runtime<App> {
+    let mut app = App::fixed_demo();
+    scenes::settings(&mut app);
+    let env = Env {
+        system_dark: true,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, view, (1100.0, 1800.0), env);
+    rt.on_key = Some(app::on_key);
+    rt.poll = Some(app::poll);
+    rt.frame(0.0);
+    rt
+}
+
 /// The same in Danish (fixed demo scenes are English unless a language is forced).
 fn danish_runtime_for(scene: fn(&mut App)) -> Runtime<App> {
     let mut app = App::fixed_demo();
@@ -562,7 +577,7 @@ fn the_sidebar_button_opens_settings_and_escape_returns() {
 
 #[test]
 fn settings_toggles_flip_the_state() {
-    let mut rt = runtime_for(scenes::settings);
+    let mut rt = tall_settings();
     assert_eq!(rt.state.settings, Settings::default());
     assert!(!rt.state.settings.start_with_os, "autostart is opt-in");
     rt.click("settings/pause-notifications");
@@ -571,6 +586,19 @@ fn settings_toggles_flip_the_state() {
     rt.click("settings/start-with-os");
     settle(&mut rt);
     assert!(rt.state.settings.start_with_os);
+    // The extra notifications: three start on, grade values start off.
+    for key in [
+        "settings/notify-deadlines",
+        "settings/notify-grades",
+        "settings/notify-grade-values",
+        "settings/notify-weekly",
+    ] {
+        rt.click(key);
+    }
+    settle(&mut rt);
+    let s = &rt.state.settings;
+    assert!(!s.notify_deadlines && !s.notify_grades && !s.notify_weekly);
+    assert!(s.notify_grade_values);
     rt.click("settings/week-view");
     settle(&mut rt);
     assert!(!rt.state.settings.week_view);
@@ -579,6 +607,10 @@ fn settings_toggles_flip_the_state() {
         "settings/pause-notifications",
         "settings/start-with-os",
         "settings/week-view",
+        "settings/notify-deadlines",
+        "settings/notify-grades",
+        "settings/notify-grade-values",
+        "settings/notify-weekly",
     ] {
         rt.click(key);
     }
@@ -600,7 +632,7 @@ fn the_week_day_toggle_updates_the_remembered_setting() {
 
 #[test]
 fn sign_out_shows_the_login_screen() {
-    let mut rt = runtime_for(scenes::settings);
+    let mut rt = tall_settings();
     rt.click("settings/sign-out");
     settle(&mut rt);
     assert_eq!(rt.state.screen, Screen::Login);

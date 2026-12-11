@@ -907,6 +907,14 @@ impl App {
                         self.settings.notifications_paused,
                     );
                 }
+                BackendEvent::Alerts(alerts) => {
+                    self.notifications.alerts(
+                        &self.i18n,
+                        &alerts,
+                        self.settings.notifications_paused,
+                        self.settings.notify_grade_values,
+                    );
+                }
                 BackendEvent::SyncFailed { error, retry_in } => {
                     self.sync_status = SyncStatus::Failed;
                     self.last_error = Some(i18n::count(

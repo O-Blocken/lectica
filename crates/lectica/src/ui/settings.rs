@@ -39,14 +39,50 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
             t,
             "notifications",
             &i18n::t(tr, k::SETTINGS_NOTIFICATIONS),
-            vec![toggle_row(
-                t,
-                "settings/pause-notifications",
-                &i18n::t(tr, k::SETTINGS_PAUSE),
-                &i18n::t(tr, PAUSE_DESC),
-                s.settings.notifications_paused,
-                |s: &mut App| s.settings.notifications_paused = !s.settings.notifications_paused,
-            )],
+            vec![
+                toggle_row(
+                    t,
+                    "settings/pause-notifications",
+                    &i18n::t(tr, k::SETTINGS_PAUSE),
+                    &i18n::t(tr, PAUSE_DESC),
+                    s.settings.notifications_paused,
+                    |s: &mut App| {
+                        s.settings.notifications_paused = !s.settings.notifications_paused;
+                    },
+                ),
+                toggle_row(
+                    t,
+                    "settings/notify-deadlines",
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_DEADLINES),
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_DEADLINES_DESC),
+                    s.settings.notify_deadlines,
+                    |s: &mut App| s.settings.notify_deadlines = !s.settings.notify_deadlines,
+                ),
+                toggle_row(
+                    t,
+                    "settings/notify-grades",
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_GRADES),
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_GRADES_DESC),
+                    s.settings.notify_grades,
+                    |s: &mut App| s.settings.notify_grades = !s.settings.notify_grades,
+                ),
+                toggle_row(
+                    t,
+                    "settings/notify-grade-values",
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_GRADE_VALUES),
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_GRADE_VALUES_DESC),
+                    s.settings.notify_grade_values,
+                    |s: &mut App| s.settings.notify_grade_values = !s.settings.notify_grade_values,
+                ),
+                toggle_row(
+                    t,
+                    "settings/notify-weekly",
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_WEEKLY),
+                    &i18n::t(tr, k::SETTINGS_NOTIFY_WEEKLY_DESC),
+                    s.settings.notify_weekly,
+                    |s: &mut App| s.settings.notify_weekly = !s.settings.notify_weekly,
+                ),
+            ],
         ));
     // A phone has no login items: Android starts the background sync job on its own.
     if !cfg!(target_os = "android") {

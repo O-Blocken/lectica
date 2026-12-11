@@ -63,6 +63,14 @@ pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
 pub struct Settings {
     /// Suppress OS notifications. Changes are still recorded in the change log.
     pub notifications_paused: bool,
+    /// Remind about open hand-ins and homework the evening before and a few hours before.
+    pub notify_deadlines: bool,
+    /// Notify when a new grade is published.
+    pub notify_grades: bool,
+    /// Spell the grade out in its notification. Off by default so a lock screen never shows it.
+    pub notify_grade_values: bool,
+    /// Sunday-evening summary of the coming week.
+    pub notify_weekly: bool,
     /// Start Lectica when the user logs in. Opt-in: off until the user turns it on.
     pub start_with_os: bool,
     /// Sidebar collapsed to the 56 px icon rail.
@@ -157,6 +165,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             notifications_paused: false,
+            notify_deadlines: true,
+            notify_grades: true,
+            notify_grade_values: false,
+            notify_weekly: true,
             start_with_os: false,
             sidebar_collapsed: false,
             // A phone is too narrow for five day columns: Android opens in Day view.
@@ -217,6 +229,10 @@ mod tests {
         let path = dir.settings();
         let settings = Settings {
             notifications_paused: true,
+            notify_deadlines: false,
+            notify_grades: false,
+            notify_grade_values: true,
+            notify_weekly: false,
             start_with_os: true,
             sidebar_collapsed: true,
             week_view: false,
@@ -247,6 +263,16 @@ mod tests {
         assert!(!loaded.week_view);
         assert!(!loaded.notifications_paused);
         assert!(!loaded.start_with_os);
+    }
+
+    #[test]
+    fn new_notification_settings_default_to_on_with_grade_values_hidden() {
+        let dir = TestDir::new();
+        let path = dir.settings();
+        std::fs::write(&path, "week_view = false\n").unwrap();
+        let loaded = load(&path);
+        assert!(loaded.notify_deadlines && loaded.notify_grades && loaded.notify_weekly);
+        assert!(!loaded.notify_grade_values);
     }
 
     #[test]

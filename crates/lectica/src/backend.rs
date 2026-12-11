@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use studica_core::Notification;
+use studica_core::alerts::{Alert, AlertOptions};
 use studica_core::cache::{Cache, ChangeLogEntry, CoreError};
 use studica_core::model::{
     AbsenceSummary, Assignment, Grade, Homework, LessonId, LessonStatus, Priority, ScheduleEvent,
@@ -281,6 +282,8 @@ pub enum BackendEvent {
     /// A navigated-to window, first from the cache and then again once fetched.
     Window(WindowData),
     Notifications(Vec<Notification>),
+    /// Deadline reminders, new-grade notices and the weekly preview.
+    Alerts(Vec<Alert>),
     SyncFailed {
         error: SourceError,
         retry_in: Duration,
@@ -530,6 +533,8 @@ where
 pub struct SyncOnce {
     /// The structured schedule notifications to show.
     pub notifications: Vec<Notification>,
+    /// Deadline reminders, new-grade notices and the weekly preview to show.
+    pub alerts: Vec<Alert>,
     /// The sync found the session expired (it was active when the run started).
     pub session_expired: bool,
     /// There is nothing to sync: signed out, already expired, or no school chosen yet.
@@ -561,6 +566,7 @@ where
                 BackendEvent::Notifications(notifications) => {
                     outcome.notifications.extend(notifications);
                 }
+                BackendEvent::Alerts(alerts) => outcome.alerts.extend(alerts),
                 BackendEvent::SessionExpired => outcome.session_expired = true,
                 BackendEvent::SignedOut | BackendEvent::SchoolSelection { .. } => {
                     outcome.inactive = true;
@@ -969,6 +975,7 @@ where
                 }
             }
         }
+        self.apply_alert_options();
         let now = match local_now() {
             Ok(now) => now,
             Err(error) => {
@@ -1032,6 +1039,19 @@ where
         let delay = self.interval_override.filter(|_| delay.is_some()).or(delay);
         self.forward_messages().await;
         delay
+    }
+
+    /// Hands the notification toggles from Settings to the poller before each sync.
+    fn apply_alert_options(&mut self) {
+        let options = {
+            let settings = settings::lock(&self.settings);
+            AlertOptions {
+                deadlines: settings.notify_deadlines,
+                grades: settings.notify_grades,
+                weekly: settings.notify_weekly,
+            }
+        };
+        self.poller.set_alert_options(options);
     }
 
     async fn publish_snapshot(&self, data: SnapshotData) {
@@ -1155,6 +1175,9 @@ where
             match message {
                 PollMessage::Notifications(notifications) => {
                     self.emit(BackendEvent::Notifications(notifications)).await;
+                }
+                PollMessage::Alerts(alerts) => {
+                    self.emit(BackendEvent::Alerts(alerts)).await;
                 }
                 PollMessage::SessionExpired => {
                     tracing::warn!("schedule source reported an expired session; polling paused");
