@@ -676,12 +676,17 @@ fn the_page_adds_one_tab_stop_for_the_lesson_chips() {
     ];
     let mut rt = runtime_for(scenes::absence);
     let mut expected: Vec<String> = shell.iter().map(|s| (*s).to_owned()).collect();
-    // Beyond the shell the page adds the lesson chips as one roving stop (landing on the first
-    // coming lesson), then the grade calculator's own controls: its two segmented groups (one
-    // stop each, on the selected option), the Add grade button and the inverse's steppers.
+    // Beyond the shell Absence adds only the lesson chips, as one roving stop (landing on the
+    // first coming lesson); the grade calculator's controls live on the Grades view now.
+    expected.push("absence/whatif/lesson/demo-2-2".to_owned());
+    assert_eq!(tab_order(&mut rt, expected.len()), expected);
+
+    // On Grades those controls follow the shell: its two segmented groups (one stop each, on the
+    // selected option), the Add grade button and the inverse's steppers.
+    let mut rt = runtime_for(scenes::grades);
+    let mut expected: Vec<String> = shell.iter().map(|s| (*s).to_owned()).collect();
     expected.extend(
         [
-            "absence/whatif/lesson/demo-2-2",
             "grades/whatif/subject/0",
             "grades/whatif/value/7",
             "grades/whatif/add",
@@ -706,8 +711,8 @@ fn the_page_adds_one_tab_stop_for_the_lesson_chips() {
 fn the_lesson_chips_rove_with_the_arrows_and_space_toggles() {
     let mut rt = runtime_for(scenes::absence);
     // Tab from the sidebar into the chip group lands on its first chip.
-    let order = tab_order(&mut rt, 9);
-    assert_eq!(order[8], "absence/whatif/lesson/demo-2-2");
+    let order = tab_order(&mut rt, 12);
+    assert_eq!(order[11], "absence/whatif/lesson/demo-2-2");
     assert_eq!(
         focused_key(&rt).as_deref(),
         Some("absence/whatif/lesson/demo-2-2")
@@ -741,9 +746,9 @@ fn the_lesson_chips_rove_with_the_arrows_and_space_toggles() {
     ));
     press(&mut rt, Key::Enter);
     assert!(rt.state.whatif_missed.is_empty());
-    // One Tab stop: Tab leaves the group for the grade calculator.
+    // One Tab stop: Tab leaves the group for the shell (the grade calculator is on Grades now).
     tab(&mut rt);
-    assert_eq!(focused_key(&rt).as_deref(), Some("grades/whatif/subject/0"));
+    assert_eq!(focused_key(&rt).as_deref(), Some("nav/dashboard"));
 }
 
 #[test]
