@@ -266,6 +266,7 @@ fn next_wakeup_is_the_earliest_unannounced_stage_and_the_weekly_moment() {
         deadlines: false,
         grades: false,
         weekly: false,
+        paused: false,
     };
     assert_eq!(
         alerts::next_wakeup(
@@ -323,6 +324,162 @@ fn new_grades_after_the_baseline_make_one_alert_and_only_once() {
     announced.extend(plan.announce);
     let again = alerts::plan_grades(&grades, &announced, true, true, now);
     assert!(again.alerts.is_empty());
+}
+
+#[test]
+fn a_stored_key_without_an_occurrence_suffix_still_suppresses_the_first_grade() {
+    // Rows written before occurrences existed hold the bare key: they must keep suppressing the
+    // grade they announced, so an upgrade announces nothing old.
+    let only = grade("Matematik", "12", Some("2026-12-10T00:00:00"));
+    let announced: BTreeSet<String> = [alerts::grade_key(&only)].into_iter().collect();
+    let now = datetime("2026-12-11T10:00:00");
+    let plan = alerts::plan_grades(&[only], &announced, true, true, now);
+    assert!(plan.alerts.is_empty(), "the stored grade is old news");
+    assert!(plan.announce.is_empty());
+}
+
+#[test]
+fn a_second_identical_grade_on_one_day_is_announced_not_swallowed() {
+    // Two grades a school can legitimately record identically on one day (the same subject,
+    // kind, exam type and label). The first was announced by the baseline; the second must
+    // still be shown.
+    let first = grade("Matematik", "12", Some("2026-12-10T00:00:00"));
+    let announced: BTreeSet<String> = [alerts::grade_key(&first)].into_iter().collect();
+    let now = datetime("2026-12-11T10:00:00");
+    let plan = alerts::plan_grades(&[first.clone(), first.clone()], &announced, true, true, now);
+    let [Alert::NewGrades { grades: new, .. }] = plan.alerts.as_slice() else {
+        panic!("one alert expected: {:?}", plan.alerts);
+    };
+    assert_eq!(new.len(), 1, "only the second occurrence is new");
+    assert_eq!(
+        plan.announce,
+        vec![format!("{}#2", alerts::grade_key(&first))],
+        "the occurrence number keeps the second grade out of the first's row"
+    );
+
+    // In one sync both occurrences are shown at once, each under its own key.
+    let plan = alerts::plan_grades(&[first.clone(), first.clone()], &none(), true, true, now);
+    let [Alert::NewGrades { grades: new, .. }] = plan.alerts.as_slice() else {
+        panic!("one alert expected: {:?}", plan.alerts);
+    };
+    assert_eq!(new.len(), 2);
+    assert_eq!(
+        plan.announce,
+        vec![
+            alerts::grade_key(&first),
+            format!("{}#2", alerts::grade_key(&first))
+        ]
+    );
+    // And a third one gets its own key again.
+    let plan = alerts::plan_grades(
+        &[first.clone(), first.clone(), first.clone()],
+        &none(),
+        true,
+        true,
+        now,
+    );
+    assert_eq!(plan.announce.len(), 3);
+}
+
+fn grade_full(
+    subject: &str,
+    label: &str,
+    kind: GradeKind,
+    exam_type: Option<&str>,
+    given: Option<&str>,
+    comment: Option<&str>,
+) -> Grade {
+    Grade {
+        class_name: subject.to_owned(),
+        subject: subject.to_owned(),
+        grade_label: label.to_owned(),
+        kind,
+        exam_type: exam_type.map(str::to_owned),
+        given_at: given.map(datetime),
+        comment: comment.map(str::to_owned),
+    }
+}
+
+/// Every ordering of `items`, so a test can prove the output does not depend on input order.
+fn permutations<T: Clone>(items: &[T]) -> Vec<Vec<T>> {
+    if items.len() <= 1 {
+        return vec![items.to_vec()];
+    }
+    let mut all = Vec::new();
+    for index in 0..items.len() {
+        let mut rest = items.to_vec();
+        let head = rest.remove(index);
+        for mut tail in permutations(&rest) {
+            let mut one = vec![head.clone()];
+            one.append(&mut tail);
+            all.push(one);
+        }
+    }
+    all
+}
+
+#[test]
+fn the_grade_alert_order_is_total_and_independent_of_input_order() {
+    // Same subject and label several times over, told apart only by kind, exam type, date and
+    // comment: a (subject, label) sort leaves those in input order, which this catches.
+    let grades = vec![
+        grade_full(
+            "Matematik",
+            "10",
+            GradeKind::Exam,
+            Some("EKS"),
+            Some("2026-12-10T00:00:00"),
+            None,
+        ),
+        grade_full(
+            "Matematik",
+            "10",
+            GradeKind::Term,
+            Some("GST"),
+            Some("2026-12-09T00:00:00"),
+            Some("God mundtlig"),
+        ),
+        grade_full(
+            "Dansk",
+            "7",
+            GradeKind::Term,
+            Some("GST"),
+            Some("2026-12-10T00:00:00"),
+            None,
+        ),
+        grade_full(
+            "Matematik",
+            "10",
+            GradeKind::Term,
+            Some("GST"),
+            Some("2026-12-09T00:00:00"),
+            None,
+        ),
+    ];
+    let now = datetime("2026-12-11T10:00:00");
+    let expected = alerts::plan_grades(&grades, &none(), true, true, now);
+    let [Alert::NewGrades { grades: new, .. }] = expected.alerts.as_slice() else {
+        panic!("one alert expected: {:?}", expected.alerts);
+    };
+    // Subject, then kind (term before exam), then exam type, date, label, comment.
+    assert_eq!(
+        new.iter()
+            .map(|grade| (grade.subject.as_str(), grade.kind, grade.label.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Dansk", GradeKind::Term, "7"),
+            ("Matematik", GradeKind::Term, "10"),
+            ("Matematik", GradeKind::Term, "10"),
+            ("Matematik", GradeKind::Exam, "10"),
+        ]
+    );
+    for permutation in permutations(&grades) {
+        assert_eq!(
+            alerts::plan_grades(&permutation, &none(), true, true, now),
+            expected,
+            "the alert must not depend on the order the cache returned the grades in"
+        );
+    }
 }
 
 // --- weekly preview -------------------------------------------------------------------
@@ -725,3 +882,4 @@ async fn the_weekly_preview_is_sent_once_on_sunday_evening_and_skipped_when_empt
         .unwrap();
     assert!(drain(&mut receiver).is_empty());
 }
+

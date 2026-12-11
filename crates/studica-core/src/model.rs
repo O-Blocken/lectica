@@ -380,7 +380,10 @@ pub struct SubjectAbsence {
 /// What kind of evaluation a grade came from. The wire's `examType` codes are mapped onto the
 /// Danish grade-type vocabulary (`docs/research/STUDICA_API.md`); anything not derivable maps
 /// to [`GradeKind::Other`] and the raw code stays on [`Grade::exam_type`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+///
+/// `Ord` is the declaration order (term, annual, exam, other): it exists so grade lists have one
+/// deterministic order, not because one kind ranks above another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum GradeKind {
     /// Mid-course evaluation (wire `GST` non-final standpoint, `TER` term grade).
     Term,

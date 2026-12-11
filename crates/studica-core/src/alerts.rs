@@ -37,12 +37,18 @@ pub const WEEKLY_HOUR: i8 = 19;
 /// The weekly preview stays due until this local hour on Monday.
 pub const WEEKLY_UNTIL_HOUR: i8 = 7;
 
-/// Which of the extra notifications are on. All default to on.
+/// Which of the extra notifications are on, and whether they are paused altogether.
+///
+/// All default to on and unpaused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AlertOptions {
     pub deadlines: bool,
     pub grades: bool,
     pub weekly: bool,
+    /// Notifications are muted by the person (a "do not disturb" switch, not a per-alert
+    /// toggle): alerts coming due are neither shown nor recorded as announced, so turning
+    /// notifications back on delivers what is still relevant and forgets what has passed.
+    pub paused: bool,
 }
 
 impl Default for AlertOptions {
@@ -51,6 +57,7 @@ impl Default for AlertOptions {
             deadlines: true,
             grades: true,
             weekly: true,
+            paused: false,
         }
     }
 }
@@ -278,7 +285,11 @@ pub fn plan_deadlines(
     }
 }
 
-/// The identity of a grade for de-duplication.
+/// The identity of a grade for de-duplication, before its occurrence is taken into account.
+///
+/// See [`grade_keys`] for the per-grade keys actually stored: two grades a school can record
+/// with the same subject, exam type and label on one day share this key and are told apart by
+/// their occurrence number.
 pub fn grade_key(grade: &Grade) -> String {
     format!(
         "{}|{:?}|{}|{}|{}",
@@ -293,11 +304,67 @@ pub fn grade_key(grade: &Grade) -> String {
     )
 }
 
+/// A total, value-only order over grades: everything [`grade_key`] covers plus the teacher
+/// comment. Two grades that look identical also compare equal here, and are then
+/// interchangeable, so any order of them yields the same keys and the same alert.
+fn grade_order(
+    grade: &Grade,
+) -> (
+    &str,
+    GradeKind,
+    Option<&str>,
+    Option<DateTime>,
+    &str,
+    Option<&str>,
+) {
+    (
+        grade.subject.as_str(),
+        grade.kind,
+        grade.exam_type.as_deref(),
+        grade.given_at,
+        grade.grade_label.as_str(),
+        grade.comment.as_deref(),
+    )
+}
+
+/// The de-duplication key of every grade, in input order, disambiguated by occurrence.
+///
+/// [`grade_key`] alone merges two grades that a school legitimately records on the same day
+/// (the same subject, kind, exam type and label twice over, e.g. a written and an oral grade
+/// entered identically): once the first was announced the second would look announced too and
+/// would never be shown. Equal keys therefore gain an occurrence number in the deterministic
+/// order of [`grade_order`]: the first keeps the bare key, the second becomes `…#2`, the third
+/// `…#3`, and so on. The first occurrence staying suffix-free is what lets an `announced` table
+/// written before occurrences existed still suppress the grade it announced.
+pub fn grade_keys(grades: &[Grade]) -> Vec<String> {
+    let mut order: Vec<usize> = (0..grades.len()).collect();
+    order.sort_by(|&left, &right| grade_order(&grades[left]).cmp(&grade_order(&grades[right])));
+    let mut keys = vec![String::new(); grades.len()];
+    let mut previous: Option<String> = None;
+    let mut occurrence = 0_usize;
+    for index in order {
+        let base = grade_key(&grades[index]);
+        occurrence = if previous.as_deref() == Some(base.as_str()) {
+            occurrence.saturating_add(1)
+        } else {
+            0
+        };
+        keys[index] = if occurrence == 0 {
+            base.clone()
+        } else {
+            format!("{base}#{}", occurrence + 1)
+        };
+        previous = Some(base);
+    }
+    keys
+}
+
 /// New-grade alert for grades whose key was not announced yet.
 ///
 /// While `notify` is false or the baseline was never taken (`seeded` false) every grade is
 /// recorded silently, which is what stops a first sync, a re-sign-in or turning the setting on
-/// from flooding the person with their whole history. All new grades of one sync are one alert.
+/// from flooding the person with their whole history. All new grades of one sync are one alert,
+/// ordered by the total [`grade_order`] so the same grades always produce the same alert.
 pub fn plan_grades(
     grades: &[Grade],
     announced: &BTreeSet<String>,
@@ -305,21 +372,22 @@ pub fn plan_grades(
     notify: bool,
     now: DateTime,
 ) -> Plan {
-    let fresh: Vec<&Grade> = grades
+    let mut fresh: Vec<(&Grade, String)> = grades
         .iter()
-        .filter(|grade| !announced.contains(&grade_key(grade)))
+        .zip(grade_keys(grades))
+        .filter(|(_, key)| !announced.contains(key))
         .collect();
-    let announce: BTreeSet<String> = fresh.iter().map(|grade| grade_key(grade)).collect();
+    fresh.sort_by(|(left, _), (right, _)| grade_order(left).cmp(&grade_order(right)));
+    let announce: BTreeSet<String> = fresh.iter().map(|(_, key)| key.clone()).collect();
     let alerts = if notify && seeded && !fresh.is_empty() {
-        let mut new: Vec<NewGrade> = fresh
+        let new: Vec<NewGrade> = fresh
             .iter()
-            .map(|grade| NewGrade {
+            .map(|(grade, _)| NewGrade {
                 subject: grade.subject.clone(),
                 label: grade.grade_label.clone(),
                 kind: grade.kind,
             })
             .collect();
-        new.sort_by(|a, b| (&a.subject, &a.label).cmp(&(&b.subject, &b.label)));
         vec![Alert::NewGrades {
             at: now,
             grades: new,
