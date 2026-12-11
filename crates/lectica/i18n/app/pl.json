@@ -599,5 +599,6 @@
   "settings.calendar_saved.many": "Zapisano {{count}} wydarzeń",
   "settings.calendar_saved.other": "Zapisano {{count}} wydarzenia",
   "settings.calendar_empty": "Nie ma jeszcze nic do wyeksportowania. Najpierw zsynchronizuj plan.",
-  "settings.calendar_failed": "Nie udało się zapisać pliku kalendarza."
+  "settings.calendar_failed": "Nie udało się zapisać pliku kalendarza.",
+  "settings.calendar_file_type": "Plik iCalendar"
 }

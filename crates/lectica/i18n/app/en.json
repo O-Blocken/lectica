@@ -547,5 +547,6 @@
   "settings.calendar_saved.one": "Saved {{count}} event",
   "settings.calendar_saved.other": "Saved {{count}} events",
   "settings.calendar_empty": "There is nothing to export yet. Sync the schedule first.",
-  "settings.calendar_failed": "The calendar file could not be saved."
+  "settings.calendar_failed": "The calendar file could not be saved.",
+  "settings.calendar_file_type": "iCalendar file"
 }

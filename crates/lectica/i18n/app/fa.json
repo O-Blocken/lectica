@@ -547,5 +547,6 @@
   "settings.calendar_saved.one": "{{count}} رویداد ذخیره شد",
   "settings.calendar_saved.other": "{{count}} رویداد ذخیره شد",
   "settings.calendar_empty": "هنوز چیزی برای برون‌بری نیست. ابتدا برنامه را همگام‌سازی کنید.",
-  "settings.calendar_failed": "ذخیرهٔ فایل تقویم ممکن نشد."
+  "settings.calendar_failed": "ذخیرهٔ فایل تقویم ممکن نشد.",
+  "settings.calendar_file_type": "پروندهٔ iCalendar"
 }

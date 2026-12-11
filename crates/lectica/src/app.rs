@@ -451,8 +451,9 @@ impl App {
         &self.i18n
     }
 
-    /// Switches the interface language at once (Settings: System / Dansk / English). The next
-    /// frame renders in the new language; the preference is persisted like any other setting.
+    /// Switches the interface language at once (Settings: System, or any language the catalogs
+    /// are translated into). The next frame renders in the new language; the preference is
+    /// persisted like any other setting.
     pub fn set_language(&mut self, language: LanguagePref) {
         self.settings.language = language;
         self.i18n.set_locale(i18n::locale_for(language, &self.i18n));
@@ -845,13 +846,21 @@ impl App {
     /// local cache (this week and the weeks after it, [`crate::backend::EXPORT_WEEKS`] in all);
     /// without a backend the schedule on screen is exported instead. The dialog is the
     /// desktop's; the Android build offers no export.
+    ///
+    /// The outcome of the previous export is cleared as the dialog opens: the status line under
+    /// the button never shows a stale "Saved N events" while the dialog is up, and a cancelled
+    /// dialog leaves it cleared instead of repeating the old result.
     pub fn export_calendar(&mut self, tx: &mut Tx) {
-        let mut options = rune::FileDialogOptions::new().filter("iCalendar", &["ics"]);
+        self.calendar_export = CalendarExport::Idle;
+        let mut options = rune::FileDialogOptions::new().filter(
+            i18n::t(&self.i18n, i18n::k::SETTINGS_CALENDAR_FILE_TYPE),
+            &["ics"],
+        );
         options.title = i18n::t(&self.i18n, i18n::k::SETTINGS_CALENDAR_EXPORT);
         options.file_name = Some("lectica-schedule.ics".to_owned());
         tx.save_file(options, |s: &mut App, result, _| match result {
             Ok(Some(path)) => s.write_calendar(path),
-            Ok(None) => {}
+            Ok(None) => s.calendar_export = CalendarExport::Idle,
             Err(_) => s.calendar_export = CalendarExport::Failed,
         });
     }
@@ -2393,5 +2402,85 @@ mod tests {
         .lessons;
         app.write_calendar(directory.path().join("missing").join("x.ics"));
         assert_eq!(app.calendar_export, CalendarExport::Failed);
+    }
+
+    /// The Settings status line under the export button, while it is on screen.
+    fn settings_export_status(rt: &rune::Runtime<App>) -> Option<rune::ElementInfo> {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("settings/calendar-status") && !e.exiting)
+    }
+
+    #[test]
+    fn opening_and_cancelling_the_calendar_dialog_clears_the_last_export_outcome() {
+        use rune::{Env, Runtime};
+        let mut app = App::fixed_demo();
+        app.open_settings();
+        app.calendar_export = CalendarExport::Saved(42);
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut rt = Runtime::new(app, crate::ui::view, (1100.0, 1600.0), env);
+        rt.on_key = Some(on_key);
+        rt.poll = Some(poll);
+        rt.frame(0.0);
+        assert!(
+            settings_export_status(&rt).is_some(),
+            "the previous result is on screen before the export"
+        );
+
+        rt.click("settings/calendar-export");
+        assert_eq!(
+            rt.state.calendar_export,
+            CalendarExport::Idle,
+            "opening the dialog clears the previous result"
+        );
+        assert!(
+            rt.file_dialog().is_some(),
+            "the save dialog waits for a path or a cancel"
+        );
+        assert!(
+            settings_export_status(&rt).is_none(),
+            "no stale status line while the dialog is up"
+        );
+
+        rt.resolve_file_dialog(None).expect("a dialog is open");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(
+            rt.state.calendar_export,
+            CalendarExport::Idle,
+            "a cancelled dialog leaves the outcome cleared"
+        );
+        assert!(
+            settings_export_status(&rt).is_none(),
+            "a cancelled dialog shows no outcome"
+        );
+
+        // Answering the next dialog writes the file and reports the new count.
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("demo.ics");
+        rt.click("settings/calendar-export");
+        rt.resolve_file_dialog(Some(path.clone()))
+            .expect("a dialog is open");
+        rt.frame(1.0 / 60.0);
+        let CalendarExport::Saved(count) = rt.state.calendar_export else {
+            panic!(
+                "expected a saved export, got {:?}",
+                rt.state.calendar_export
+            );
+        };
+        assert!(count > 0);
+        assert_eq!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .matches("BEGIN:VEVENT")
+                .count(),
+            count
+        );
+        assert!(
+            settings_export_status(&rt).is_some(),
+            "the new result is on screen"
+        );
     }
 }

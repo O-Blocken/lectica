@@ -599,5 +599,6 @@
   "settings.calendar_saved.many": "Збережено {{count}} подій",
   "settings.calendar_saved.other": "Збережено {{count}} події",
   "settings.calendar_empty": "Поки що нічого експортувати. Спершу синхронізуйте розклад.",
-  "settings.calendar_failed": "Не вдалося зберегти файл календаря."
+  "settings.calendar_failed": "Не вдалося зберегти файл календаря.",
+  "settings.calendar_file_type": "Файл iCalendar"
 }

@@ -547,5 +547,6 @@
   "settings.calendar_saved.one": "Gemte {{count}} begivenhed",
   "settings.calendar_saved.other": "Gemte {{count}} begivenheder",
   "settings.calendar_empty": "Der er intet at eksportere endnu. Synkronisér skemaet først.",
-  "settings.calendar_failed": "Kalenderfilen kunne ikke gemmes."
+  "settings.calendar_failed": "Kalenderfilen kunne ikke gemmes.",
+  "settings.calendar_file_type": "iCalendar-fil"
 }

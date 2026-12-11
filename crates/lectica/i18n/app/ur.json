@@ -547,5 +547,6 @@
   "settings.calendar_saved.one": "{{count}} ایونٹ محفوظ ہو گیا",
   "settings.calendar_saved.other": "{{count}} ایونٹس محفوظ ہو گئے",
   "settings.calendar_empty": "ابھی برآمد کرنے کے لیے کچھ نہیں ہے۔ پہلے شیڈول سنک کریں۔",
-  "settings.calendar_failed": "کیلنڈر فائل محفوظ نہیں ہو سکی۔"
+  "settings.calendar_failed": "کیلنڈر فائل محفوظ نہیں ہو سکی۔",
+  "settings.calendar_file_type": "iCalendar فائل"
 }

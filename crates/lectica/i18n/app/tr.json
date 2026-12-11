@@ -547,5 +547,6 @@
   "settings.calendar_saved.one": "{{count}} etkinlik kaydedildi",
   "settings.calendar_saved.other": "{{count}} etkinlik kaydedildi",
   "settings.calendar_empty": "Henüz dışa aktarılacak bir şey yok. Önce programı eşitleyin.",
-  "settings.calendar_failed": "Takvim dosyası kaydedilemedi."
+  "settings.calendar_failed": "Takvim dosyası kaydedilemedi.",
+  "settings.calendar_file_type": "iCalendar dosyası"
 }

@@ -651,5 +651,6 @@
   "settings.calendar_saved.many": "تم حفظ {{count}} حدثًا",
   "settings.calendar_saved.other": "تم حفظ {{count}} حدث",
   "settings.calendar_empty": "لا يوجد ما يمكن تصديره بعد. زامن الجدول أولًا.",
-  "settings.calendar_failed": "تعذّر حفظ ملف التقويم."
+  "settings.calendar_failed": "تعذّر حفظ ملف التقويم.",
+  "settings.calendar_file_type": "ملف iCalendar"
 }
