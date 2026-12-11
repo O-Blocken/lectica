@@ -357,14 +357,14 @@ internal object CertificateVerifier {
             try {
                 validator.validate(certFactory.generateCertPath(validChain), parameters)
             } catch (e: CertPathValidatorException) {
-                // Lectica patch (see README.md): fail only on a certificate Android reports as
-                // revoked. An undetermined status (such as "Certificate does not specify OCSP
-                // responder" for Let's Encrypt certificates, which no longer carry OCSP URLs)
-                // is a soft failure, as revocation checking here is best-effort.
-                if (e.reason == CertPathValidatorException.BasicReason.REVOKED) {
-                    return VerificationResult(StatusCode.Revoked, e.toString())
+                // Lectica patch (see README.md): only an undetermined revocation status is soft.
+                when (e.reason) {
+                    CertPathValidatorException.BasicReason.UNDETERMINED_REVOCATION_STATUS ->
+                        Log.w(TAG, "revocation status undetermined: $e")
+                    CertPathValidatorException.BasicReason.REVOKED ->
+                        return VerificationResult(StatusCode.Revoked, e.toString())
+                    else -> return VerificationResult(StatusCode.UnknownCert, e.toString())
                 }
-                Log.w(TAG, "revocation status undetermined: $e")
             }
         } else {
             // This is allowed to be skipped since revocation checking is best-effort.

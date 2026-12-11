@@ -48,6 +48,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Fixed
 
+- Android rejects certificate-path validation failures except an undetermined revocation status. Scheduled sync resumes after the app's worker exits, and the home-screen widget hides schedule details while biometric lock is enabled. The widget shows upcoming lessons at its default size, counts every hidden lesson and refreshes when a schedule window finishes loading.
 - Match the MitID initialization and SRP request shapes, and tolerate protocol error responses while replaying the login chain.
 - Distinguish login failures after MitID approval and improve sync-error diagnostics.
 - Center the username input vertically in the sign-in flow.

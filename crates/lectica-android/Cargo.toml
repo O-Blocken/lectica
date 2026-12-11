@@ -21,8 +21,9 @@ ndk-context = { workspace = true }
 rustls-platform-verifier = { workspace = true }
 tracing = { workspace = true }
 
-# The workspace forbids `unsafe_code`. This crate is the single exception: its JNI exports and the
-# `ndk-context` hand-off cannot be written without it. Every unsafe block carries a SAFETY note.
+# Opt out of the workspace lint table, which forbids unsafe code. This crate sets its own deny
+# lint with scoped allows for JNI exports and the ndk-context hand-off. Every unsafe block
+# carries a SAFETY note.
 [lints.rust]
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"

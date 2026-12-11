@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
@@ -23,8 +24,8 @@ import java.util.concurrent.Executors
  * and the instant it next changes.
  *
  * It redraws
- *  - after every sync, when Rust reports changed data ([LecticaPlatform.updateWidgets]) and when
- *    the background job ends ([LecticaSyncJob]),
+ *  - when Rust reports new schedule data, a session change or new settings
+ *    ([LecticaPlatform.updateWidgets]),
  *  - at the next lesson boundary, through an inexact [AlarmManager] alarm (no exact-alarm
  *    permission; Android may delay it a few minutes) that comes back to [onReceive],
  *  - when the widget is added or resized, and on the system's 30-minute update as a safety net.
@@ -75,7 +76,9 @@ class LecticaWidget : AppWidgetProvider() {
         private const val ALARM_SLACK_MS = 1_000L
 
         /** Height budget, in dp, for the header and the headline lesson, and per extra row. */
-        private const val BASE_HEIGHT_DP = 92
+        // At representative launcher heights: 2 cells (110 dp) fit 1 row,
+        // 3 (180 dp) fit 4, and 4 (250 dp) fit 8 before the 4-row cap.
+        private const val BASE_HEIGHT_DP = 88
         private const val ROW_HEIGHT_DP = 20
         private const val MAX_ROWS = 4
 
@@ -90,13 +93,6 @@ class LecticaWidget : AppWidgetProvider() {
             worker.execute { render(app) }
         }
 
-        /** Redraws every widget on the calling thread, which must not be the main thread. */
-        @JvmStatic
-        fun refreshNow(context: Context) {
-            render(context.applicationContext)
-        }
-
-        @Synchronized
         private fun render(context: Context) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
@@ -149,8 +145,8 @@ class LecticaWidget : AppWidgetProvider() {
             } else {
                 ((heightDp - BASE_HEIGHT_DP) / ROW_HEIGHT_DP).coerceIn(0, MAX_ROWS)
             }
-            val total = rest?.length() ?: 0
-            val shown = minOf(total, capacity)
+            val available = rest?.length() ?: 0
+            val shown = minOf(available, capacity)
             show(context, views, "rest", shown > 0)
             for (n in 1..MAX_ROWS) {
                 val row = if (n <= shown) rest?.optJSONObject(n - 1) else null
@@ -161,7 +157,7 @@ class LecticaWidget : AppWidgetProvider() {
                     status(context, views, "row${n}_status", row)
                 }
             }
-            val hidden = total - shown
+            val hidden = snapshot.optInt("rest_total", available) - shown
             show(context, views, "more", shown > 0 && hidden > 0)
             if (hidden > 0) text(context, views, "more", "+$hidden")
             return views
@@ -194,22 +190,23 @@ class LecticaWidget : AppWidgetProvider() {
             views.setViewVisibility(view, android.view.View.VISIBLE)
             views.setTextViewText(view, label)
             views.setInt(view, "setBackgroundResource", drawable(context, chip))
-            val light = context.getColor(resource(context, color, "color"))
+            val current = context.getColor(resource(context, color, "color"))
             if (Build.VERSION.SDK_INT >= 31) {
                 // Both variants travel with the views, so a theme switch needs no redraw.
-                views.setColorInt(view, "setTextColor", light, darkColor(context, color) ?: light)
+                val light = themedColor(context, color, Configuration.UI_MODE_NIGHT_NO) ?: current
+                val dark = themedColor(context, color, Configuration.UI_MODE_NIGHT_YES) ?: current
+                views.setColorInt(view, "setTextColor", light, dark)
             } else {
-                views.setTextColor(view, light)
+                views.setTextColor(view, current)
             }
         }
 
-        /** The night-mode value of a colour resource. */
-        private fun darkColor(context: Context, name: String): Int? {
-            val night = android.content.res.Configuration(context.resources.configuration)
-            night.uiMode = (night.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        /** Resolves a colour in an explicit day or night configuration. */
+        private fun themedColor(context: Context, name: String, nightMode: Int): Int? {
+            val config = Configuration(context.resources.configuration)
+            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
             return try {
-                context.createConfigurationContext(night).getColor(resource(context, name, "color"))
+                context.createConfigurationContext(config).getColor(resource(context, name, "color"))
             } catch (_: Exception) {
                 null
             }

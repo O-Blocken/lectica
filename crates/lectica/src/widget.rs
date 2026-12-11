@@ -33,6 +33,8 @@ pub enum Account {
     SignedOut,
     /// The saved session ran out; signing in again is needed.
     Expired,
+    /// Biometric lock is enabled, so the widget hides all schedule data.
+    Locked,
 }
 
 /// What the widget shows, besides the lessons themselves.
@@ -83,6 +85,8 @@ pub struct Model {
     pub headline: Option<Row>,
     /// The other lessons of today that have not finished, in time order.
     pub rest: Vec<Row>,
+    /// Total number of those lessons, including those omitted from the capped list.
+    pub rest_total: usize,
     /// Today's high-priority changes, `2 changes today`; empty without any.
     pub changes: String,
     pub change_count: usize,
@@ -110,6 +114,7 @@ pub fn build(tr: &I18n, input: &Input<'_>) -> Model {
         label: String::new(),
         headline: None,
         rest: Vec::new(),
+        rest_total: 0,
         changes: String::new(),
         change_count: 0,
         next_update: None,
@@ -119,6 +124,7 @@ pub fn build(tr: &I18n, input: &Input<'_>) -> Model {
         Account::NoData => Some(k::WIDGET_NO_DATA),
         Account::SignedOut => Some(k::WIDGET_SIGNED_OUT),
         Account::Expired => Some(k::WIDGET_EXPIRED),
+        Account::Locked => Some(k::LOCK_TITLE),
     };
     if let Some(key) = prompt {
         model.message = i18n::t(tr, key);
@@ -152,13 +158,16 @@ pub fn build(tr: &I18n, input: &Input<'_>) -> Model {
         Some(_) => i18n::t(tr, k::WIDGET_NEXT),
         None => String::new(),
     };
-    model.rest = styled
+    for (lesson, status) in styled
         .iter()
         .filter(|(lesson, _)| lesson.time.end > input.now)
         .filter(|(lesson, _)| current.is_none_or(|(head, _)| head.id != lesson.id))
-        .take(MAX_REST)
-        .map(|&(lesson, status)| row(tr, lesson, status))
-        .collect();
+    {
+        model.rest_total += 1;
+        if model.rest.len() < MAX_REST {
+            model.rest.push(row(tr, lesson, *status));
+        }
+    }
     if model.headline.is_none() {
         let key = if lessons.is_empty() {
             k::WIDGET_NO_LESSONS
@@ -508,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn rest_is_capped() {
+    fn rest_is_capped_but_its_serialized_total_is_not() {
         let lessons: Vec<Lesson> = (0..12)
             .map(|n| lesson(&format!("l{n}"), "Fag", (8, 0), (8, 30)))
             .collect();
@@ -519,6 +528,8 @@ mod tests {
         }
         let model = build_at(&spread, &[], at(7, 0));
         assert_eq!(model.rest.len(), MAX_REST);
+        assert_eq!(model.rest_total, 11);
+        assert_eq!(serde_json::to_value(&model).unwrap()["rest_total"], 11);
     }
 
     #[test]
