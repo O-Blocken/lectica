@@ -575,6 +575,7 @@ pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
                 .center_y()
                 .gap(space::S2)
                 .child(left.grow(1.0).min_w(0.0))
+                .child(super::palette::open_button(s, t))
                 .child(sync)
         } else {
             left

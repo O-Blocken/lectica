@@ -312,7 +312,10 @@ fn landmarks_frame_every_view() {
         let base = scene_name
             .trim_start_matches("phone-")
             .trim_end_matches("-light");
-        if base.ends_with("detail") || base.starts_with("microsoft-") || base.starts_with("picker")
+        if base.ends_with("detail")
+            || base.starts_with("microsoft-")
+            || base.starts_with("picker")
+            || base.contains("palette")
         {
             // The modal dialog is all assistive technology sees while it is open.
             assert_eq!(count("dialog"), 1);
