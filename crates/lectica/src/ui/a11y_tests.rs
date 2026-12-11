@@ -895,6 +895,27 @@ fn the_os_text_size_zooms_the_layout_and_nothing_is_cut() {
                     .iter()
                     .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("lesson/")))
                     .collect();
+                // The command palette's card keeps its field and footer on screen at the
+                // smallest window even when the text is zoomed. The card and the hint carry
+                // no text of their own, so this walks every element, not just the text ones.
+                if scene_name.starts_with("palette") {
+                    for e in elements.iter().filter(|e| !e.exiting) {
+                        if e.key.as_deref().is_some_and(|k| {
+                            matches!(
+                                k,
+                                "palette" | "palette/input" | "palette/status" | "palette/hint"
+                            )
+                        }) {
+                            assert!(
+                                e.rect[1] >= -0.5
+                                    && e.rect[1] + e.rect[3] <= rt.zoom().recip() * size.1 + 0.5,
+                                "{scene_name} at {scale} in {size:?}: {:?} leaves the window vertically: {:?}",
+                                e.key,
+                                e.rect
+                            );
+                        }
+                    }
+                }
                 for e in elements.iter().filter(|e| !e.exiting && e.text.is_some()) {
                     // A lesson's subject may end in an ellipsis in a narrow column (its full
                     // name is the accessible name and the slide-over); no other text may.
@@ -904,19 +925,6 @@ fn the_os_text_size_zooms_the_layout_and_nothing_is_cut() {
                         "{scene_name} at {scale} in {size:?}: {:?} is cut",
                         e.text
                     );
-                    // The command palette's card keeps its field and footer on screen.
-                    if scene_name.starts_with("palette")
-                        && e.key.as_deref().is_some_and(|k| {
-                            matches!(k, "palette" | "palette/input" | "palette/status")
-                        })
-                    {
-                        assert!(
-                            e.rect[1] + e.rect[3] <= rt.zoom().recip() * size.1 + 0.5,
-                            "{scene_name} at {scale} in {size:?}: {:?} leaves the window vertically: {:?}",
-                            e.key,
-                            e.rect
-                        );
-                    }
                     // And nothing spills out of the window or its lesson block.
                     assert!(
                         e.rect[0] + e.rect[2] <= rt.zoom().recip() * size.0 + 0.5,
