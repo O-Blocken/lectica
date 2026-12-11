@@ -6,7 +6,7 @@ portable zip. `docs/RELEASING.md` is the release checklist that uses these files
 
 | File | Purpose |
 | --- | --- |
-| `build.rs` | Draft `crates/lectica/build.rs`: embeds `assets/icons/lectica.ico` (icon resource name ID 1) and the version strings into `Lectica.exe`. Move it there when applying the `Cargo.toml` snippet below. |
+| `build.rs` | Kept as a reference copy; the resource step lives in `crates/lectica/build.rs` (`embed_windows_resources`), which embeds `assets/icons/lectica.ico` (icon resource name ID 1) and the version strings into `Lectica.exe`. |
 | `lectica.nsi` | NSIS installer script: per-user install to `%LOCALAPPDATA%\Programs\Lectica`, Start Menu shortcut, optional desktop shortcut (unchecked by default), uninstaller and HKCU uninstall entry. Never registers autostart. |
 | `package.py` | Builds both release artefacts from `lectica.exe` (see below). |
 | `make_icons.py` | Regenerates every PNG and the multi-size `.ico` from the SVG sources in `assets/icons/`. |
