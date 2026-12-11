@@ -42,12 +42,17 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 ### Performance
 
 - Closing the window to the tray now releases the renderer, GPU device and surface instead of keeping them for an instant reopen.
-- A background poll that finds the schedule unchanged no longer loads, diffs and rewrites it: one unchanged poll of a ten-school-day window went from 866 allocations (78 KB) to 9 (0.4 KB).
+- A background poll that finds the schedule unchanged no longer diffs it or rewrites the cache: it compares one digest of the fetched window against the stored one and stops there (the view's own snapshot read from the cache is unchanged). One unchanged poll of a ten-school-day window went from 866 allocations (78 KB) to 9 (0.4 KB).
 - Localized strings are formatted without a per-call argument list allocation; a week-view rebuild allocates about 7% less.
 - Allocation budgets (`dhat`) guard the unchanged poll cycle and the week-view rebuild, and `docs/DEVELOPING.md` describes how to measure memory.
 
 ### Fixed
 
+- Absence what-if: the lesson chips are one Tab stop (arrows move between them, Space or Enter toggles), only lessons that have not started can be marked, and per-subject estimates show even when no total can be derived; the total follows Studica's reported total absence hours when present.
+- Grades what-if: the subject picker matches the projection's subject grouping, "Add grade" is disabled with a reason at the twelve-grade cap or without a subject, and the change figure is rounded like the figures shown.
+- Small absence bars and the gauge keep their exact share of the track, so they line up with the 10 % tick.
+- The calendar export emits one event per lesson id, keeps an exam slot's id when its day's slots are reordered, and clears a stale outcome when the save dialog is opened or cancelled; the save dialog's file-type filter is translated.
+- Unpausing notifications syncs at once instead of waiting for the next scheduled poll.
 - The Windows installer uses the packaged icon for the Start Menu and desktop shortcuts and the Windows Settings entry, and removes it on uninstall.
 - Deadline reminders and the weekly preview that come due while notifications are paused are no longer silently used up: after unpausing, the ones still relevant are delivered. Two identical-looking grades on the same day are now both announced, and reminder wake-ups stay on time across daylight-saving changes.
 - Show published exams up to 12 months ahead in Absence & grades, including when you reopen the app offline.
