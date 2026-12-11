@@ -678,6 +678,11 @@ async fn malformed_sessions_are_skipped_without_failing_the_snapshot() {
 #[tokio::test]
 async fn captured_calendar_and_exams_map_into_the_snapshot() {
     let server = MockServer::start().await;
+    let zone = TimeZone::get("Europe/Copenhagen").expect("timezone database");
+    let today = jiff::Timestamp::now()
+        .to_zoned_datetime(zone.clone())
+        .date();
+    let horizon = today.saturating_add(jiff::Span::new().months(12));
     let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
     let (teacher_ids, hour_ids) = plan_ids(&plan);
 
@@ -728,8 +733,8 @@ async fn captured_calendar_and_exams_map_into_the_snapshot() {
     Mock::given(method("GET"))
         .and(path("/api-xprs-basis/PublishedExamsForStudent"))
         .and(query_param("studentId", "student-entity-id"))
-        .and(query_param("fromDate", "2026-11-16"))
-        .and(query_param("toDate", "2026-11-22"))
+        .and(query_param("fromDate", today.to_string()))
+        .and(query_param("toDate", horizon.to_string()))
         .respond_with(ResponseTemplate::new(200).set_body_raw(PUBLISHED_EXAMS, "application/json"))
         .expect(1)
         .mount(&server)
@@ -755,7 +760,6 @@ async fn captured_calendar_and_exams_map_into_the_snapshot() {
 
     let exams: Vec<PublishedExam> = serde_json::from_str(PUBLISHED_EXAMS).expect("exam fixture");
     assert_eq!(snapshot.exams.len(), exams.len());
-    let zone = TimeZone::get("Europe/Copenhagen").expect("timezone database");
     for (mapped, wire) in snapshot.exams.iter().zip(&exams) {
         assert_eq!(mapped.id.0, wire.exam_team_id);
         assert_eq!(mapped.activities.len(), wire.activities.len());
@@ -778,25 +782,10 @@ async fn captured_calendar_and_exams_map_into_the_snapshot() {
             );
         }
     }
-    // Exactly one captured exam's course joins the captured plan's subject courses; the rest
-    // resolve to an empty display subject.
-    let joined = snapshot
-        .exams
-        .iter()
-        .filter(|exam| !exam.subject.is_empty())
-        .count();
-    assert_eq!(joined, 1);
-    let joined_subject = &snapshot
-        .exams
-        .iter()
-        .find(|exam| !exam.subject.is_empty())
-        .expect("one joined exam")
-        .subject;
-    assert!(
-        plan.subject_courses
-            .iter()
-            .any(|course| &course.name == joined_subject)
-    );
+    assert_eq!(snapshot.exams[0].subject, plan.subject_courses[1].name);
+    assert_eq!(snapshot.exams[1].subject, exams[1].subject_id);
+    assert_eq!(snapshot.exams[2].subject, exams[2].subject_id);
+    assert_eq!(snapshot.exams[3].subject, exams[3].subject_id);
     server.verify().await;
 }
 
@@ -804,11 +793,10 @@ async fn captured_calendar_and_exams_map_into_the_snapshot() {
 async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_unknown() {
     let server = MockServer::start().await;
     let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
-    let (teacher_ids, hour_ids) = plan_ids(&plan);
-    let plan_value: serde_json::Value = serde_json::from_str(SESSION_PLAN).expect("plan JSON");
-    let course = &plan_value["subjectCourses"][0];
-    let course_id = course["id"].as_str().expect("course id").to_owned();
-    let course_name = course["name"].as_str().expect("course name").to_owned();
+    let course = &plan.subject_courses[0];
+    let subject_id = &course.external_subject_ids[0];
+    let mut plan_value: serde_json::Value = serde_json::from_str(SESSION_PLAN).expect("plan JSON");
+    plan_value["sessions"] = serde_json::json!([]);
     let rooms: Vec<RoomDesignation> = serde_json::from_str(ROOM_DESIGNATIONS).expect("rooms");
     let room_id = rooms[0].id.clone();
     let room_designation = rooms[0].designation.clone();
@@ -818,11 +806,10 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
     let exams_json = serde_json::json!([
         {
             "examTeamId": "exam-team-1",
-            "subjectId": "subject-1",
-            "subjectCourseId": course_id,
+            "subjectId": subject_id,
             "examType": "Exam",
             "evaluationForm": "Oral",
-            "examinationRoomIds": [room_id],
+            "examinationRoomIds": [room_id, "unresolved-room"],
             "preparationRoomIds": [room_id],
             "activities": [
                 {
@@ -860,14 +847,7 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
 
     Mock::given(method("GET"))
         .and(path("/api-programmes/SessionPlan"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(SESSION_PLAN, "application/json"))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/api-school-administration/EmployeeNames"))
-        .and(body_json(serde_json::json!({"employeeIds": teacher_ids})))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(EMPLOYEE_NAMES, "application/json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(plan_value))
         .expect(1)
         .mount(&server)
         .await;
@@ -875,19 +855,6 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
         .and(path("/api-school-administration/RoomDesignations"))
         .respond_with(
             ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(
-            "/api-school-administration/MultipleSchoolHourEntryStartAndEndTimes",
-        ))
-        .and(body_json(
-            serde_json::json!({"schoolHourEntryIds": hour_ids}),
-        ))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_raw(SCHOOL_HOUR_TIMES, "application/json"),
         )
         .expect(1)
         .mount(&server)
@@ -920,10 +887,13 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
     );
     let exam = &snapshot.exams[0];
     assert_eq!(exam.id.0, "exam-team-1");
-    assert_eq!(exam.subject, course_name);
+    assert_eq!(exam.subject, course.name);
     assert_eq!(exam.exam_type, ExamType::Exam);
     assert_eq!(exam.evaluation_form, EvaluationForm::Oral);
-    assert_eq!(exam.examination_rooms, vec![room_designation.clone()]);
+    assert_eq!(
+        exam.examination_rooms,
+        vec![room_designation.clone(), "unresolved-room".to_owned()]
+    );
     assert_eq!(exam.preparation_rooms, vec![room_designation]);
     assert_eq!(exam.activities.len(), 2);
     assert_eq!(exam.activities[0].kind, ExamActivityKind::Exam);

@@ -5,24 +5,24 @@
 //! first and refetched only for ids that are missing or older than
 //! [`crate::cache::LOOKUP_MAX_AGE_DAYS`]. Their values are personal-ish, so they are never logged.
 //!
-//! The same window is also fetched from the school calendar and the published-exams endpoints;
-//! they ride along in the [`ScheduleSnapshot`] as [`CalendarEvent`]s and [`Exam`]s. Exam rooms
-//! resolve through the same room lookups as lessons, exam subjects through the plan's subject
-//! courses.
+//! The school calendar uses the lesson window. Published exams have their own rolling window
+//! so exams announced months ahead ride along in the [`ScheduleSnapshot`].
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::{Span, Timestamp, ZonedDateTime};
 use studica_api::models::administration::{
     CalendarEvent as CalendarEventDto, CalendarEventsPlanQuery, EmployeeName, SchoolHourEntryTime,
 };
 use studica_api::models::exams::{
     ExamActivity as ExamActivityDto, PublishedExam, PublishedExamsForStudentQuery,
 };
-use studica_api::models::schedule::{EntityType, Session, SessionPlan, SessionPlanQuery};
+use studica_api::models::schedule::{
+    EntityType, Session, SessionPlan, SessionPlanQuery, SubjectCourse,
+};
 use studica_api::{ApiError, StudicaClient};
 
 use crate::cache::{Cache, lookup_is_fresh};
@@ -31,6 +31,14 @@ use crate::model::{
     ExamType, Lesson, LessonId, LessonStatus, ScheduleSnapshot, TimeRange,
 };
 use crate::poller::{ScheduleSource, SourceError};
+
+/// Published exams are fetched from Copenhagen's current date through 12 calendar months ahead,
+/// inclusive, independently of the lesson window.
+const EXAM_HORIZON_MONTHS: i64 = 12;
+
+pub(crate) fn exam_horizon_end(today: Date) -> Date {
+    today.saturating_add(Span::new().months(EXAM_HORIZON_MONTHS))
+}
 
 #[derive(Clone, Default)]
 struct LookupCache {
@@ -98,10 +106,12 @@ impl StudicaSource {
             ))
             .await
             .map_err(map_api_error)?;
+        let today = local_now().date();
         let published_exams = self
             .client
             .published_exams_for_student(
-                PublishedExamsForStudentQuery::new(&self.entity_id).within(from, to),
+                PublishedExamsForStudentQuery::new(&self.entity_id)
+                    .within(today, exam_horizon_end(today)),
             )
             .await
             .map_err(map_api_error)?;
@@ -133,7 +143,7 @@ impl StudicaSource {
         let calendar_events = calendar.iter().map(map_calendar_event).collect();
         let mut exams = Vec::with_capacity(published_exams.len());
         for exam in &published_exams {
-            if let Some(mapped) = map_exam(exam, &plan, &lookups) {
+            if let Some(mapped) = map_exam(exam, &plan.subject_courses, &lookups) {
                 exams.push(mapped);
             }
         }
@@ -577,10 +587,13 @@ fn map_calendar_event(event: &CalendarEventDto) -> CalendarEvent {
     }
 }
 
-/// Maps one published exam, resolving rooms through the lookups and the subject through the
-/// plan's subject courses. Returns `None` (with a counts-only log) for records without a usable
-/// identity or without any activity that has both a start and an end.
-fn map_exam(exam: &PublishedExam, plan: &SessionPlan, lookups: &LookupCache) -> Option<Exam> {
+/// Maps one published exam using course and room metadata even when no session matches the exam.
+/// Keeps the published identifiers when their display values cannot be resolved.
+fn map_exam(
+    exam: &PublishedExam,
+    courses: &[SubjectCourse],
+    lookups: &LookupCache,
+) -> Option<Exam> {
     if exam.exam_team_id.is_empty() {
         tracing::warn!("studica exam dropped: empty examTeamId");
         return None;
@@ -602,26 +615,39 @@ fn map_exam(exam: &PublishedExam, plan: &SessionPlan, lookups: &LookupCache) -> 
         );
         return None;
     }
-    let subject = plan
-        .subject_courses
+    let course_label = |course: &SubjectCourse| {
+        nonblank(Some(&course.name))
+            .or_else(|| nonblank(Some(&course.designation)))
+            .map(str::to_owned)
+    };
+    let subject = courses
         .iter()
-        .find(|course| course.id == exam.subject_course_id)
-        .and_then(|course| {
-            nonblank(Some(&course.name))
-                .or_else(|| nonblank(Some(&course.designation)))
-                .map(str::to_owned)
+        .find(|course| !exam.subject_course_id.is_empty() && course.id == exam.subject_course_id)
+        .and_then(course_label)
+        .or_else(|| {
+            courses
+                .iter()
+                .find(|course| {
+                    !exam.subject_id.is_empty()
+                        && course.external_subject_ids.contains(&exam.subject_id)
+                })
+                .and_then(course_label)
         })
-        .unwrap_or_default();
-    let examination_rooms = exam
-        .examination_room_ids
-        .iter()
-        .filter_map(|identifier| lookups.rooms.get(identifier).cloned())
-        .collect();
-    let preparation_rooms = exam
-        .preparation_room_ids
-        .iter()
-        .filter_map(|identifier| lookups.rooms.get(identifier).cloned())
-        .collect();
+        .unwrap_or_else(|| {
+            nonblank(Some(&exam.subject_id))
+                .unwrap_or(&exam.subject_course_id)
+                .to_owned()
+        });
+    let room_label = |id: &String| {
+        lookups
+            .rooms
+            .get(id)
+            .and_then(|room| nonblank(Some(room)))
+            .unwrap_or(id)
+            .to_owned()
+    };
+    let examination_rooms = exam.examination_room_ids.iter().map(room_label).collect();
+    let preparation_rooms = exam.preparation_room_ids.iter().map(room_label).collect();
     Some(Exam {
         id: ExamId(exam.exam_team_id.clone()),
         subject,

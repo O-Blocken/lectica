@@ -1132,6 +1132,43 @@ fn repeated_saves_do_not_multiply_items_outside_the_snapshot_window() {
 }
 
 #[test]
+fn scheduled_snapshot_keeps_distant_exams_after_browsing_and_maintenance() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2026-12-07T12:00:00");
+    let mut scheduled = snapshot("2026-12-07", "2026-12-20", vec![]);
+    let future_exam = exam_with_slots(
+        "exam-spring",
+        &[("2027-04-15T08:15:00", "2027-04-15T09:45:00")],
+    );
+    scheduled.exams = vec![future_exam.clone()];
+    cache.save_snapshot(&scheduled).unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    let browsed = snapshot("2027-01-04", "2027-01-10", vec![]);
+    cache.save_snapshot(&browsed).unwrap();
+    cache.prune(now).unwrap();
+
+    assert_eq!(
+        cache
+            .load_scheduled_snapshot(scheduled.from, scheduled.to, now.date())
+            .unwrap(),
+        scheduled
+    );
+    assert_eq!(
+        cache.load_snapshot(browsed.from, browsed.to).unwrap(),
+        browsed
+    );
+    let exam_day = common::date("2027-04-15");
+    assert_eq!(
+        cache.load_exams(exam_day, exam_day).unwrap(),
+        vec![future_exam]
+    );
+    assert_eq!(
+        cache.prune(datetime("2027-05-14T12:00:00")).unwrap().exams,
+        1
+    );
+}
+
+#[test]
 fn migration_keeps_the_last_saved_calendar_event_and_exam_for_each_id() {
     let path = TestDb::new();
     let connection = rusqlite::Connection::open(path.path()).unwrap();

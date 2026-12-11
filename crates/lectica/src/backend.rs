@@ -1334,7 +1334,7 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
     // the UI shows them in full, on weekends and when paging, instead of a five-day slice that
     // goes blank outside Monday-Friday.
     let (from, to) = fetch_window(now)?;
-    let snapshot = cache.load_snapshot(from, to)?;
+    let snapshot = cache.load_scheduled_snapshot(from, to, now.date())?;
     let changes = cache
         .recent_events(RECENT_EVENTS)?
         .into_iter()

@@ -26,6 +26,7 @@ use crate::model::{
     AbsenceSummary, Assignment, CalendarEvent, Exam, Grade, Homework, Lesson, Priority,
     ScheduleEvent, ScheduleSnapshot, WorkUpdate,
 };
+use crate::studica_source::exam_horizon_end;
 
 const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
@@ -60,8 +61,8 @@ pub const SNAPSHOT_RETENTION_PAST_DAYS: i64 = 28;
 
 /// How far ahead lesson snapshots are kept, in days.
 ///
-/// Studica publishes about two weeks of timetable at a time, but a school may publish an exam or
-/// project week earlier; eight weeks covers that at the cost of a few dozen small rows.
+/// Studica publishes about two weeks of timetable at a time, but a school may publish a project
+/// week earlier. Exam retention follows its own fetch horizon.
 pub const SNAPSHOT_RETENTION_FUTURE_DAYS: i64 = 56;
 
 /// Change-log entries detected longer ago than this are removed, roughly one school term of history.
@@ -188,7 +189,8 @@ impl Cache {
     /// older row with the same stable ID as a lesson in this snapshot: a rescheduled lesson must
     /// not remain visible at its old time. Duplicate IDs inside the new window are preserved for
     /// deterministic diffing.
-    /// Calendar events and exams are replaced per overlapping span and updated by stable ID.
+    /// Calendar events and exams are replaced per overlapping span and updated by stable ID,
+    /// including exams returned beyond the lesson window.
     pub fn save_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<(), CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
         let transaction = write_transaction(&self.connection)?;
@@ -332,6 +334,25 @@ impl Cache {
     ///
     /// Calendar events and exams are included when their span overlaps the window.
     pub fn load_snapshot(&self, from: Date, to: Date) -> Result<ScheduleSnapshot, CoreError> {
+        self.load_snapshot_with_exam_end(from, to, to)
+    }
+
+    /// Load the scheduled snapshot with all upcoming exams for the main app views.
+    pub fn load_scheduled_snapshot(
+        &self,
+        from: Date,
+        to: Date,
+        today: Date,
+    ) -> Result<ScheduleSnapshot, CoreError> {
+        self.load_snapshot_with_exam_end(from, to, to.max(exam_horizon_end(today)))
+    }
+
+    fn load_snapshot_with_exam_end(
+        &self,
+        from: Date,
+        to: Date,
+        exam_to: Date,
+    ) -> Result<ScheduleSnapshot, CoreError> {
         validate_window(from, to)?;
         let mut statement = self.connection.prepare_cached(
             "SELECT payload FROM lessons
@@ -351,7 +372,7 @@ impl Cache {
             to,
             lessons,
             calendar_events: self.load_calendar_events(from, to)?,
-            exams: self.load_exams(from, to)?,
+            exams: self.load_exams(from, exam_to)?,
         })
     }
 
@@ -627,7 +648,8 @@ impl Cache {
     /// - no unseen high-priority change inside the age window is deleted;
     /// - saved-window markers are dropped once their whole window is outside the lesson window, so
     ///   `has_snapshot` reports a fresh baseline for a window whose lessons are gone;
-    /// - calendar events and exams are dropped once their whole span is outside the lesson window;
+    /// - calendar events are dropped once their whole span is outside the lesson window;
+    /// - exams share the past lesson cutoff and are kept up to the end of the exam fetch horizon;
     /// - lookups unused for `LOOKUP_RETENTION_DAYS` are dropped.
     pub fn prune(&self, now: DateTime) -> Result<PruneReport, CoreError> {
         let today = now.date();
@@ -648,7 +670,10 @@ impl Cache {
         )?;
         let exams = transaction.execute(
             "DELETE FROM exams WHERE last_end < ?1 OR first_start > ?2",
-            params![first_lesson.to_string(), last_lesson.to_string()],
+            params![
+                first_lesson.to_string(),
+                exam_horizon_end(today).to_string()
+            ],
         )?;
         // `snapshot_window:` is 16 characters, so the first date sits at offset 17 and the second
         // at offset 28. ISO dates compare correctly as text, which is why the schema stores them
