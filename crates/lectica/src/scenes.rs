@@ -54,6 +54,35 @@ pub fn picker_month_end(s: &mut App) {
     s.picker.focus = jiff::civil::date(2027, 1, 31);
 }
 
+/// The command palette over the schedule with the school Microsoft account connected (so
+/// assignments, homework, grades and exams are all findable), before anything is typed: the
+/// views and everyday actions.
+pub fn palette(s: &mut App) {
+    base(s);
+    connected_with_work(s);
+    connected_with_statistics(s);
+    s.open_palette();
+}
+
+/// The palette after typing a subject's first letters: lessons, work and grades of it.
+pub fn palette_query(s: &mut App) {
+    palette(s);
+    s.palette.query = rune::TextEdit::new("mat");
+}
+
+/// A short query that hits rooms, with the second result highlighted.
+pub fn palette_room(s: &mut App) {
+    palette(s);
+    s.palette.query = rune::TextEdit::new("2");
+    s.palette.active = 1;
+}
+
+/// A query nothing matches.
+pub fn palette_empty(s: &mut App) {
+    palette(s);
+    s.palette.query = rune::TextEdit::new("xqzv");
+}
+
 /// A busy, awkward week of synthetic data in the shape real Studica data takes: an all-day
 /// writing period (08:00-16:00) overlapping the lessons of one day and an extra overlapping
 /// lesson, a long Danish title, a lesson with no room and no teacher, and a lesson with
@@ -471,6 +500,18 @@ pub fn phone_day_busy(s: &mut App) {
     s.phone = true;
 }
 
+pub fn phone_palette(s: &mut App) {
+    phone_day(s);
+    connected_with_work(s);
+    connected_with_statistics(s);
+    s.open_palette();
+}
+
+pub fn phone_palette_query(s: &mut App) {
+    phone_palette(s);
+    s.palette.query = rune::TextEdit::new("mat");
+}
+
 pub fn phone_changes(s: &mut App) {
     changes(s);
     s.phone = true;
@@ -507,6 +548,10 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("picker-day", picker_day),
     ("picker-month-end", picker_month_end),
     ("detail", detail),
+    ("palette", palette),
+    ("palette-query", palette_query),
+    ("palette-room", palette_room),
+    ("palette-empty", palette_empty),
     ("changes", changes),
     ("assignments", assignments),
     ("assignments-open", assignments_open),
@@ -568,4 +613,6 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("phone-absence", phone_absence),
     ("phone-settings", phone_settings),
     ("phone-detail", phone_detail),
+    ("phone-palette", phone_palette),
+    ("phone-palette-query", phone_palette_query),
 ];

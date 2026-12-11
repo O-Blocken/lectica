@@ -11,6 +11,7 @@ mod demo;
 mod i18n;
 mod lock;
 mod microsoft;
+mod palette;
 mod platform;
 mod real;
 mod scenes;

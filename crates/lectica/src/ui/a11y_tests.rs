@@ -311,6 +311,7 @@ fn landmarks_frame_every_view() {
         if scene_name.ends_with("detail")
             || scene_name.starts_with("microsoft-")
             || scene_name.starts_with("picker")
+            || scene_name.contains("palette")
         {
             // The modal dialog is all assistive technology sees while it is open.
             assert_eq!(count("dialog"), 1);

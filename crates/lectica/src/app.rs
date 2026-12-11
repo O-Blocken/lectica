@@ -8,6 +8,7 @@ use crate::backend::{
 use crate::demo;
 use crate::i18n::{self, I18n};
 use crate::microsoft::MicrosoftSignInError;
+use crate::palette::Palette;
 use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
 use crate::settings::{LanguagePref, Settings};
@@ -178,6 +179,8 @@ pub struct App {
     pub browsed: Vec<BrowsedWindow>,
     /// The calendar popover of the Schedule's period control.
     pub picker: Picker,
+    /// The command palette (`Ctrl+K`, or the phone's search button).
+    pub palette: Palette,
     /// The window last asked of the backend, so a window is requested once per visit.
     requested_window: Option<(Date, Date)>,
     /// Newest first.
@@ -274,6 +277,7 @@ impl App {
             snapshot: data.snapshot,
             browsed: Vec::new(),
             picker: Picker::closed(now.date()),
+            palette: Palette::default(),
             requested_window: None,
             changes: data.changes,
             selected: None,
@@ -1116,6 +1120,25 @@ impl App {
             }
             return false;
         }
+        // The command palette is modal too. Ctrl+K (Cmd+K on macOS) opens it from anywhere and
+        // closes it again; the phone layout has a search button instead of a shortcut.
+        if self.palette.open {
+            return match ev.key {
+                Key::Escape => {
+                    self.close_palette();
+                    true
+                }
+                _ if is_palette_shortcut(ev) => {
+                    self.close_palette();
+                    true
+                }
+                _ => false,
+            };
+        }
+        if is_palette_shortcut(ev) && !self.phone {
+            self.open_palette();
+            return self.palette.open;
+        }
         // An open Microsoft sheet is modal: Escape closes it and no shortcut reaches the view
         // behind it.
         if self.ms.open {
@@ -1205,6 +1228,14 @@ impl App {
         }
         changed
     }
+}
+
+/// Cmd+K on macOS, Ctrl+K elsewhere (Rune sets `cmd` for the platform's primary modifier).
+pub fn is_palette_shortcut(ev: &KeyEvent) -> bool {
+    ev.mods.cmd
+        && !ev.mods.alt
+        && !ev.mods.shift
+        && matches!(&ev.key, Key::Text(text) if text.eq_ignore_ascii_case("k"))
 }
 
 /// `AppSpec::on_key`: window-level shortcuts for keys no focused control consumed.

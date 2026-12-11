@@ -10,6 +10,7 @@ pub mod lock;
 pub mod login;
 pub mod login_flow;
 pub mod ms_connect;
+pub mod palette;
 pub mod phone;
 pub mod schedule;
 pub mod settings;
@@ -122,6 +123,9 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     if let Some(sheet) = ms_connect::sheet(s, t) {
         root = root.child(sheet);
     }
+    if let Some(overlay) = palette::overlay(s, t, phone) {
+        root = root.child(overlay);
+    }
     root
 }
 
@@ -133,6 +137,8 @@ mod absence_tests;
 mod assignments_tests;
 #[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod palette_tests;
 #[cfg(test)]
 mod phone_tests;
 #[cfg(test)]

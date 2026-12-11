@@ -36,6 +36,8 @@ pub enum Glyph {
     CheckCircle,
     GraduationCap,
     ClipboardList,
+    Search,
+    Zap,
 }
 
 impl Glyph {
@@ -117,6 +119,8 @@ impl Glyph {
             Glyph::ClipboardList => {
                 "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M9 12h6 M9 16h4"
             }
+            Glyph::Search => "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35",
+            Glyph::Zap => "M13 2L3 14h9l-1 8 10-12h-9z",
             Glyph::Phone => {
                 "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
             }
