@@ -13,9 +13,11 @@ const TZID: &str = "Europe/Copenhagen";
 /// the matching `VTIMEZONE`, so importers apply daylight saving themselves); school calendar
 /// events become all-day events. UIDs are hashes of the Studica ids, so importing a newer
 /// export updates events instead of duplicating them; the file holds no student name or other
-/// personal identifier. `dtstamp` is supplied by the caller so output is deterministic in
-/// tests; it also drives `SEQUENCE` (minutes since the epoch) so calendars accept each newer
-/// export as an update.
+/// personal identifier. A lesson's UID is derived from its Studica id alone, so each lesson id
+/// is emitted at most once even though the cache deliberately keeps same-window duplicates as
+/// diff inputs. `dtstamp` is supplied by the caller so output is deterministic in tests; it
+/// also drives `SEQUENCE` (whole minutes since the epoch), which therefore repeats for two
+/// exports of the same minute — a limitation, not a guarantee of a strictly newer `SEQUENCE`.
 pub fn to_ical(
     snapshot: &ScheduleSnapshot,
     changes: &[ScheduleEvent],
@@ -26,17 +28,15 @@ pub fn to_ical(
     );
     let stamp = dtstamp.strftime("%Y%m%dT%H%M%SZ").to_string();
     let sequence = (dtstamp.as_second() / 60).max(0);
+    let mut emitted_lessons: HashSet<&str> = HashSet::new();
     for lesson in &snapshot.lessons {
-        append_event(&mut output, lesson, &stamp, sequence, lesson.is_cancelled());
+        if emitted_lessons.insert(lesson.id.0.as_str()) {
+            append_event(&mut output, lesson, &stamp, sequence, lesson.is_cancelled());
+        }
     }
-    let mut emitted_cancellations = HashSet::new();
     for change in changes {
         if let ScheduleEvent::LessonCancelled { lesson } = change
-            && !snapshot
-                .lessons
-                .iter()
-                .any(|current| current.id == lesson.id)
-            && emitted_cancellations.insert(&lesson.id)
+            && emitted_lessons.insert(lesson.id.0.as_str())
         {
             append_event(&mut output, lesson, &stamp, sequence, true);
         }
@@ -71,8 +71,10 @@ fn append_school_event(output: &mut String, event: &CalendarEvent, stamp: &str, 
         output,
         &format!("DTSTART;VALUE=DATE:{}", event.start_date.strftime("%Y%m%d")),
     );
-    // An all-day DTEND is exclusive.
-    let end = event.end_date.tomorrow().unwrap_or(event.end_date);
+    // An all-day DTEND is exclusive; an event whose end date is earlier than its start (an
+    // inverted record) still ends the day after its start instead of before it.
+    let end = event.end_date.max(event.start_date);
+    let end = end.tomorrow().unwrap_or(end);
     push_line(
         output,
         &format!("DTEND;VALUE=DATE:{}", end.strftime("%Y%m%d")),
@@ -82,12 +84,17 @@ fn append_school_event(output: &mut String, event: &CalendarEvent, stamp: &str, 
     output.push_str("END:VEVENT\r\n");
 }
 
+/// An exam activity's UID is keyed on the exam id and the activity's start time, not on its
+/// position in `activities`, so reordering the published slots keeps every UID. A slot the
+/// school moves to another time is a different event with a new UID (the old one stays in the
+/// calendar until the importer's own cleanup).
 fn append_exam(output: &mut String, exam: &Exam, stamp: &str, sequence: i64) {
-    for (index, activity) in exam.activities.iter().enumerate() {
+    for activity in &exam.activities {
+        let start = activity.time.start.strftime("%Y%m%dT%H%M%S");
         output.push_str("BEGIN:VEVENT\r\n");
         push_line(
             output,
-            &format!("UID:{}", uid("exam:", &format!("{}:{index}", exam.id.0))),
+            &format!("UID:{}", uid("exam:", &format!("{}:{start}", exam.id.0))),
         );
         push_line(output, &format!("DTSTAMP:{stamp}"));
         push_line(output, &format!("SEQUENCE:{sequence}"));
@@ -105,12 +112,10 @@ fn append_exam(output: &mut String, exam: &Exam, stamp: &str, sequence: i64) {
                 activity.time.end.strftime("%Y%m%dT%H%M%S")
             ),
         );
-        let subject = if exam.subject.is_empty() {
-            "Exam"
-        } else {
-            &exam.subject
-        };
-        push_line(output, &format!("SUMMARY:{}", escape(subject)));
+        // No fallback title here: `studica-core` stays language-free, and SUMMARY is optional.
+        if !exam.subject.is_empty() {
+            push_line(output, &format!("SUMMARY:{}", escape(&exam.subject)));
+        }
         push_line(output, "CATEGORIES:EXAM");
         if !exam.examination_rooms.is_empty() {
             push_line(
@@ -192,7 +197,10 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
-    use crate::model::{LessonId, LessonStatus, TimeRange};
+    use crate::model::{
+        CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType,
+        LessonId, LessonStatus, TimeRange,
+    };
 
     fn lesson(day: i8, status: LessonStatus, note: Option<String>) -> Lesson {
         let date = date(2026, 3, day);
@@ -218,6 +226,20 @@ mod tests {
         }
     }
 
+    /// The same lesson shape under a given Studica id: two dates of one class are two ids.
+    fn with_id(mut lesson: Lesson, id: &str) -> Lesson {
+        lesson.id = LessonId(id.into());
+        lesson
+    }
+
+    /// Every `UID:` line of an export, in file order.
+    fn uids(text: &str) -> Vec<String> {
+        text.lines()
+            .filter(|line| line.starts_with("UID:"))
+            .map(str::to_owned)
+            .collect()
+    }
+
     #[test]
     fn exports_empty_snapshot_with_timezone() {
         let output = to_ical(&snapshot(Vec::new()), &[], Timestamp::UNIX_EPOCH);
@@ -230,14 +252,21 @@ mod tests {
     #[test]
     fn exports_dst_transition_days_and_cancelled_lessons() {
         let lessons = [
-            lesson(29, LessonStatus::Normal, None),
-            lesson(25, LessonStatus::Cancelled, None),
+            with_id(
+                lesson(29, LessonStatus::Normal, None),
+                "synthetic-studica-id-29",
+            ),
+            with_id(
+                lesson(25, LessonStatus::Cancelled, None),
+                "synthetic-studica-id-25",
+            ),
         ];
         let output = to_ical(&snapshot(lessons.into()), &[], Timestamp::UNIX_EPOCH);
         assert!(output.contains("DTSTART;TZID=Europe/Copenhagen:20260329T010000\r\n"));
         assert!(output.contains("DTSTART;TZID=Europe/Copenhagen:20260325T010000\r\n"));
         assert!(output.contains("STATUS:CANCELLED\r\n"));
         assert!(!output.contains("synthetic-studica-id"));
+        assert_eq!(output.matches("BEGIN:VEVENT").count(), 2);
     }
 
     #[test]
@@ -293,9 +322,6 @@ mod tests {
 
     #[test]
     fn exports_exams_and_school_events_with_stable_uids() {
-        use crate::model::{
-            CalendarEventId, EvaluationForm, ExamActivity, ExamActivityKind, ExamId, ExamType,
-        };
         let mut current = snapshot(Vec::new());
         current.calendar_events.push(CalendarEvent {
             id: CalendarEventId("event-1".into()),
@@ -325,13 +351,11 @@ mod tests {
         assert!(first.contains("SUMMARY:Matematik\r\n"));
         assert!(first.contains("LOCATION:A1.12\r\n"));
         assert_eq!(first.matches("BEGIN:VEVENT").count(), 2);
+        // Every line break is CRLF: a literal newline inside a line would break importers
+        // even though the VEVENT count still looks right.
+        assert!(!first.replace("\r\n", "").contains('\n'));
+        assert!(first.contains("BEGIN:VEVENT\r\nUID:"));
         let later = to_ical(&current, &[], Timestamp::from_second(7200).unwrap());
-        let uids = |text: &str| -> Vec<String> {
-            text.lines()
-                .filter(|line| line.starts_with("UID:"))
-                .map(str::to_owned)
-                .collect()
-        };
         assert_eq!(uids(&first), uids(&later));
         assert!(later.contains("SEQUENCE:120\r\n"));
         assert!(first.contains("SEQUENCE:0\r\n"));
@@ -351,5 +375,109 @@ mod tests {
         let uid = uid(&a).unwrap();
         assert_eq!(uid.len(), "UID:".len() + 32 + "@lectica".len());
         assert!(uid.ends_with("@lectica"));
+    }
+
+    /// The exam fixtures of the UID tests: one exam, the given slots.
+    fn exam_with(subject: &str, activities: Vec<ExamActivity>) -> Exam {
+        Exam {
+            id: ExamId("exam-1".into()),
+            subject: subject.into(),
+            exam_type: ExamType::Exam,
+            evaluation_form: EvaluationForm::Written,
+            examination_rooms: vec!["A1.12".into()],
+            preparation_rooms: Vec::new(),
+            activities,
+        }
+    }
+
+    fn activity(day: i8, hour: i8) -> ExamActivity {
+        ExamActivity {
+            kind: ExamActivityKind::Exam,
+            time: TimeRange::new(
+                date(2026, 6, day).at(hour, 0, 0, 0),
+                date(2026, 6, day).at(hour + 1, 0, 0, 0),
+            ),
+        }
+    }
+
+    /// The export of one exam as sorted `(UID, DTSTART)` pairs: which event each UID names.
+    fn exam_events(exam: &Exam) -> Vec<(String, String)> {
+        let mut current = snapshot(Vec::new());
+        current.exams.push(exam.clone());
+        let text = to_ical(&current, &[], Timestamp::UNIX_EPOCH);
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("UID:") || line.starts_with("DTSTART;TZID="))
+            .collect();
+        let mut events: Vec<(String, String)> = lines
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| (pair[0].to_owned(), pair[1].to_owned()))
+            .collect();
+        events.sort();
+        events
+    }
+
+    #[test]
+    fn duplicate_lesson_ids_emit_one_event_per_uid() {
+        // The cache keeps same-window duplicates on purpose (they are diff inputs), but a UID
+        // hashed from the lesson id alone can describe one event only.
+        let lessons = [
+            lesson(29, LessonStatus::Normal, None),
+            lesson(29, LessonStatus::Cancelled, None),
+        ];
+        let changes = [ScheduleEvent::LessonCancelled {
+            lesson: lesson(29, LessonStatus::Normal, None),
+        }];
+        let output = to_ical(&snapshot(lessons.into()), &changes, Timestamp::UNIX_EPOCH);
+        assert_eq!(output.matches("BEGIN:VEVENT").count(), 1);
+        assert_eq!(uids(&output).len(), 1);
+        assert_eq!(uids(&output).iter().collect::<HashSet<_>>().len(), 1);
+    }
+
+    #[test]
+    fn reordering_exam_activities_keeps_their_uids() {
+        let first = exam_with("Matematik", vec![activity(4, 9), activity(3, 14)]);
+        let mut reordered = first.clone();
+        reordered.activities.reverse();
+        let before = exam_events(&first);
+        assert_eq!(before.len(), 2, "one UID per activity");
+        assert_eq!(before, exam_events(&reordered), "reordering keeps the UIDs");
+
+        let mut moved = first.clone();
+        moved.activities[0] = activity(4, 10);
+        assert_ne!(
+            before,
+            exam_events(&moved),
+            "a slot moved in time is a new event with a new UID"
+        );
+    }
+
+    #[test]
+    fn an_exam_without_a_subject_omits_summary() {
+        let mut current = snapshot(Vec::new());
+        current.exams.push(exam_with("", vec![activity(4, 9)]));
+        let output = to_ical(&current, &[], Timestamp::UNIX_EPOCH);
+        assert!(
+            !output.contains("SUMMARY:"),
+            "no English fallback title from the language-free core"
+        );
+        assert!(output.contains("CATEGORIES:EXAM\r\n"));
+        assert!(output.contains("DTSTART;TZID=Europe/Copenhagen:20260604T090000\r\n"));
+    }
+
+    #[test]
+    fn an_all_day_event_with_an_inverted_end_ends_the_day_after_it_starts() {
+        let mut current = snapshot(Vec::new());
+        current.calendar_events.push(CalendarEvent {
+            id: CalendarEventId("event-1".into()),
+            title: "Projektuge".into(),
+            start_date: date(2026, 3, 30),
+            end_date: date(2026, 3, 28),
+        });
+        let output = to_ical(&current, &[], Timestamp::UNIX_EPOCH);
+        assert!(output.contains("DTSTART;VALUE=DATE:20260330\r\n"));
+        assert!(output.contains("DTEND;VALUE=DATE:20260331\r\n"));
     }
 }
