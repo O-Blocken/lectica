@@ -13,7 +13,7 @@ Lectica is in early development and has no stable release yet. Only the latest c
 Report it privately in either of these ways:
 
 - **GitHub:** go to the repository's **Security** tab and choose **Report a vulnerability**.
-- **Email:** [GitExperiences@pm.me](mailto:GitExperiences@pm.me), with "Lectica security" in the subject.
+- **Email:** [GitExperiences@pm.me](mailto:GitExperiences@pm.me) or [o-blocken@proton.me](mailto:o-blocken@proton.me), with "Lectica security" in the subject.
 
 Please include:
 
