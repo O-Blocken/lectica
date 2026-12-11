@@ -69,7 +69,7 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
 - **Calendar Sync (`.ics` Export):**
   - Shipped on the desktop: Settings > Calendar saves the next eight cached weeks as an `.ics` file; Android sharing and a local feed are still open.
   - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
-- **Command Palette (`Ctrl+K`):**
+- **Command Palette (`Ctrl+K`):** *(shipped)*
   - Instant keyboard jump to any class, room, assignment, or grade.
 - **Theming & Density:**
   - Clean dark/light modes and adjustable schedule density (Lectio-inspired compact mode vs. spacious mode). v1.0 ships Dark Mode on the same semantic theme tokens.

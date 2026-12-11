@@ -262,8 +262,8 @@ The desktop poller wakes for the next reminder or Sunday 19:00 instead of waitin
 | `Left` / `Right` | Previous / next week or day (in Schedule view, following the Week / Day toggle) |
 | `T` | Jump to today / current week |
 | `R` | Force background sync |
-| `Escape` | Close detail panel / modal |
-| `Ctrl+K` | Command palette *(v1.1+)* |
+| `Escape` | Close detail panel / modal (the command palette, the calendar, the Microsoft sheet) |
+| `Ctrl+K` (`Cmd+K` on macOS) | Open (or close) the command palette: type to find a view, lesson (by subject, room or teacher code), assignment, homework, grade or exam subject, or an action (sync, today, Week / Day, calendar, language). `Up` / `Down` move, `Enter` runs, `Escape` closes. On the phone layout the top bar's search button opens it instead |
 
 ---
 

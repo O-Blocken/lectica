@@ -78,6 +78,10 @@ Under **Appearance** in Settings, choose **System** to follow your device's ligh
 
 On Android, long-press the home screen, choose Widgets and add **Lectica**. It shows the lesson in progress or the next one with its room and times, and below it the rest of today (drag its corner taller to see more lessons). Cancelled lessons are struck through and marked in red, room changes and moved lessons in amber or blue, new lessons in green, and a small badge counts today's changes. It follows your phone's light or dark theme and the app's language. It updates after every sync and when a lesson starts or ends (Android may delay that by a few minutes). If you are signed out or your session has expired it asks you to open the app; tapping the widget opens Lectica.
 
+### Command palette (Ctrl+K)
+
+Press **Ctrl+K** (**Cmd+K** on a Mac) anywhere in the app to search. Start typing and the list narrows: views (Schedule, Assignments, Changes, Absence & grades, Settings), lessons from your cached schedule (find one by subject, room or teacher code), assignments and homework, the subjects of your grades and exams, and actions such as **Sync now**, **Go to today**, switching between the Week and Day views, opening the calendar or switching language. Capitals and accents do not matter: `idraet` finds Idræt and `ovelse` finds Øvelse. Use the arrow keys to choose, **Enter** to open or run the highlighted result, and **Escape** to close. A lesson opens on its day with its details. Clicking or tapping a result works too. On a phone, the search button in the top bar opens the same search.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.
@@ -158,6 +162,10 @@ Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt n
 ### Widget på Android-hjemmeskærmen
 
 På Android: tryk længe på hjemmeskærmen, vælg Widgets og tilføj **Lectica**. Den viser den igangværende eller næste lektion med lokale og tider og under den resten af dagen (træk i hjørnet for at se flere lektioner). Aflyste lektioner er streget over og markeret med rødt, lokaleskift og flyttede lektioner med gult eller blåt, nye lektioner med grønt, og et lille mærke tæller dagens ændringer. Den følger telefonens lyse eller mørke tema og appens sprog. Den opdateres efter hver synkronisering og når en lektion begynder eller slutter (Android kan forsinke det et par minutter). Er du logget ud, eller er sessionen udløbet, beder den dig åbne appen; tryk på widgetten for at åbne Lectica.
+
+### Kommandopalet (Ctrl+K)
+
+Tryk på **Ctrl+K** (**Cmd+K** på en Mac) hvor som helst i appen for at søge. Skriv, så smalles listen ind: visninger, lektioner fra dit gemte skema (find dem på fag, lokale eller lærerkode), afleveringer og lektier, fagene bag dine karakterer og eksamener samt handlinger som **Synkroniser nu**, **Gå til i dag**, skift mellem uge- og dagsvisning, åbn kalenderen eller skift sprog. Store bogstaver og accenter er ligegyldige: `idraet` finder Idræt og `ovelse` finder Øvelse. Brug piletasterne til at vælge, **Enter** til at åbne eller udføre det markerede resultat og **Escape** til at lukke. En lektion åbner på sin dag med detaljerne. Det virker også at klikke eller trykke på et resultat. På en telefon åbner søgeknappen i topbaren den samme søgning.
 
 ### Sprog
 
