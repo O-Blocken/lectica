@@ -474,6 +474,8 @@
   "grades_whatif.subject": "Maaddo",
   "grades_whatif.value": "Dhibic",
   "grades_whatif.add": "Ku dar dhibic",
+  "grades_whatif.add_full": "Liisku waa buuxsame. Ka saar mid ka mid ah dhibcaha la daray si aad meel u hesho.",
+  "grades_whatif.add_no_subject": "Ma jiro maadad aad dhibco ku dartid.",
   "grades_whatif.added_heading": "Dhibcaha aad ku dartay",
   "grades_whatif.added_none": "Wali dhibco lama darin. Dooro maaddo iyo dhibic, kaddibna ku dar si aad u aragto celceliska cusub.",
   "grades_whatif.added_spoken": "{{grade}} ee {{subject}}",

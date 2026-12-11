@@ -474,6 +474,8 @@
   "grades_whatif.subject": "Subject",
   "grades_whatif.value": "Grade",
   "grades_whatif.add": "Add grade",
+  "grades_whatif.add_full": "The list is full. Remove one of the added grades to make room.",
+  "grades_whatif.add_no_subject": "There is no subject to add a grade to.",
   "grades_whatif.added_heading": "Grades you added",
   "grades_whatif.added_none": "No grades added yet. Pick a subject and a grade, then add it to see the new average.",
   "grades_whatif.added_spoken": "{{grade}} in {{subject}}",

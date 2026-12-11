@@ -506,6 +506,8 @@
   "grades_whatif.subject": "Предмет",
   "grades_whatif.value": "Оцінка",
   "grades_whatif.add": "Додати оцінку",
+  "grades_whatif.add_full": "Список заповнений. Приберіть одну з доданих оцінок, щоб звільнити місце.",
+  "grades_whatif.add_no_subject": "Немає предмета, до якого можна додати оцінку.",
   "grades_whatif.added_heading": "Додані вами оцінки",
   "grades_whatif.added_none": "Оцінок ще не додано. Виберіть предмет і оцінку, а потім додайте її, щоб побачити новий середній бал.",
   "grades_whatif.added_spoken": "{{grade}} з предмета {{subject}}",

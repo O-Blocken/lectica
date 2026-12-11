@@ -538,6 +538,8 @@
   "grades_whatif.subject": "المادة",
   "grades_whatif.value": "الدرجة",
   "grades_whatif.add": "إضافة درجة",
+  "grades_whatif.add_full": "القائمة ممتلئة. أزل واحدة من الدرجات المضافة لتحرير مكان.",
+  "grades_whatif.add_no_subject": "لا يوجد مادة لإضافة درجة إليها.",
   "grades_whatif.added_heading": "الدرجات التي أضفتها",
   "grades_whatif.added_none": "لم تُضف أي درجات بعد. اختر مادة ودرجة ثم أضفها لترى المعدل الجديد.",
   "grades_whatif.added_spoken": "{{grade}} في {{subject}}",

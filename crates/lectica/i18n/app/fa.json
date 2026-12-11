@@ -474,6 +474,8 @@
   "grades_whatif.subject": "درس",
   "grades_whatif.value": "نمره",
   "grades_whatif.add": "افزودن نمره",
+  "grades_whatif.add_full": "فهرست پر است. برای جا باز کردن، یکی از نمره‌های افزوده‌شده را بردارید.",
+  "grades_whatif.add_no_subject": "هیچ درسی برای افزودن نمره وجود ندارد.",
   "grades_whatif.added_heading": "نمره‌های افزوده‌شده",
   "grades_whatif.added_none": "هنوز نمره‌ای اضافه نشده است. یک درس و یک نمره انتخاب کنید و آن را اضافه کنید تا میانگین جدید را ببینید.",
   "grades_whatif.added_spoken": "{{grade}} در {{subject}}",

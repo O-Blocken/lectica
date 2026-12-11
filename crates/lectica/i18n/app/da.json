@@ -474,6 +474,8 @@
   "grades_whatif.subject": "Fag",
   "grades_whatif.value": "Karakter",
   "grades_whatif.add": "Tilføj karakter",
+  "grades_whatif.add_full": "Listen er fuld. Fjern en af de tilføjede karakterer for at gøre plads.",
+  "grades_whatif.add_no_subject": "Der er intet fag at tilføje en karakter til.",
   "grades_whatif.added_heading": "Karakterer, du har tilføjet",
   "grades_whatif.added_none": "Ingen karakterer tilføjet endnu. Vælg et fag og en karakter, og tilføj den for at se det nye gennemsnit.",
   "grades_whatif.added_spoken": "{{grade}} i {{subject}}",

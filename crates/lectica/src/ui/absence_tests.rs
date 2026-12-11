@@ -4,8 +4,8 @@
 //! marker, and no cut text across window sizes, text scales and languages.
 
 use super::a11y_tests::{
-    click, key_of, name, node, node_by_key, nodes, press, role, runtime_for, runtime_in,
-    runtime_sized, runtime_sized_in, settle, tab_order,
+    click, focused_key, key_of, name, node, node_by_key, nodes, press, role, runtime_for,
+    runtime_in, runtime_sized, runtime_sized_in, settle, tab, tab_order,
 };
 use super::view;
 use crate::app::{self, App, MicrosoftStatus, View};
@@ -636,7 +636,7 @@ fn disconnecting_clears_absence_and_grades_from_the_screen() {
 // --- keyboard and layout --------------------------------------------------------------------------
 
 #[test]
-fn the_page_adds_no_tab_stops_beyond_the_shell() {
+fn the_page_adds_one_tab_stop_for_the_lesson_chips() {
     let shell = [
         "nav/schedule",
         "nav/assignments",
@@ -648,13 +648,75 @@ fn the_page_adds_no_tab_stops_beyond_the_shell() {
         "sidebar/toggle",
     ];
     let mut rt = runtime_for(scenes::absence);
-    let order = tab_order(&mut rt, shell.len());
-    assert_eq!(order, shell.map(str::to_owned).to_vec());
+    let mut expected: Vec<String> = shell.iter().map(|s| (*s).to_owned()).collect();
+    // Beyond the shell the page adds the lesson chips as one roving stop (landing on the first
+    // coming lesson), then the grade calculator's own controls: its two segmented groups (one
+    // stop each, on the selected option), the Add grade button and the inverse's steppers.
+    expected.extend(
+        [
+            "absence/whatif/lesson/demo-2-2",
+            "grades/whatif/subject/0",
+            "grades/whatif/value/7",
+            "grades/whatif/add",
+            "grades/whatif/target-down-1",
+            "grades/whatif/target-down-tenth",
+            "grades/whatif/target-up-tenth",
+            "grades/whatif/target-up-1",
+            "grades/whatif/count-down",
+            "grades/whatif/count-up",
+        ]
+        .map(str::to_owned),
+    );
+    assert_eq!(tab_order(&mut rt, expected.len()), expected);
 
     // With the connect prompt, the one button joins the order after the sidebar.
     let mut rt = runtime_for(scenes::absence_empty_disconnected);
     let order = tab_order(&mut rt, shell.len() + 1);
     assert_eq!(order[shell.len()], "absence/connect");
+}
+
+#[test]
+fn the_lesson_chips_rove_with_the_arrows_and_space_toggles() {
+    let mut rt = runtime_for(scenes::absence);
+    // Tab from the sidebar into the chip group lands on its first chip.
+    let order = tab_order(&mut rt, 9);
+    assert_eq!(order[8], "absence/whatif/lesson/demo-2-2");
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("absence/whatif/lesson/demo-2-2")
+    );
+    // The arrows rove through the chips in order, across the day boundaries.
+    press(&mut rt, Key::Down);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("absence/whatif/lesson/demo-2-3")
+    );
+    press(&mut rt, Key::Down);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("absence/whatif/lesson/demo-3-0")
+    );
+    press(&mut rt, Key::Up);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("absence/whatif/lesson/demo-2-3")
+    );
+    // Space toggles the focused chip; Enter toggles it back.
+    press(&mut rt, Key::Text(" ".to_owned()));
+    assert_eq!(
+        rt.state.whatif_missed,
+        [demo::lesson_id(2, 3)].into_iter().collect()
+    );
+    let t = rt.accessibility_json();
+    assert!(super::a11y_tests::has_state(
+        node(&t, "absence/whatif/lesson/demo-2-3"),
+        "checked"
+    ));
+    press(&mut rt, Key::Enter);
+    assert!(rt.state.whatif_missed.is_empty());
+    // One Tab stop: Tab leaves the group for the grade calculator.
+    tab(&mut rt);
+    assert_eq!(focused_key(&rt).as_deref(), Some("grades/whatif/subject/0"));
 }
 
 #[test]

@@ -474,6 +474,8 @@
   "grades_whatif.subject": "Ders",
   "grades_whatif.value": "Not",
   "grades_whatif.add": "Not ekle",
+  "grades_whatif.add_full": "Liste dolu. Yer açmak için eklenen notlardan birini kaldırın.",
+  "grades_whatif.add_no_subject": "Not eklenecek bir ders yok.",
   "grades_whatif.added_heading": "Eklediğiniz notlar",
   "grades_whatif.added_none": "Henüz not eklenmedi. Bir ders ve bir not seçin, sonra yeni ortalamayı görmek için ekleyin.",
   "grades_whatif.added_spoken": "{{subject}} dersinde {{grade}}",

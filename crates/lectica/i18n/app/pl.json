@@ -506,6 +506,8 @@
   "grades_whatif.subject": "Przedmiot",
   "grades_whatif.value": "Ocena",
   "grades_whatif.add": "Dodaj ocenę",
+  "grades_whatif.add_full": "Lista jest pełna. Usuń jedną z dodanych ocen, aby zrobić miejsce.",
+  "grades_whatif.add_no_subject": "Nie ma przedmiotu, do którego można dodać ocenę.",
   "grades_whatif.added_heading": "Dodane oceny",
   "grades_whatif.added_none": "Nie dodano jeszcze ocen. Wybierz przedmiot i ocenę, a potem dodaj ją, aby zobaczyć nową średnią.",
   "grades_whatif.added_spoken": "{{grade}} z przedmiotu {{subject}}",

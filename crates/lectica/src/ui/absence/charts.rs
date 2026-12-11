@@ -93,8 +93,18 @@ fn ink(t: &Theme, percent: f64) -> Color {
 }
 
 /// One bar from 0 to `value` on a track that ends at `axis`, with the marked line ticked on it.
-/// An `outlined` bar (the estimate) is a tinted, bordered span instead of a solid one.
-pub(super) fn bar(t: &Theme, axis: f64, value: Option<f64>, outlined: bool, height: f32) -> El {
+/// An `outlined` bar (the estimate) is a tinted, bordered span instead of a solid one. `key`
+/// names the bar; its fill and remainder are `{key}/fill` and `{key}/rest`. The fill is exactly
+/// its share of the track — a minimum width would break the fill/remainder proportion and pull
+/// the fill off the marked line's alignment.
+pub(super) fn bar(
+    t: &Theme,
+    key: &str,
+    axis: f64,
+    value: Option<f64>,
+    outlined: bool,
+    height: f32,
+) -> El {
     let pin = || row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
     let mut fill_layer = pin();
     if let Some(v) = value {
@@ -102,8 +112,8 @@ pub(super) fn bar(t: &Theme, axis: f64, value: Option<f64>, outlined: bool, heig
         if filled > 0.0 {
             let colour = ink(t, v);
             let span = el()
+                .key(format!("{key}/fill"))
                 .grow(filled as f32)
-                .min_w(4.0)
                 .h_full()
                 .radius(height / 2.0);
             fill_layer = fill_layer.child(if outlined {
@@ -112,13 +122,18 @@ pub(super) fn bar(t: &Theme, axis: f64, value: Option<f64>, outlined: bool, heig
                 span.fill(colour)
             });
         }
-        fill_layer = fill_layer.child(el().grow((axis - filled) as f32).h_full());
+        fill_layer = fill_layer.child(
+            el().key(format!("{key}/rest"))
+                .grow((axis - filled) as f32)
+                .h_full(),
+        );
     }
     let tick_layer = pin()
         .child(el().grow(MARK_PERCENT as f32).h_full())
         .child(el().w(2.0).h_full().fill(t.text_secondary))
         .child(el().grow((axis - MARK_PERCENT) as f32).h_full());
     row()
+        .key(key)
         .w_full()
         .h(height)
         .radius(height / 2.0)
@@ -263,13 +278,23 @@ pub fn subject_chart(
         let entry = &summary.per_subject[r.index];
         let name = subject_name(entry).to_owned();
         let bars = {
-            let mut bars = col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(bar(t, axis, r.now, false, bar_h));
+            let mut bars = col().grow(1.0).min_w(0.0).gap(3.0).child(bar(
+                t,
+                &format!("{key}/row/{}/bar-now", r.index),
+                axis,
+                r.now,
+                false,
+                bar_h,
+            ));
             if two {
-                bars = bars.child(bar(t, axis, r.with, true, bar_h));
+                bars = bars.child(bar(
+                    t,
+                    &format!("{key}/row/{}/bar-with", r.index),
+                    axis,
+                    r.with,
+                    true,
+                    bar_h,
+                ));
             }
             bars
         };

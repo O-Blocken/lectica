@@ -32,13 +32,14 @@ pub struct Day<'a> {
     pub lessons: Vec<&'a Lesson>,
 }
 
-/// The lessons of the scheduled window that have not ended at `now` and are not cancelled,
-/// grouped per day, soonest first.
+/// The lessons of the scheduled window that have not started at `now` and are not cancelled,
+/// grouped per day, soonest first. A lesson already under way is left out: the projection marks
+/// a missed lesson in full, and a lesson the student is sitting in cannot still be missed.
 pub fn coming_days(snapshot: &ScheduleSnapshot, now: DateTime) -> Vec<Day<'_>> {
     let mut lessons: Vec<&Lesson> = snapshot
         .lessons
         .iter()
-        .filter(|l| !l.is_cancelled() && l.time.end > now)
+        .filter(|l| !l.is_cancelled() && l.time.start > now)
         .collect();
     lessons.sort_by(|a, b| (a.time.start, &a.id).cmp(&(b.time.start, &b.id)));
     let mut days: Vec<Day<'_>> = Vec::new();
@@ -67,9 +68,17 @@ pub fn planned(days: &[Day<'_>], missed: &BTreeSet<LessonId>) -> Vec<Planned> {
         .collect()
 }
 
-/// The change from `from` to `to`, to one decimal: `None` when it rounds to nothing.
+/// The change from `from` to `to`, read off the two figures **as displayed** (each to one
+/// decimal) and rounded to one decimal: `None` when it rounds to nothing or either value is not
+/// a finite number. The view shows both figures rounded, so the change must round them first:
+/// `8.0` to `8.0` is no change whatever the raw difference does.
 pub fn delta(from: f64, to: f64) -> Option<f64> {
-    let d = ((to - from) * 10.0).round() / 10.0;
+    if !from.is_finite() || !to.is_finite() {
+        return None;
+    }
+    let shown = |v: f64| format!("{v:.1}").parse::<f64>().ok();
+    let d = shown(to)? - shown(from)?;
+    let d = (d * 10.0).round() / 10.0;
     (d != 0.0).then_some(d)
 }
 
@@ -132,20 +141,24 @@ fn day_list(s: &App, t: &Theme, m: &Metrics, days: &[Day<'_>]) -> El {
         .key("absence/whatif/days")
         .role("list")
         .label(i18n::t(tr, k::ABSENCE_WHATIF_DAYS_LABEL))
+        // One Tab stop, like the Assignments list: the arrows rove between the chips across
+        // the day boundaries, and Space or Enter toggles the focused one.
+        .focus_group()
         .w_full()
         .gap(space::S3);
+    let mut first = true;
     for day in days {
-        list = list.child(day_group(s, t, m, day));
+        list = list.child(day_group(s, t, m, day, &mut first));
     }
     list
 }
 
-fn day_group(s: &App, t: &Theme, m: &Metrics, day: &Day<'_>) -> El {
+fn day_group(s: &App, t: &Theme, m: &Metrics, day: &Day<'_>, first: &mut bool) -> El {
     let tr = s.tr();
     let name = day_label(tr, day.date, day.date == s.now.date());
     let mut chips = row().w_full().gap(space::S2).flex_wrap();
     for lesson in &day.lessons {
-        chips = chips.child(lesson_chip(s, t, m, lesson, &name));
+        chips = chips.child(lesson_chip(s, t, m, lesson, &name, std::mem::take(first)));
     }
     col()
         .key(format!("absence/whatif/day/{}", day.date))
@@ -163,8 +176,9 @@ fn day_group(s: &App, t: &Theme, m: &Metrics, day: &Day<'_>) -> El {
 }
 
 /// One lesson as a checkbox: marked lessons are filled and carry a tick, so the state is not
-/// colour alone.
-fn lesson_chip(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, day: &str) -> El {
+/// colour alone. The chips are items of the day list's roving group; `first` marks the one Tab
+/// lands on.
+fn lesson_chip(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, day: &str, first: bool) -> El {
     let tr = s.tr();
     let missed = s.whatif_missed.contains(&lesson.id);
     let spoken = i18n::fmt(
@@ -203,6 +217,7 @@ fn lesson_chip(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, day: &str) -> E
         .label(spoken)
         .checked(missed)
         .focusable(true)
+        .focus_selected(first)
         .min_h(36.0)
         .px(space::S3)
         .py(space::S1)
@@ -307,17 +322,18 @@ fn results_card(
     let mark = percent_whole(tr, MARK_PERCENT);
 
     let mut head = row()
+        .key("absence/whatif/head")
         .gap(space::S3)
         .center_y()
         .flex_wrap()
-        .child(muted_badge_sized(
-            t,
-            &i18n::t(tr, k::ABSENCE_WHATIF_ESTIMATE),
-            m.chip_px,
-        ));
+        .child(
+            muted_badge_sized(t, &i18n::t(tr, k::ABSENCE_WHATIF_ESTIMATE), m.chip_px)
+                .key("absence/whatif/estimate-badge"),
+        );
     if any {
         head = head.child(
             text(marked_text(tr, projection))
+                .key("absence/whatif/marked")
                 .font(ty::sized(m.meta_px, 600.0))
                 .color(t.text_primary)
                 .wrap()
@@ -333,6 +349,18 @@ fn results_card(
         .py(space::S4)
         .gap(space::S3)
         .child(head);
+
+    // Which subjects have an estimate, and the legend that every pair of bars needs.
+    let rows = charts::chart_rows(summary, Some(projection));
+    let legend = || {
+        row()
+            .key("absence/whatif/legend")
+            .a11y_hidden()
+            .gap(space::S4)
+            .flex_wrap()
+            .child(legend_item(t, m, false, i18n::t(tr, k::ABSENCE_WHATIF_NOW)))
+            .child(legend_item(t, m, true, i18n::t(tr, k::ABSENCE_WHATIF_WITH)))
+    };
 
     if !any {
         card_el = card_el.child(
@@ -429,8 +457,22 @@ fn results_card(
                 col()
                     .a11y_hidden()
                     .gap(space::S1)
-                    .child(bar(t, axis, Some(figure.current), false, 10.0))
-                    .child(bar(t, axis, Some(figure.with_missed), true, 10.0))
+                    .child(bar(
+                        t,
+                        "absence/whatif/bar-now",
+                        axis,
+                        Some(figure.current),
+                        false,
+                        10.0,
+                    ))
+                    .child(bar(
+                        t,
+                        "absence/whatif/bar-with",
+                        axis,
+                        Some(figure.with_missed),
+                        true,
+                        10.0,
+                    ))
                     .child(axis_labels(t, tr, m, axis)),
             )
             .child(
@@ -440,37 +482,10 @@ fn results_card(
                     .color(t.text_secondary)
                     .wrap(),
             );
-        card_el = card_el.child(overall).child(
-            row()
-                .a11y_hidden()
-                .gap(space::S4)
-                .flex_wrap()
-                .child(legend_item(t, m, false, i18n::t(tr, k::ABSENCE_WHATIF_NOW)))
-                .child(legend_item(t, m, true, i18n::t(tr, k::ABSENCE_WHATIF_WITH))),
-        );
-        if charts::chart_rows(summary, Some(projection)).is_empty() {
-            // No subject has an estimate; the total above is all there is.
-        } else {
-            card_el = card_el
-                .child(
-                    text(i18n::t(tr, k::ABSENCE_WHATIF_SUBJECTS_HEADING))
-                        .key("absence/whatif/subjects-heading")
-                        .role("heading")
-                        .level(3)
-                        .font(ty::sized(m.meta_px, 650.0))
-                        .color(t.text_secondary),
-                )
-                .child(charts::subject_chart(
-                    s,
-                    t,
-                    m,
-                    summary,
-                    Some(projection),
-                    "absence/whatif/chart",
-                    true,
-                ));
-        }
+        card_el = card_el.child(overall).child(legend());
     } else {
+        // No derivable total: the note stands in for the total block alone. The per-subject
+        // estimates below still show whenever there are any.
         card_el = card_el.child(
             text(i18n::t(tr, k::ABSENCE_WHATIF_NO_ESTIMATE))
                 .key("absence/whatif/no-estimate")
@@ -478,6 +493,30 @@ fn results_card(
                 .color(t.text_secondary)
                 .wrap(),
         );
+        if !rows.is_empty() {
+            card_el = card_el.child(legend());
+        }
+    }
+    if any && !rows.is_empty() {
+        // The per-subject chart, whenever a subject has an estimate.
+        card_el = card_el
+            .child(
+                text(i18n::t(tr, k::ABSENCE_WHATIF_SUBJECTS_HEADING))
+                    .key("absence/whatif/subjects-heading")
+                    .role("heading")
+                    .level(3)
+                    .font(ty::sized(m.meta_px, 650.0))
+                    .color(t.text_secondary),
+            )
+            .child(charts::subject_chart(
+                s,
+                t,
+                m,
+                summary,
+                Some(projection),
+                "absence/whatif/chart",
+                true,
+            ));
     }
 
     card_el = card_el.child(
@@ -486,22 +525,27 @@ fn results_card(
             k::ABSENCE_WHATIF_NOTE,
             &[("date", &date_text(tr, last))],
         ))
+        .key("absence/whatif/note")
         .font(ty::sized(m.meta_px - 1.0, 400.0))
         .color(t.text_secondary)
         .wrap(),
     );
     if any {
         card_el = card_el.child(
-            row().w_full().justify_end().child(
-                button(
-                    t,
-                    "absence/whatif/clear",
-                    &i18n::t(tr, k::ABSENCE_WHATIF_CLEAR),
-                    ButtonKind::Ghost,
-                )
-                .border(1.0, t.border_subtle)
-                .on_press(|s: &mut App| s.whatif_missed.clear()),
-            ),
+            row()
+                .key("absence/whatif/clear-row")
+                .w_full()
+                .justify_end()
+                .child(
+                    button(
+                        t,
+                        "absence/whatif/clear",
+                        &i18n::t(tr, k::ABSENCE_WHATIF_CLEAR),
+                        ButtonKind::Ghost,
+                    )
+                    .border(1.0, t.border_subtle)
+                    .on_press(|s: &mut App| s.whatif_missed.clear()),
+                ),
         );
     }
     surface(t, card_el)
@@ -522,7 +566,7 @@ mod tests {
         assert!(!days.is_empty());
         for day in &days {
             for lesson in &day.lessons {
-                assert!(lesson.time.end > app.now);
+                assert!(lesson.time.start > app.now);
                 assert!(!lesson.is_cancelled());
                 assert_eq!(lesson.time.start.date(), day.date);
             }
@@ -537,6 +581,31 @@ mod tests {
         let listed: usize = days.iter().map(|d| d.lessons.len()).sum();
         let all = app.snapshot.lessons.len();
         assert!(listed < all, "past or cancelled lessons are left out");
+    }
+
+    #[test]
+    fn a_lesson_in_progress_is_not_a_coming_lesson() {
+        // At the fixed demo now (Wed 10:20) the 10:05 Matematik A lesson is still running: it
+        // cannot be marked as missed in full, so it is no coming lesson. Every other lesson
+        // still ahead is.
+        let app = App::fixed_demo();
+        let days = demo_days(&app);
+        let listed: Vec<&str> = days
+            .iter()
+            .flat_map(|d| &d.lessons)
+            .map(|l| l.id.0.as_str())
+            .collect();
+        assert!(!listed.contains(&"demo-2-1"), "{listed:?}");
+        let running = app
+            .snapshot
+            .lessons
+            .iter()
+            .find(|l| l.id.0 == "demo-2-1")
+            .expect("the demo week has the 10:05 lesson");
+        assert!(running.time.start <= app.now && app.now < running.time.end);
+        // Eight, not the whole rest of the week: Thursday's 10:05 Kemi C is cancelled in the
+        // demo week.
+        assert_eq!(listed.len(), 8, "{listed:?}");
     }
 
     #[test]
@@ -556,5 +625,15 @@ mod tests {
         assert_eq!(delta(8.1, 9.44), Some(1.3));
         assert_eq!(delta(9.0, 8.5), Some(-0.5));
         assert_eq!(delta(8.1, 8.14), None);
+        // The change reads off the figures as displayed: 8.0 to 8.0 is no change even where the
+        // raw difference (0.08) rounds to a tenth, and 8.4 to 8.5 is 0.1 even where the raw
+        // difference (0.02) rounds to nothing.
+        assert_eq!(delta(7.96, 8.04), None);
+        assert_eq!(delta(8.44, 8.46), Some(0.1));
+        assert_eq!(delta(7.94, 8.06), Some(0.2));
+        // Odd input gives no change rather than a made-up number.
+        assert_eq!(delta(f64::NAN, 1.0), None);
+        assert_eq!(delta(1.0, f64::INFINITY), None);
+        assert_eq!(delta(f64::NEG_INFINITY, f64::INFINITY), None);
     }
 }

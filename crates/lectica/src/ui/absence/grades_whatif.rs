@@ -35,13 +35,19 @@ fn added_entries(w: &GradeWhatIf) -> Vec<Entry> {
         .collect()
 }
 
-/// The subjects a grade can be added to, alphabetical (as the grade list shows them).
+/// The subjects a grade can be added to, alphabetical (as the grade list shows them). One entry
+/// per subject exactly as `grade_whatif::project` groups them — case and surrounding space do
+/// not split a subject — and spelled as the projection's rows spell it, so a picked subject and
+/// the results rows always name the same thing.
 pub fn subjects(s: &App) -> Vec<String> {
-    super::by_subject(&s.grades)
+    let mut names: Vec<String> = grade_whatif::project(&current_entries(s), &[])
+        .subjects
         .into_iter()
-        .map(|g| g.subject.to_owned())
+        .map(|a| a.subject)
         .filter(|name| !name.is_empty())
-        .collect()
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names
 }
 
 /// The subject the next grade goes to: the chosen one when it still exists, else the first.
@@ -165,27 +171,54 @@ fn builder_card(s: &App, t: &Theme, m: &Metrics, names: &[String], chosen: Optio
         })
         .collect();
 
+    // "Add grade" only does something when a subject is chosen and the list has room: at the
+    // cap or without a subject the button is disabled and says why.
+    let reason = if w.added.len() >= GradeWhatIf::MAX_ADDED {
+        Some(i18n::t(tr, k::GRADES_WHATIF_ADD_FULL))
+    } else if chosen.is_none() {
+        Some(i18n::t(tr, k::GRADES_WHATIF_ADD_NO_SUBJECT))
+    } else {
+        None
+    };
     let mut add = button(
         t,
         "grades/whatif/add",
         &i18n::t(tr, k::GRADES_WHATIF_ADD),
         ButtonKind::Primary,
     );
-    if let Some(subject) = chosen.map(str::to_owned) {
-        add = add.on_press(move |s: &mut App| {
-            let value = s.grade_whatif.value;
-            s.grade_whatif.add(subject.clone(), value);
-        });
+    if reason.is_none() {
+        if let Some(subject) = chosen.map(str::to_owned) {
+            add = add.on_press(move |s: &mut App| {
+                let value = s.grade_whatif.value;
+                s.grade_whatif.add(subject.clone(), value);
+            });
+        }
+    } else {
+        add = add.disabled(true);
     }
+    let mut actions = col().w_full().gap(space::S2);
+    if let Some(reason) = reason {
+        actions = actions.child(
+            text(reason)
+                .key("grades/whatif/add-note")
+                .font(ty::sized(m.meta_px, 500.0))
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    }
+    let actions = actions.child(row().w_full().justify_end().child(add));
 
     let mut card_el = card()
         .key("grades/whatif/builder")
         .role("group")
         .label(i18n::t(tr, k::GRADES_WHATIF_BUILDER_LABEL))
         .py(space::S4)
-        .gap(space::S3)
-        .child(label(t, m, subject_label.clone()))
-        .child(
+        .gap(space::S3);
+    if !names.is_empty() {
+        // No named subject at all: the picker would be an empty radio group, so it is left out.
+        card_el =
+            card_el.child(label(t, m, subject_label.clone()).key("grades/whatif/subject-label"));
+        card_el = card_el.child(
             segmented_keyed(
                 t,
                 "grades/whatif/subjects",
@@ -193,10 +226,12 @@ fn builder_card(s: &App, t: &Theme, m: &Metrics, names: &[String], chosen: Optio
                 subject_segments,
             )
             .flex_wrap(),
-        )
-        .child(label(t, m, value_label.clone()))
+        );
+    }
+    card_el = card_el
+        .child(label(t, m, value_label.clone()).key("grades/whatif/value-label"))
         .child(segmented_keyed(t, "grades/whatif/values", &value_label, value_segments).flex_wrap())
-        .child(row().w_full().justify_end().child(add));
+        .child(actions.key("grades/whatif/actions"));
 
     card_el = card_el.child(
         text(i18n::t(tr, k::GRADES_WHATIF_ADDED_HEADING))
@@ -225,16 +260,20 @@ fn builder_card(s: &App, t: &Theme, m: &Metrics, names: &[String], chosen: Optio
             list = list.child(added_row(s, t, m, i, subject, *value));
         }
         card_el = card_el.child(list).child(
-            row().w_full().justify_end().child(
-                button(
-                    t,
-                    "grades/whatif/clear",
-                    &i18n::t(tr, k::GRADES_WHATIF_CLEAR),
-                    ButtonKind::Ghost,
-                )
-                .border(1.0, t.border_subtle)
-                .on_press(|s: &mut App| s.grade_whatif.added.clear()),
-            ),
+            row()
+                .key("grades/whatif/clear-row")
+                .w_full()
+                .justify_end()
+                .child(
+                    button(
+                        t,
+                        "grades/whatif/clear",
+                        &i18n::t(tr, k::GRADES_WHATIF_CLEAR),
+                        ButtonKind::Ghost,
+                    )
+                    .border(1.0, t.border_subtle)
+                    .on_press(|s: &mut App| s.grade_whatif.added.clear()),
+                ),
         );
     }
     surface(t, card_el)
@@ -307,9 +346,13 @@ fn figure_block(t: &Theme, m: &Metrics, key: &str, words: String, value: String)
         )
 }
 
-/// `Up 0.5 on your current average` / `Down …` / `No change …`.
-fn delta_text(tr: &I18n, delta: Option<f64>) -> String {
-    match delta.and_then(|d| super::whatif::delta(0.0, d)) {
+/// `Up 0.5 on your current average` / `Down …` / `No change …`, from the two figures as the
+/// card shows them (both rounded to a decimal before they are compared).
+fn delta_text(tr: &I18n, current: Option<f64>, with_added: Option<f64>) -> String {
+    match current
+        .zip(with_added)
+        .and_then(|(now, with)| super::whatif::delta(now, with))
+    {
         Some(d) if d > 0.0 => i18n::fmt(tr, k::GRADES_WHATIF_UP, &[("value", &number(tr, d, 1))]),
         Some(d) => i18n::fmt(tr, k::GRADES_WHATIF_DOWN, &[("value", &number(tr, -d, 1))]),
         None => i18n::t(tr, k::GRADES_WHATIF_SAME),
@@ -335,7 +378,7 @@ fn results_card(s: &App, t: &Theme, m: &Metrics, p_: &grade_whatif::Projection) 
     // added and removed.
     let now = avg(tr, p_.current);
     let with = avg(tr, p_.with_added);
-    let delta = delta_text(tr, p_.delta);
+    let delta = delta_text(tr, p_.current, p_.with_added);
     let overall_name = i18n::t(tr, k::GRADES_WHATIF_OVERALL);
     let now_name = i18n::t(tr, k::GRADES_WHATIF_NOW);
     let with_name = i18n::t(tr, k::GRADES_WHATIF_WITH);
@@ -573,6 +616,8 @@ fn nudge(
 fn inverse_card(s: &App, t: &Theme, m: &Metrics, current: &[Entry]) -> El {
     let tr = s.tr();
     let w = &s.grade_whatif;
+    // `Need::Invalid` cannot come out of this call: the target is clamped to the 7-step scale,
+    // `count` to 1..=MAX_COUNT and the weight is 1.0.
     let need = grade_whatif::needed(current, f64::from(w.target_tenths) / 10.0, w.count, 1.0);
     let sentence = need_text(tr, need, w.target_tenths, w.count);
     let one = number(tr, 1.0, 0);
@@ -688,6 +733,61 @@ fn inverse_card(s: &App, t: &Theme, m: &Metrics, current: &[Entry]) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use studica_core::model::{Grade, GradeKind};
+
+    fn grade(subject: &str, label: &str) -> Grade {
+        Grade {
+            class_name: subject.to_owned(),
+            subject: subject.to_owned(),
+            grade_label: label.to_owned(),
+            kind: GradeKind::Term,
+            exam_type: None,
+            given_at: None,
+            comment: None,
+        }
+    }
+
+    #[test]
+    fn the_picker_subjects_follow_the_projection_s_normalisation() {
+        let mut app = App::fixed_demo();
+        app.grades = vec![
+            grade("Dansk A", "10"),
+            grade("dansk a", "7"),
+            grade(" Matematik B ", "4"),
+        ];
+        // Case and surrounding space do not split a subject; the picker lists exactly the
+        // projection's subjects, spelled as the projection spells them.
+        assert_eq!(subjects(&app), ["Dansk A", "Matematik B"]);
+        let rows = &grade_whatif::project(&current_entries(&app), &[]).subjects;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].subject, "Dansk A");
+        assert_eq!((rows[0].grades, rows[0].added), (2, 0));
+        assert_eq!(rows[1].subject, "Matematik B");
+    }
+
+    #[test]
+    fn the_delta_reads_off_the_figures_as_displayed() {
+        let tr = i18n::translator();
+        // 7.96 and 8.04 both show as 8.0: no change, not "Up 0.1" off the raw difference.
+        assert_eq!(
+            delta_text(&tr, Some(7.96), Some(8.04)),
+            i18n::t(&tr, k::GRADES_WHATIF_SAME)
+        );
+        // 7.94 and 8.06 show as 7.9 and 8.1: up 0.2, not the raw 0.12 rounded to 0.1.
+        assert_eq!(
+            delta_text(&tr, Some(7.94), Some(8.06)),
+            i18n::fmt(&tr, k::GRADES_WHATIF_UP, &[("value", &"0.2")])
+        );
+        // Odd input says no change rather than a made-up number.
+        assert_eq!(
+            delta_text(&tr, Some(f64::NAN), Some(1.0)),
+            i18n::t(&tr, k::GRADES_WHATIF_SAME)
+        );
+        assert_eq!(
+            delta_text(&tr, None, Some(8.0)),
+            i18n::t(&tr, k::GRADES_WHATIF_SAME)
+        );
+    }
 
     #[test]
     fn the_need_rounds_up_to_a_tenth() {

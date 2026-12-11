@@ -869,7 +869,9 @@ fn overall_spoken(tr: &I18n, summary: &AbsenceSummary) -> String {
     parts.join(". ")
 }
 
-/// A thin gauge from 0 to [`GAUGE_MAX`] percent with the marked line ticked on it.
+/// A thin gauge from 0 to [`GAUGE_MAX`] percent with the marked line ticked on it. The fill is
+/// exactly its share of the track (like the chart's `bar`): a minimum width would break the
+/// fill/remainder proportion and pull the fill off the marked line.
 fn gauge(t: &Theme, tr: &I18n, percent: f64) -> El {
     let marked = is_marked(percent);
     let ink = if marked {
@@ -881,14 +883,18 @@ fn gauge(t: &Theme, tr: &I18n, percent: f64) -> El {
     let mut fill_layer = row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
     if filled > 0.0 {
         fill_layer = fill_layer.child(
-            el().grow(filled as f32)
-                .min_w(4.0)
+            el().key("absence/gauge/fill")
+                .grow(filled as f32)
                 .h_full()
                 .radius(4.0)
                 .fill(ink),
         );
     }
-    fill_layer = fill_layer.child(el().grow((GAUGE_MAX - filled) as f32).h_full());
+    fill_layer = fill_layer.child(
+        el().key("absence/gauge/rest")
+            .grow((GAUGE_MAX - filled) as f32)
+            .h_full(),
+    );
     // The tick: a hairline at the marked line, drawn by splitting the track into the two spans.
     let tick_layer = row()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))

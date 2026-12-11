@@ -4,9 +4,10 @@
 //! time axis left to right.
 
 use super::a11y_tests::{
-    click, has_state, key_of, name, node, nodes, role, runtime_sized, runtime_sized_in,
+    can_focus, click, has_state, key_of, name, node, nodes, role, runtime_sized, runtime_sized_in,
+    settle,
 };
-use crate::app::{App, View};
+use crate::app::{App, GradeWhatIf, View};
 use crate::demo;
 use crate::scenes;
 use crate::settings::LanguagePref;
@@ -214,6 +215,53 @@ fn without_any_absence_the_calculator_says_it_cannot_estimate() {
 }
 
 #[test]
+fn the_subject_chart_shows_when_only_the_subjects_have_estimates() {
+    let mut rt = tall(scenes::absence_whatif);
+    // No total percentage: the total block is replaced by the note, but the per-subject
+    // estimates exist and keep their chart.
+    rt.update(|s, _| {
+        if let Some(a) = s.absence.as_mut() {
+            a.overall_percent = None;
+        }
+    });
+    settle(&mut rt);
+    assert!(has(&rt, "absence/whatif/no-estimate"), "the note stands in");
+    assert!(
+        !has(&rt, "absence/whatif/overall"),
+        "the total block is gone"
+    );
+    assert!(has(&rt, "absence/whatif/chart"), "the chart still shows");
+    assert!(has(&rt, "absence/whatif/chart/row/3"));
+}
+
+#[test]
+fn a_small_fill_stays_proportional_to_its_track() {
+    let mut rt = tall(scenes::absence_whatif);
+    rt.update(|s, _| {
+        if let Some(a) = s.absence.as_mut() {
+            a.overall_percent = Some(0.1);
+        }
+    });
+    settle(&mut rt);
+    let ratio = |key: &str| -> f32 {
+        let fill =
+            element(&rt, &format!("{key}/fill")).unwrap_or_else(|| panic!("no fill at {key}"));
+        let rest =
+            element(&rt, &format!("{key}/rest")).unwrap_or_else(|| panic!("no rest at {key}"));
+        fill.rect[2] / (fill.rect[2] + rest.rect[2])
+    };
+    // 0.1 % on the bar's 20-point axis, and on the gauge's 30-point one: a sliver, but exactly
+    // its share of the track, so the fill still ends where the figure says it does.
+    let bar = ratio("absence/whatif/bar-now");
+    assert!((bar - 0.1 / 20.0).abs() < 0.003, "bar fill share {bar}");
+    let gauge = ratio("absence/gauge");
+    assert!(
+        (gauge - 0.1 / 30.0).abs() < 0.003,
+        "gauge fill share {gauge}"
+    );
+}
+
+#[test]
 fn right_to_left_mirrors_the_bars_but_not_the_grade_trend() {
     let rt = runtime_sized_in(LanguagePref::Arabic, scenes::absence, (1100.0, 2800.0));
     let at = |wanted: &str| {
@@ -280,6 +328,52 @@ fn the_grade_calculator_shows_the_current_average_and_says_it_is_unweighted() {
     );
     assert!(has(&rt, "grades/whatif/subject-row/0"));
     assert!(has(&rt, "grades/whatif/added-none"));
+}
+
+#[test]
+fn add_grade_is_disabled_with_a_reason_when_it_cannot_add() {
+    let mut rt = gw();
+    assert!(can_focus(node(
+        &rt.accessibility_json(),
+        "grades/whatif/add"
+    )));
+    // At the cap of hypothetical grades the button is disabled, says why, and adds nothing.
+    rt.update(|s, _| {
+        while s.grade_whatif.added.len() < GradeWhatIf::MAX_ADDED {
+            s.grade_whatif.add("Matematik A".to_owned(), 12);
+        }
+    });
+    settle(&mut rt);
+    let t = rt.accessibility_json();
+    let add = node(&t, "grades/whatif/add");
+    assert!(has_state(add, "disabled"), "the full list disables Add");
+    assert!(!can_focus(add));
+    assert_eq!(
+        text_of(&rt, "grades/whatif/add-note"),
+        "The list is full. Remove one of the added grades to make room."
+    );
+    let full = rt.state.grade_whatif.added.len();
+    click(&mut rt, "grades/whatif/add");
+    assert_eq!(rt.state.grade_whatif.added.len(), full, "it adds nothing");
+    // Without any named subject (and with the list emptied, so the two conditions do not
+    // overlap) the picker is omitted and Add says why it is disabled.
+    rt.update(|s, _| {
+        s.grade_whatif.added.clear();
+        for grade in &mut s.grades {
+            grade.subject.clear();
+            grade.class_name.clear();
+        }
+    });
+    settle(&mut rt);
+    assert!(!has(&rt, "grades/whatif/subjects"), "no empty radio group");
+    assert!(!has(&rt, "grades/whatif/subject/0"));
+    let t = rt.accessibility_json();
+    let add = node(&t, "grades/whatif/add");
+    assert!(has_state(add, "disabled"));
+    assert_eq!(
+        text_of(&rt, "grades/whatif/add-note"),
+        "There is no subject to add a grade to."
+    );
 }
 
 #[test]

@@ -474,6 +474,8 @@
   "grades_whatif.subject": "مضمون",
   "grades_whatif.value": "گریڈ",
   "grades_whatif.add": "گریڈ شامل کریں",
+  "grades_whatif.add_full": "فہرست بھری ہوئی ہے۔ جگہ بنانے کے لیے شامل کردہ گریڈوں میں سے ایک ہٹائیں۔",
+  "grades_whatif.add_no_subject": "کوئی مضمون نہیں ہے جس میں گریڈ شامل کیا جائے۔",
   "grades_whatif.added_heading": "آپ کے شامل کردہ گریڈ",
   "grades_whatif.added_none": "ابھی کوئی گریڈ شامل نہیں ہوا۔ مضمون اور گریڈ چنیں، پھر اسے شامل کریں تاکہ نئی اوسط نظر آئے۔",
   "grades_whatif.added_spoken": "{{subject}} میں {{grade}}",
