@@ -115,7 +115,7 @@ cargo bench -p studica-core
 
 ## UI tree snapshots with `insta`
 
-`crates/lectica/src/ui/tree_snapshot_tests.rs` snapshots the accessibility tree (role, name, key, value, level and states, with no positions or sizes) of the `week`, `day`, `changes`, `settings` and `phone-day` scenes in English and Arabic (right to left). The demo clock is fixed, so the snapshots only change when the structure or wording of a view does. The `.snap` files live in `crates/lectica/src/ui/snapshots/` and are committed.
+`crates/lectica/src/ui/tree_snapshot_tests.rs` snapshots the accessibility tree (role, name, key, value, level and states, with no positions or sizes) of the `week`, `day`, `changes`, `settings` and `phone-day` scenes in English and Arabic (right to left). The demo clock is fixed, so the snapshots ignore layout and styling; they change when the structure or wording of a view does, when a catalog language is added or removed (the `settings` trees list every language), and when the workspace version changes, which the `settings` trees print. A release bump therefore re-accepts `settings_{en,ar}` (see [`RELEASING.md`](RELEASING.md)). The `.snap` files live in `crates/lectica/src/ui/snapshots/` and are committed.
 
 When a UI change fails one of them, inspect and accept the new tree, then commit the updated `.snap` files:
 

@@ -1,6 +1,11 @@
 //! Snapshot tests of the accessibility tree (`insta`): text, roles, keys and states of the key
 //! headless scenes in English and in Arabic (right to left), without any pixel position, so
-//! they only change when the structure or the wording of a view does.
+//! moving or restyling a view never changes them.
+//!
+//! They do change when the structure or the wording of a view changes, when a catalog
+//! language is added or removed (the `settings` trees list every language), and on a
+//! release: the two `settings` trees print the version label, so a version bump has to
+//! re-accept them (see `docs/RELEASING.md`).
 //!
 //! Review an intended change with `cargo insta review` (or accept it with
 //! `cargo insta accept`) and commit the updated `.snap` files.
