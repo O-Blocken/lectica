@@ -1096,6 +1096,7 @@ where
                 deadlines: settings.notify_deadlines,
                 grades: settings.notify_grades,
                 weekly: settings.notify_weekly,
+                paused: settings.notifications_paused,
             }
         };
         self.poller.set_alert_options(options);
