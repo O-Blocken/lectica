@@ -474,6 +474,8 @@
   "grades_whatif.subject": "Lærugrein",
   "grades_whatif.value": "Próvtal",
   "grades_whatif.add": "Legg próvtal aftrat",
+  "grades_whatif.add_full": "Listin er fullur. Tak ein av teimum aftrat løgdu karakterunum burt at gera pláss.",
+  "grades_whatif.add_no_subject": "Tað er einki fak at geva karakter í.",
   "grades_whatif.added_heading": "Próvtøl, tú hevur lagt aftrat",
   "grades_whatif.added_none": "Eingi próvtøl løgd aftrat enn. Vel eina lærugrein og eitt próvtal, og legg tað aftrat fyri at síggja nýggja miðaltalið.",
   "grades_whatif.added_spoken": "{{grade}} í {{subject}}",
@@ -547,5 +549,6 @@
   "settings.calendar_saved.one": "Goymdi {{count}} hending",
   "settings.calendar_saved.other": "Goymdi {{count}} hendingar",
   "settings.calendar_empty": "Einki er at útflyta enn. Samstilla tímatalvuna fyrst.",
-  "settings.calendar_failed": "Kalendarafílan kundi ikki goymast."
+  "settings.calendar_failed": "Kalendarafílan kundi ikki goymast.",
+  "settings.calendar_file_type": "iCalendar-fíla"
 }

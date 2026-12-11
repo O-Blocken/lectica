@@ -458,6 +458,8 @@
   "grades_whatif.subject": "Atuartitsissut",
   "grades_whatif.value": "Karakteri",
   "grades_whatif.add": "Karakteri ilannguguk",
+  "grades_whatif.add_full": "Lista naammappoq. Inissamik peqarnissamut karakterinit ataatsimik peeriuk.",
+  "grades_whatif.add_no_subject": "Karakterimik ilanngussinissamut fagiqanngilaq.",
   "grades_whatif.added_heading": "Karakterit ilanngussatit",
   "grades_whatif.added_none": "Suli karakterimik ilanngussisoqanngilaq. Agguaqatigiissinneq nutaaq takuniarlugu atuartitsissut karakterilu toqqakkit ilanngullugulu.",
   "grades_whatif.added_spoken": "{{subject}}-imi {{grade}}",
@@ -521,5 +523,6 @@
   "settings.calendar_save": ".ics-fili toqqoruk",
   "settings.calendar_saved.other": "Pisut {{count}} toqqorneqartut",
   "settings.calendar_empty": "Suli anisitassaqanngilaq. Siullermik skema nutarteruk.",
-  "settings.calendar_failed": "Ullorsiutit filiat toqqorneqarsinnaanngilaq."
+  "settings.calendar_failed": "Ullorsiutit filiat toqqorneqarsinnaanngilaq.",
+  "settings.calendar_file_type": "iCalendar fiili"
 }
