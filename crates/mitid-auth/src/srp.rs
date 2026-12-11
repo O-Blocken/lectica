@@ -14,6 +14,9 @@ use thiserror::Error;
 pub const MITID_MODULUS_DECIMAL: &str = "4983313092069490398852700692508795473567251422586244806694940877242664573189903192937797446992068818099986958054998012331720869136296780936009508700487789962429161515853541556719593346959929531150706457338429058926505817847524855862259333438239756474464759974189984231409170758360686392625635632084395639143229889862041528635906990913087245817959460948345336333086784608823084788906689865566621015175424691535711520273786261989851360868669067101108956159530739641990220546209432953829448997561743719584980402874346226230488627145977608389858706391858138200618631385210304429902847702141587470513336905449351327122086464725143970313054358650488241167131544692349123381333204515637608656643608393788598011108539679620836313915590459891513992208387515629240292926570894321165482608544030173975452781623791805196546326996790536207359143527182077625412731080411108775183565594553871817639221414953634530830290393130518228654795859";
 
 const GENERATOR: u8 = 2;
+// The group is 4096 bits. Allow a small amount of leading-zero padding, as
+// accepted by the wire format, without feeding arbitrarily long text to BigUint.
+const MAX_SERVER_PUBLIC_KEY_HEX_BYTES: usize = 1024 + 16;
 
 #[derive(Debug, Error)]
 pub enum SrpError {
@@ -73,6 +76,9 @@ impl SrpClient {
             return Err(SrpError::NonAsciiInput("the SRP password input"));
         }
 
+        if random_b.len() > MAX_SERVER_PUBLIC_KEY_HEX_BYTES {
+            return Err(SrpError::InvalidServerPublicKeyEncoding);
+        }
         let big_b = BigUint::parse_bytes(random_b.as_bytes(), 16)
             .ok_or(SrpError::InvalidServerPublicKeyEncoding)?;
         if big_b == BigUint::from(0u8) || big_b >= self.n || &big_b % &self.n == BigUint::from(0u8)
@@ -81,7 +87,10 @@ impl SrpClient {
         }
 
         // x = H(salt || password), with both inputs encoded as ASCII text.
-        let x = BigUint::from_bytes_be(&Sha256::digest(format!("{srp_salt}{password}").as_bytes()));
+        let mut x_hash = Sha256::new();
+        x_hash.update(srp_salt.as_bytes());
+        x_hash.update(password.as_bytes());
+        let x = BigUint::from_bytes_be(&x_hash.finalize());
 
         // k = H(decimal(N) || PAD_N(g)); this is MitID's computeLittleS().
         let mut k_hash = Sha256::new();

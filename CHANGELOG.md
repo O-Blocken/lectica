@@ -50,6 +50,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 - Deadline reminders and the weekly preview that come due while notifications are paused are no longer silently used up: after unpausing, the ones still relevant are delivered. Two identical-looking grades on the same day are now both announced, and reminder wake-ups stay on time across daylight-saving changes.
 - Show published exams up to 12 months ahead in Absence & grades, including when you reopen the app offline.
+- Keep sign-in responsive when MitID returns oversized QR or SRP values, and limit how much oversized homework HTML is processed. Script and style content stays hidden even when the opening tag ends with a slash.
 - Linux: the AppImage documentation lists `fuse3` (needed by the AppImage runtime on Ubuntu 24.04) instead of `libfuse2t64`, and the desktop entry sets `StartupWMClass` so docks and launchers match the window.
 - Android rejects certificate-path validation failures except an undetermined revocation status. Scheduled sync resumes after the app's worker exits, and the home-screen widget hides schedule details while biometric lock is enabled. The widget shows upcoming lessons at its default size, counts every hidden lesson and refreshes when a schedule window finishes loading.
 - Match the MitID initialization and SRP request shapes, and tolerate protocol error responses while replaying the login chain.

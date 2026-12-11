@@ -10,6 +10,9 @@ use crate::api;
 const QUIET_ZONE_MODULES: usize = 1;
 const FIRST_FRAME_HOLD: Duration = Duration::from_secs(2);
 const LATER_FRAME_HOLD: Duration = Duration::from_secs(1);
+// A version 40 QR code at level M can hold at most 2331 byte-mode bytes.
+// JSON framing and escaping use some of that capacity too.
+const MAX_BINDING_BYTES: usize = 2 * 2331;
 
 #[derive(Debug, Error)]
 pub enum QrError {
@@ -94,6 +97,9 @@ impl QrFrames {
     pub fn new(channel_binding: &str, update_count: u64) -> Result<Self, QrError> {
         if channel_binding.is_empty() {
             return Err(QrError::EmptyBinding);
+        }
+        if channel_binding.len() > MAX_BINDING_BYTES {
+            return Err(qrcode::types::QrError::DataTooLong.into());
         }
         if !channel_binding.is_ascii() {
             return Err(QrError::NonAsciiBinding);
