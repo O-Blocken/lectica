@@ -153,4 +153,5 @@ mod schedule_tests;
 mod tests;
 #[cfg(test)]
 mod tree_snapshot_tests;
+#[cfg(test)]
 mod theme_tests;
