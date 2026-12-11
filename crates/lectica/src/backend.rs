@@ -1433,25 +1433,35 @@ impl DemoSource {
             Err(poisoned) => poisoned.into_inner(),
         };
         if inner.built_for != Some(monday) {
-            inner.snapshot = Some(demo::build(monday, now).snapshot);
+            let mut week = monday;
+            let mut built = demo::build(week, now).snapshot;
+            if self.changes_enabled {
+                // Cancel, move, shift and add each need a lesson that has not ended yet, and only
+                // those changes notify. Late in the demo week itself (say, Friday afternoon) too
+                // few remain, so the changing demo moves to the following week instead of making
+                // the tests depend on the wall clock.
+                let future = built
+                    .lessons
+                    .iter()
+                    .filter(|lesson| {
+                        lesson.status != LessonStatus::Cancelled && lesson.time.end > now
+                    })
+                    .count();
+                if future < 2 {
+                    week = timeline::add_days(week, 7);
+                    built = demo::build(week, now).snapshot;
+                }
+            }
+            inner.snapshot = Some(built);
             inner.built_for = Some(monday);
             inner.calls = 0;
             inner.mutations = 0;
         }
-        // Mutation targets are picked against the start of the demo week, not the real clock:
-        // late on a Friday of the demo week itself only one lesson is still ahead, and cancelling
-        // it would leave the room change with nothing to act on (a wall-clock-dependent test).
-        let monday_start = monday.at(0, 0, 0, 0);
-        let mutation_now = if now < monday_start {
-            now
-        } else {
-            monday_start
-        };
         inner.calls = inner.calls.wrapping_add(1);
         if self.changes_enabled && inner.calls >= 3 && inner.calls % 2 == 1 {
             let mutation = inner.mutations;
             if let Some(snapshot) = inner.snapshot.as_mut() {
-                mutate(snapshot, mutation_now, mutation);
+                mutate(snapshot, now, mutation);
             }
             inner.mutations = inner.mutations.wrapping_add(1);
         }

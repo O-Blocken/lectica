@@ -42,8 +42,9 @@ fn embed_windows_resources() -> Result<(), Box<dyn std::error::Error>> {
     }
     #[cfg(windows)]
     {
-        let manifest_dir =
-            PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is unset")?);
+        let manifest_dir = PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is unset")?,
+        );
         let icon = manifest_dir.join("../../assets/icons/lectica.ico");
         let mut resource = winresource::WindowsResource::new();
         resource
@@ -51,7 +52,10 @@ fn embed_windows_resources() -> Result<(), Box<dyn std::error::Error>> {
             // FileVersion/ProductVersion default to the Cargo version.
             .set("ProductName", "Lectica")
             .set("CompanyName", "Lectica contributors")
-            .set("FileDescription", "Lectica - unofficial Studica desktop client")
+            .set(
+                "FileDescription",
+                "Lectica - unofficial Studica desktop client",
+            )
             .set("LegalCopyright", "Copyright (C) Lectica contributors")
             .set("OriginalFilename", "Lectica.exe")
             .set("InternalName", "lectica");
