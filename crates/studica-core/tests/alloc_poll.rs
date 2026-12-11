@@ -56,7 +56,8 @@ fn fortnight(from: Date, to: Date) -> ScheduleSnapshot {
                 lessons.push(lesson(&id, &start, &end));
             }
         }
-        day = day.tomorrow().expect("next day");
+        let Ok(next) = day.tomorrow() else { break };
+        day = next;
     }
     ScheduleSnapshot {
         from,
