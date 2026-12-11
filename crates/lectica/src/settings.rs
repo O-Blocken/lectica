@@ -154,11 +154,15 @@ pub enum LanguagePref {
     Urdu,
     #[serde(rename = "fa")]
     Persian,
+    #[serde(rename = "kl")]
+    Greenlandic,
+    #[serde(rename = "fo")]
+    Faroese,
 }
 
 impl LanguagePref {
     /// Every explicit language, in no particular order (the picker follows `locales.json`).
-    pub const LANGUAGES: [LanguagePref; 9] = [
+    pub const LANGUAGES: [LanguagePref; 11] = [
         LanguagePref::Danish,
         LanguagePref::English,
         LanguagePref::Arabic,
@@ -168,6 +172,8 @@ impl LanguagePref {
         LanguagePref::Somali,
         LanguagePref::Urdu,
         LanguagePref::Persian,
+        LanguagePref::Greenlandic,
+        LanguagePref::Faroese,
     ];
 
     /// The catalog locale id (`locales.json`) this preference picks; `None` for `System`.
@@ -183,6 +189,8 @@ impl LanguagePref {
             LanguagePref::Somali => "so",
             LanguagePref::Urdu => "ur",
             LanguagePref::Persian => "fa",
+            LanguagePref::Greenlandic => "kl",
+            LanguagePref::Faroese => "fo",
         })
     }
 
@@ -336,6 +344,8 @@ mod tests {
             (LanguagePref::Somali, "so"),
             (LanguagePref::Urdu, "ur"),
             (LanguagePref::Persian, "fa"),
+            (LanguagePref::Greenlandic, "kl"),
+            (LanguagePref::Faroese, "fo"),
         ] {
             let settings = Settings {
                 language: pref,

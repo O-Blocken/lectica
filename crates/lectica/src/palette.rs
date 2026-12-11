@@ -98,9 +98,9 @@ pub struct Palette {
 // --- Matching ---------------------------------------------------------------------------------
 
 /// `text` lower-cased with accents removed, for matching only. Danish `æ`, `ø` and `å` fold to
-/// `ae`, `o` and `a`; Polish, Turkish and Somali Latin letters to their base letters; Arabic and
-/// Persian letter variants and digits to one form with the vowel marks dropped; Cyrillic `й`,
-/// `ё`, `ґ` to `и`, `е`, `г`.
+/// `ae`, `o` and `a`; Faroese `ð` / `Ð` folds to `d`; Polish, Turkish and Somali Latin letters to
+/// their base letters; Arabic and Persian letter variants and digits to one form with the vowel
+/// marks dropped; Cyrillic `й`, `ё`, `ґ` to `и`, `е`, `г`.
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
@@ -633,6 +633,19 @@ mod tests {
         assert_eq!(titles(&entries, "øvel"), ["Øvelser"]);
         let entries = [entry(Kind::Lesson, "Tårn", "", &[])];
         assert_eq!(titles(&entries, "tarn"), ["Tårn"]);
+    }
+
+    #[test]
+    fn faroese_eth_matches_plain_d_in_both_cases() {
+        assert_eq!(fold("Støðumet Ðð"), "stodumet dd");
+        let entries = [
+            entry(Kind::View, "Boðskrá", "", &[]),
+            entry(Kind::Grade, "Støddfrøði", "", &[]),
+            entry(Kind::Action, "Ð-roynd", "", &[]),
+        ];
+        assert_eq!(titles(&entries, "bodskra"), ["Boðskrá"]);
+        assert_eq!(titles(&entries, "stoddfrodi"), ["Støddfrøði"]);
+        assert_eq!(titles(&entries, "d-roynd"), ["Ð-roynd"]);
     }
 
     #[test]
