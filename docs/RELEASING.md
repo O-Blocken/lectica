@@ -36,9 +36,10 @@ Icon check (needs `resvg` + Pillow):
 python packaging/windows/make_icons.py --check
 ```
 
-Leak check: run the repository's leak scanner over `git ls-files` output (see
-`AGENTS.md` for the known-baseline hits) and over any new fixtures or docs. Nothing in
-the release may contain tokens, CPR numbers, real names or raw API captures.
+Leak check: scan the files listed by `git ls-files`, including fixtures and release
+docs, for credentials and personal data. Review matches without printing sensitive
+values. Nothing in the release may contain tokens, CPR numbers, real names or raw API
+captures. `scripts/tests/synthetic.har.json` is synthetic test input.
 
 ## 2. Version bump and changelog
 
@@ -65,10 +66,11 @@ binary without it ignores those flags and launches the app normally. If the owne
 a smaller exe without agent tooling, drop the feature and replace the `--snap` smoke test
 with a manual launch check.
 
-- [ ] The exe carries the icon and version resource (`crates/lectica/build.rs`):
-      right-click `lectica.exe` -> Properties -> Details shows Product name `Lectica`
-      and the right File version; Explorer shows the app icon.
-- [ ] Record the exe size for the release notes.
+- [ ] Check the executable's embedded icon and version resource. In Explorer,
+      `lectica.exe` shows the app icon, and Properties > Details shows product name
+      `Lectica` and the workspace version. Check the application executable itself,
+      since the setup executable has its own icon and version resource.
+- [ ] Record the exe size in bytes and its SHA-256 hash.
 
 ## 4. Package (Windows)
 
@@ -84,30 +86,54 @@ Produces in `dist/`:
 - `lectica-<version>-windows-<arch>-portable.zip` — `Lectica/` with `Lectica.exe`,
   `LICENSE`, `README.md`.
 
-- [ ] Record both artifact sizes.
+- [ ] Record both artifact sizes in bytes and their SHA-256 hashes. In PowerShell,
+      use `Get-Item` for the file length and `Get-FileHash -Algorithm SHA256` for the hash.
 
 ## 5. Smoke test the artifacts (Windows)
 
-From a terminal, with the setup exe path (silent install; `/D=<dir>` without quotes as
-the last argument installs to a scratch directory instead of the default):
+Use a disposable Windows user profile with an interactive desktop for this test.
+The scratch install directory limits where the program files go, but the installer
+still uses the current user's Start Menu and uninstall registry entry. Start with
+no installed or running copy of Lectica in the test profile.
 
-```bash
-lectica-<version>-windows-<arch>-setup.exe /S
+In PowerShell, substitute the generated setup filename. Keep `/D=` last and pass
+the install path without embedded quotes, as NSIS expects.
+
+```powershell
+$env:LECTICA_DEMO = '1'
+$setup = Resolve-Path '.\dist\lectica-<version>-windows-<arch>-setup.exe'
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$install = Join-Path $scratch 'installed'
+$result = Start-Process -FilePath $setup.Path -ArgumentList "/S /D=$install" -Wait -PassThru
+if ($result.ExitCode -ne 0) { throw "Installer exit code: $($result.ExitCode)" }
 ```
 
 - [ ] Start Menu: `Lectica` folder with the `Lectica` shortcut (right-click -> Properties
       -> shows the app icon).
 - [ ] No desktop shortcut appears (the optional task was not ticked).
-- [ ] Headless render from the *installed* location:
-      `"%LOCALAPPDATA%\Programs\Lectica\Lectica.exe" --snap snap.png --scene week --scale 1`
-      writes a non-blank PNG of the week grid.
-- [ ] Launch normally once: window and taskbar icons show the app mark, tray shows the
-      idle glyph, tooltips/menus work. (This writes `%LOCALAPPDATA%\lectica\data\cache.db`;
-      delete it afterwards.)
-- [ ] Uninstall from Settings > Apps (or `"Uninstall Lectica.exe" /S` in the install
-      directory): install directory, Start Menu folder and the HKCU uninstall entry are
-      gone; `%LOCALAPPDATA%\lectica\` (user data) is intentionally kept.
-- [ ] Unpack the portable zip to a scratch folder and repeat the `--snap` check there.
+- [ ] From the same shell, run `& (Join-Path $install 'Lectica.exe') --snap
+      (Join-Path $scratch 'installed-week.png') --scene week --scale 1`. Open the PNG
+      and check that it shows the demo week grid.
+- [ ] Launch the installed exe from the same shell with no flags. Check that the
+      window and taskbar icons show the app mark and the tray shows the idle glyph
+      with a working tooltip and menu. Stay in demo mode and skip sign-in. The live
+      demo writes `%LOCALAPPDATA%\lectica\data\cache-demo.db` in the test profile.
+- [ ] Maximize the window, close it with the title-bar Close button, then launch the
+      same exe again. Check that the existing process reopens a maximized window.
+      Close it again and repeat via **Open Lectica** in the tray menu. Restore the
+      window, move and resize it, and repeat both reopen paths. Check the restored
+      size, position, and unmaximized state each time.
+- [ ] Quit from the tray, relaunch with `--hidden`, and check that the tray icon
+      appears before any window is shown. Choose **Open Lectica** and check that the
+      demo week is usable, then quit from the tray again.
+- [ ] Uninstall from Windows Settings > Apps or run `Start-Process -FilePath
+      (Join-Path $install 'Uninstall Lectica.exe') -ArgumentList '/S' -Wait`. Check
+      that the install directory, Start Menu folder and `HKCU` uninstall entry are
+      gone and that the demo cache is preserved.
+- [ ] Unpack the portable zip to a separate scratch folder. From that folder run
+      `& .\Lectica\Lectica.exe --snap (Join-Path $scratch 'portable-week.png') --scene
+      week --scale 1`, then open the PNG and check the demo week grid again.
 
 ## 6. Checksums and tag
 
