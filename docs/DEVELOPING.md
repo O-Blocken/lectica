@@ -142,3 +142,27 @@ cargo bloat --release -p lectica -n 30         # the 30 largest functions
 ```
 
 Use it before and after adding a dependency to the desktop app to see what it costs. The release profile is slow to build, so run it on demand, not in the usual check loop.
+## Memory
+
+Measure before changing anything; the numbers below say where memory actually goes.
+
+**Resident memory by phase.** Run the release build in demo mode (`LECTICA_DEMO=1`, which uses a separate demo cache) with throwaway `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` directories, and read `/proc/<pid>/smaps_rollup` after each step:
+
+1. `lectica --hidden` (tray only, no window),
+2. the window open on the week view,
+3. the window closed to the tray.
+
+`Pss_Anon` is memory the process allocated; `Pss_File` is mapped files (the binary, fonts, graphics-driver libraries), which the kernel can reclaim. Group `/proc/<pid>/smaps` by mapping name to see which library holds what. In `--hidden` mode nearly everything resident is the binary's own pages; opening a window maps the Vulkan loader and driver stack (on an NVIDIA machine `libnvidia-*`, LLVM for software Vulkan), which dominates the total. Only one Lectica instance runs at a time, so never launch a second one against a user session; use a nested X server (`Xvfb` plus a window manager and `wmctrl -c` to close) or the headless renderer instead.
+
+**Heap peak and allocation sites.** `nix-shell -p heaptrack --run 'heaptrack lectica --hidden'`, then `heaptrack_print -F stacks.txt --flamegraph-cost-type peak <file>` and group the stacks. SQLite shows up as a few hundred kilobytes of peak heap (about 0.3% of the total in the window-open profile), so tune it only if that changes.
+
+**Allocation budgets.** Two `dhat` tests fail when a hot path allocates more than it should; run them with `--nocapture` to print the current numbers:
+
+```bash
+cargo test -p studica-core --test alloc_poll -- --nocapture   # one unchanged poll cycle
+cargo test -p lectica alloc_tests -- --nocapture              # week-view rebuild and idle frame
+```
+
+`dhat` replaces the global allocator and its counters are process-wide, so the poll test has its own test binary and the view test re-runs itself alone in a child process. When a budget needs raising or lowering, update the constant and the measured numbers in its comment.
+
+**Idle wakeups.** In tray mode the process should sleep. Sample `voluntary_ctxt_switches` per thread in `/proc/<pid>/task/*/status` over a minute: with the window closed the only steady source is the `blocking` thread pool pulled in by `zbus` (Rune's tray, notifications and accessibility), which wakes every 500 ms and never exits; it uses no measurable CPU, and fixing it needs an upstream change.
