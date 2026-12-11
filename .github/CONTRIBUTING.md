@@ -74,7 +74,7 @@ app.
   from `${XDG_CONFIG_HOME:-$HOME/.config}/autostart/` at sign-in. Keep the
   AppImage at its registered path while the setting is enabled.
 
-On Ubuntu 24.04, `libfuse2t64` enables AppImage mounting. The AppImage also
+On Ubuntu 24.04, `fuse3` (`fusermount3`) enables AppImage mounting. The AppImage also
 supports `--appimage-extract-and-run` for manual launches when FUSE is unavailable. The AppImage's generated autostart entry uses FUSE. It uses the host
 display libraries, fonts, graphics drivers and desktop services listed here.
 See [Linux AppImage release steps](../docs/RELEASING.md#linux-appimage) for

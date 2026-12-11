@@ -60,7 +60,7 @@ sudo apt install build-essential git ca-certificates
 
 Use a Wayland or X11 desktop session with a session D-Bus. The tray needs a StatusNotifierItem host, schedule alerts need a notification daemon, and persistent sign-in needs an unlocked Secret Service provider such as GNOME Keyring. The desktop handles opt-in autostart through XDG.
 
-For an AppImage, make the file executable and run it from a stable location if you enable autostart. On Ubuntu, install `libfuse2t64` for FUSE mounting, which the autostart entry uses. For a manual launch without FUSE, use `--appimage-extract-and-run`. See the [contributing guide](.github/CONTRIBUTING.md#setting-up) for runtime libraries and [Linux release steps](docs/RELEASING.md#linux-appimage) for packaging. Headless screenshots need Vulkan, which can run in software with `libvulkan1` and `mesa-vulkan-drivers`.
+For an AppImage, make the file executable and run it from a stable location if you enable autostart. On Ubuntu 24.04, install `fuse3` for FUSE mounting (the AppImage runtime uses `fusermount3`), which the autostart entry uses. For a manual launch without FUSE, use `--appimage-extract-and-run`. See the [contributing guide](.github/CONTRIBUTING.md#setting-up) for runtime libraries and [Linux release steps](docs/RELEASING.md#linux-appimage) for packaging. Headless screenshots need Vulkan, which can run in software with `libvulkan1` and `mesa-vulkan-drivers`.
 
 #### Build & Launch
 
@@ -156,7 +156,7 @@ sudo apt install build-essential git ca-certificates
 
 Brug en Wayland- eller X11-skrivebordssession med en D-Bus-sessionsbus. Ikonet i systembakken kræver en StatusNotifierItem-vært, skemanotifikationer kræver en notifikationsdæmon, og vedvarende login kræver en oplåst Secret Service-udbyder som GNOME Keyring. Skrivebordsmiljøet bruger XDG til autostart, hvis du slår det til.
 
-Gør AppImage-filen eksekverbar, og kør den fra en fast placering, hvis du slår autostart til. På Ubuntu skal du installere `libfuse2t64` til FUSE-montering, som autostart bruger. Ved manuel start uden FUSE kan du bruge `--appimage-extract-and-run`. Se [guiden til bidragydere](.github/CONTRIBUTING.md#setting-up) for kørselsbiblioteker og [udgivelsestrinene for Linux](docs/RELEASING.md#linux-appimage) for pakning. Skærmbilleder i headless-tilstand kræver Vulkan, som kan køre i software med `libvulkan1` og `mesa-vulkan-drivers`.
+Gør AppImage-filen eksekverbar, og kør den fra en fast placering, hvis du slår autostart til. På Ubuntu 24.04 skal du installere `fuse3` til FUSE-montering (AppImage-runtimen bruger `fusermount3`), som autostart bruger. Ved manuel start uden FUSE kan du bruge `--appimage-extract-and-run`. Se [guiden til bidragydere](.github/CONTRIBUTING.md#setting-up) for kørselsbiblioteker og [udgivelsestrinene for Linux](docs/RELEASING.md#linux-appimage) for pakning. Skærmbilleder i headless-tilstand kræver Vulkan, som kan køre i software med `libvulkan1` og `mesa-vulkan-drivers`.
 
 #### Byg & start
 
