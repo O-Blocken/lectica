@@ -48,6 +48,17 @@ pub fn desktop_main() {
         rune::run(spec());
         return;
     }
+    // Windows shows the executable's embedded icon (resource name ID 1, embedded by
+    // `build.rs`); other platforms use the bundled 256 px PNG. Rune applies it to every window
+    // opened after this call.
+    #[cfg(target_os = "windows")]
+    rune::set_app_icon_resource(1);
+    #[cfg(not(target_os = "windows"))]
+    if let Err(error) =
+        rune::set_app_icon(&include_bytes!("../../../assets/icons/lectica-256.png")[..])
+    {
+        tracing::warn!(%error, "app icon could not be set");
+    }
     rune::set_app_id(APP_ID);
     if !rune::single_instance(APP_ID) {
         tracing::info!("second launch handed off to the running Lectica instance");

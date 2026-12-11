@@ -81,6 +81,8 @@ tokio-rustls = "0.26"
 tower = "0.5"
 
 # lectica (desktop app).
+# lectica (Windows exe icon/version resource; used by crates/lectica/build.rs only).
+winresource = "0.1"
 directories = "6.0"
 toml = "1.2"
 tempfile = "3.27"

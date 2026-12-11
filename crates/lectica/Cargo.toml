@@ -39,6 +39,7 @@ reqwest = { workspace = true }
 [build-dependencies]
 serde_json = { workspace = true }
 rune-i18n = { workspace = true, features = ["codegen"] }
+winresource = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

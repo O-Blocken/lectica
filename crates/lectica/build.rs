@@ -26,6 +26,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "PLURALS",
         &plurals,
     )?;
+    embed_windows_resources()?;
+    Ok(())
+}
+
+/// Embed the application icon (Explorer, taskbar, Alt+Tab) and the version resource into
+/// `Lectica.exe`. Only runs when the *target* is Windows and the host can run a resource
+/// compiler (MSVC: `rc.exe` from the Windows SDK, found through the SDK registry keys; GNU:
+/// `windres`). The icon is resource name ID 1, which `rune::set_app_icon_resource(1)` in
+/// `src/lib.rs` names so Rune's windows reuse the executable's icon.
+fn embed_windows_resources() -> Result<(), Box<dyn std::error::Error>> {
+    println!("cargo:rerun-if-changed=../../assets/icons/lectica.ico");
+    if std::env::var_os("CARGO_CFG_TARGET_OS").as_deref() != Some(std::ffi::OsStr::new("windows")) {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    {
+        let manifest_dir =
+            PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is unset")?);
+        let icon = manifest_dir.join("../../assets/icons/lectica.ico");
+        let mut resource = winresource::WindowsResource::new();
+        resource
+            .set_icon(&icon.to_string_lossy())
+            // FileVersion/ProductVersion default to the Cargo version.
+            .set("ProductName", "Lectica")
+            .set("CompanyName", "Lectica contributors")
+            .set("FileDescription", "Lectica - unofficial Studica desktop client")
+            .set("LegalCopyright", "Copyright (C) Lectica contributors")
+            .set("OriginalFilename", "Lectica.exe")
+            .set("InternalName", "lectica");
+        resource.compile()?;
+    }
     Ok(())
 }
 
