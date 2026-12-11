@@ -127,7 +127,7 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     if let Some(sheet) = ms_connect::sheet(s, t, phone) {
         root = root.child(sheet);
     }
-    if let Some(overlay) = palette::overlay(s, t, phone) {
+    if let Some(overlay) = palette::overlay(s, t, phone, window.1) {
         root = root.child(overlay);
     }
     root

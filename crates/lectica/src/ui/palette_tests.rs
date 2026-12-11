@@ -6,9 +6,9 @@ use super::a11y_tests::{
     focused_key, has_state, node, nodes, press, press_with, runtime_sized, runtime_sized_in,
     settle, shift_tab, tab,
 };
-use super::palette::{CLOSE_KEY, INPUT_KEY, LIST_KEY, OPEN_KEY, PANEL_KEY, option_key};
+use super::palette::{CLOSE_KEY, INPUT_KEY, LIST_KEY, OPEN_KEY, PANEL_KEY};
 use crate::app::{App, Mode, View};
-use crate::palette::{Target, results};
+use crate::palette::{Target, option_key, results};
 use crate::scenes;
 use crate::settings::LanguagePref;
 use rune::{ElementInfo, Key, Mods, Runtime};
@@ -670,5 +670,158 @@ fn matching_follows_the_language_of_the_catalogs() {
                 .any(|t| t.starts_with(expected.split(' ').next().unwrap_or(""))),
             "{query}: {found:?}"
         );
+    }
+}
+
+// --- findings from review -----------------------------------------------------------------------------
+
+/// The dialogs on screen, by key.
+fn dialogs(rt: &Runtime<App>) -> Vec<String> {
+    rt.elements()
+        .into_iter()
+        .filter(|e| e.role == "dialog" && !e.exiting)
+        .filter_map(|e| e.key)
+        .collect()
+}
+
+#[test]
+fn opening_the_palette_replaces_the_lesson_detail_and_the_calendar() {
+    // The lesson slide-over is a modal dialog too: two stacked dialogs would split Escape and
+    // focus return between them.
+    let mut rt = runtime(scenes::detail);
+    assert_eq!(dialogs(&rt), ["detail"]);
+    open(&mut rt);
+    assert!(rt.state.palette.open);
+    assert!(rt.state.selected.is_none(), "the detail closed");
+    assert_eq!(dialogs(&rt), [PANEL_KEY], "only the palette is a dialog");
+    press(&mut rt, Key::Escape);
+    assert!(dialogs(&rt).is_empty(), "{:?}", dialogs(&rt));
+
+    let mut rt = runtime(scenes::picker);
+    assert_eq!(dialogs(&rt), ["picker"]);
+    open(&mut rt);
+    assert_eq!(dialogs(&rt), [PANEL_KEY]);
+    assert!(!rt.state.picker.open);
+}
+
+#[test]
+fn signing_out_or_expiring_closes_an_open_palette() {
+    let mut rt = runtime(connected);
+    open(&mut rt);
+    type_text(&mut rt, "mat");
+    assert!(rt.state.palette.open);
+    rt.state.open_login();
+    settle(&mut rt);
+    assert!(!rt.state.palette.open && rt.state.palette.query.text.is_empty());
+    assert!(!has(&rt, PANEL_KEY));
+    assert!(has(&rt, "login/card"), "the sign-in screen is up");
+}
+
+#[test]
+fn choosing_settings_in_the_palette_remembers_where_escape_goes_back_to() {
+    let mut rt = runtime(connected);
+    rt.state.set_view(View::Assignments);
+    settle(&mut rt);
+    open(&mut rt);
+    type_text(&mut rt, "settings");
+    press(&mut rt, Key::Enter);
+    assert_eq!(rt.state.view, View::Settings);
+    assert_eq!(rt.state.settings_from, View::Assignments);
+    press(&mut rt, Key::Escape);
+    assert_eq!(
+        rt.state.view,
+        View::Assignments,
+        "Escape returns to where it was opened"
+    );
+}
+
+#[test]
+fn the_corpus_is_listed_once_per_open_and_only_re_ranked_per_query() {
+    let mut rt = runtime(connected);
+    open(&mut rt);
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(
+        rt.state.palette_builds(),
+        (1, 1),
+        "frames do not rebuild it"
+    );
+    type_text(&mut rt, "mat");
+    // Three edits rank three times; the entries stay.
+    assert_eq!(rt.state.palette_builds(), (1, 4));
+    for _ in 0..3 {
+        press(&mut rt, Key::Down);
+    }
+    press(&mut rt, Key::PageDown);
+    press(&mut rt, Key::Up);
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rt.state.palette_builds(), (1, 4), "moving does not re-rank");
+    // The cache answers exactly what a fresh computation does.
+    let (entries, ranked) = rt.state.palette_results();
+    let (fresh_entries, fresh_ranked) = results(&rt.state);
+    assert_eq!(*entries, fresh_entries);
+    assert_eq!(*ranked, fresh_ranked);
+    // Enter runs the highlighted result and closes the palette, dropping the cache.
+    press(&mut rt, Key::Enter);
+    assert!(!rt.state.palette.open);
+    assert_eq!(rt.state.palette_builds(), (0, 0));
+    // A reopened palette lists again, from the data as it is then.
+    open(&mut rt);
+    assert_eq!(rt.state.palette_builds(), (1, 1));
+}
+
+#[test]
+fn the_corpus_follows_the_data_changing_under_an_open_palette() {
+    let mut rt = runtime(connected);
+    open(&mut rt);
+    let before = rt.state.palette_results().0.len();
+    let Some(lesson) = rt.state.snapshot.lessons.first().cloned() else {
+        panic!("the demo has lessons");
+    };
+    let mut extra = lesson;
+    extra.id = studica_core::model::LessonId("extra-lesson".to_owned());
+    rt.state.snapshot.lessons.push(extra);
+    assert_eq!(rt.state.palette_results().0.len(), before + 1);
+    assert_eq!(rt.state.palette_builds().0, 2);
+}
+
+#[test]
+fn the_desktop_card_and_its_footer_stay_inside_a_short_zoomed_window() {
+    for (scene, size) in [
+        (scenes::palette as fn(&mut App), (900.0_f32, 600.0_f32)),
+        (scenes::palette_query, (900.0, 600.0)),
+        (scenes::palette_query, DESKTOP),
+        (scenes::palette_empty, (900.0, 600.0)),
+    ] {
+        for scale in [1.0_f32, 1.25, 1.5] {
+            let mut rt = runtime_sized(scene, size);
+            rt.set_system_text_scale(scale);
+            settle(&mut rt);
+            let window_h = size.1 / rt.zoom();
+            let card = element(&rt, PANEL_KEY).expect("dialog").rect;
+            assert!(
+                card[1] >= -0.5 && card[1] + card[3] <= window_h + 0.5,
+                "{size:?} at {scale}: the card {card:?} leaves the {window_h} pt window"
+            );
+            for key in ["palette/status", "palette/input", CLOSE_KEY] {
+                let Some(e) = element(&rt, key) else { continue };
+                assert!(
+                    e.rect[1] >= card[1] - 0.5 && e.rect[1] + e.rect[3] <= card[1] + card[3] + 0.5,
+                    "{size:?} at {scale}: {key} {:?} sits outside the card {card:?}",
+                    e.rect
+                );
+            }
+            // The footer's hint is whole and inside the window, whatever the list gave up.
+            let hint = element(&rt, "palette/hint").expect("hint");
+            assert!(!hint.text_cut, "{size:?} at {scale}: the hint is cut");
+            assert!(
+                hint.rect[1] + hint.rect[3] <= window_h + 0.5,
+                "{size:?} at {scale}: the hint {:?} is clipped",
+                hint.rect
+            );
+        }
     }
 }

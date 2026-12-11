@@ -904,6 +904,19 @@ fn the_os_text_size_zooms_the_layout_and_nothing_is_cut() {
                         "{scene_name} at {scale} in {size:?}: {:?} is cut",
                         e.text
                     );
+                    // The command palette's card keeps its field and footer on screen.
+                    if scene_name.starts_with("palette")
+                        && e.key.as_deref().is_some_and(|k| {
+                            matches!(k, "palette" | "palette/input" | "palette/status")
+                        })
+                    {
+                        assert!(
+                            e.rect[1] + e.rect[3] <= rt.zoom().recip() * size.1 + 0.5,
+                            "{scene_name} at {scale} in {size:?}: {:?} leaves the window vertically: {:?}",
+                            e.key,
+                            e.rect
+                        );
+                    }
                     // And nothing spills out of the window or its lesson block.
                     assert!(
                         e.rect[0] + e.rect[2] <= rt.zoom().recip() * size.0 + 0.5,

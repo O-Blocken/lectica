@@ -597,6 +597,8 @@ impl App {
         // The Microsoft sheet and calendar belong to the signed-in app; a pending sign-in keeps running.
         self.ms.open = false;
         self.picker.close();
+        // The palette is a dialog of the signed-in app too: it cannot outlive the session.
+        self.close_palette();
     }
 
     /// Jumps the scripted flow to `step`, through the same entry points real poll results use;

@@ -14,8 +14,9 @@ use crate::i18n::{self, k};
 use crate::settings::LanguagePref;
 use crate::timeline;
 use crate::ui::assignments::{Filter, due_line};
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use rune::{TextEdit, Tx};
+use std::sync::{Arc, Mutex, PoisonError};
 use studica_core::model::{AssignmentId, HomeworkId, LessonId};
 
 /// Results shown for a query: more than a screenful is noise, refining the query is quicker.
@@ -93,6 +94,55 @@ pub struct Palette {
     pub query: TextEdit,
     /// Position of the highlighted result in the ranked list.
     pub active: usize,
+    /// The searchable corpus and its ranking, so a frame, an arrow key or Enter does not fold
+    /// every lesson again. Behind a lock because the view reads it through `&App`.
+    cache: Mutex<Option<Cache>>,
+}
+
+/// What the corpus was built from: it is rebuilt when any of this changes while the palette is
+/// open (a sync landing, the clock passing a minute), otherwise it lives until the palette closes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Fingerprint {
+    now: DateTime,
+    language: LanguagePref,
+    mode: Mode,
+    /// Lessons, browsed lessons, assignments, homework, grades, exams.
+    sizes: [usize; 6],
+}
+
+impl Fingerprint {
+    fn of(app: &App) -> Self {
+        Self {
+            now: app.now,
+            language: app.settings.language,
+            mode: app.mode,
+            sizes: [
+                app.snapshot.lessons.len(),
+                app.browsed.iter().map(|w| w.snapshot.lessons.len()).sum(),
+                app.assignments.len(),
+                app.homework.len(),
+                app.grades.len(),
+                app.snapshot.exams.len(),
+            ],
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Cache {
+    fingerprint: Fingerprint,
+    entries: Arc<Vec<Entry>>,
+    /// The query `ranked` answers.
+    query: String,
+    ranked: Arc<Vec<usize>>,
+    /// How often the corpus was listed and ranked, for the tests.
+    entry_builds: u32,
+    rank_builds: u32,
+}
+
+/// Key of the result at `index` of the ranked list.
+pub fn option_key(index: usize) -> String {
+    format!("palette/option/{index}")
 }
 
 // --- Matching ---------------------------------------------------------------------------------
@@ -458,7 +508,10 @@ pub fn entries(app: &App) -> Vec<Entry> {
     out
 }
 
-/// The entries and the ranked indices into them for the palette's current query.
+/// The entries and the ranked indices into them for the palette's current query, computed from
+/// scratch: the reference the tests hold [`App::palette_results`], which caches the same answer,
+/// against.
+#[cfg(test)]
 pub fn results(app: &App) -> (Vec<Entry>, Vec<usize>) {
     let entries = entries(app);
     let ranked = rank(&entries, &app.palette.query.text);
@@ -479,6 +532,9 @@ impl App {
         {
             return;
         }
+        // The lesson slide-over and the calendar are dialogs too: two stacked modals would leave
+        // Escape and focus return ambiguous, so the palette replaces them.
+        self.close_detail();
         self.picker.close();
         self.palette = Palette {
             open: true,
@@ -490,12 +546,68 @@ impl App {
         self.palette.open = false;
         self.palette.query = TextEdit::default();
         self.palette.active = 0;
+        *self
+            .palette
+            .cache
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// The corpus and the ranked indices into it for the palette's current query. Listing every
+    /// lesson, assignment and grade and folding their text is the expensive part, so it is done
+    /// once when the palette first needs it (and again if the data under it changes); a new
+    /// query only re-ranks.
+    pub fn palette_results(&self) -> (Arc<Vec<Entry>>, Arc<Vec<usize>>) {
+        let fingerprint = Fingerprint::of(self);
+        let mut guard = self
+            .palette
+            .cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let query = &self.palette.query.text;
+        let cache = match guard.take() {
+            Some(mut cache) if cache.fingerprint == fingerprint => {
+                if cache.query != *query {
+                    cache.ranked = Arc::new(rank(&cache.entries, query));
+                    cache.query = query.clone();
+                    cache.rank_builds += 1;
+                }
+                cache
+            }
+            previous => {
+                let entries = Arc::new(entries(self));
+                Cache {
+                    fingerprint,
+                    ranked: Arc::new(rank(&entries, query)),
+                    entries,
+                    query: query.clone(),
+                    entry_builds: previous.as_ref().map_or(0, |c| c.entry_builds) + 1,
+                    rank_builds: previous.as_ref().map_or(0, |c| c.rank_builds) + 1,
+                }
+            }
+        };
+        let answer = (Arc::clone(&cache.entries), Arc::clone(&cache.ranked));
+        *guard = Some(cache);
+        answer
+    }
+
+    /// How many times the corpus was listed and ranked since the palette opened.
+    #[cfg(test)]
+    pub fn palette_builds(&self) -> (u32, u32) {
+        let guard = self
+            .palette
+            .cache
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard
+            .as_ref()
+            .map_or((0, 0), |c| (c.entry_builds, c.rank_builds))
     }
 
     /// Moves the highlight by `delta` results (wrapping for one step, stopping at the ends for
     /// a page) and returns the key of the newly highlighted result, to scroll into view.
     pub fn palette_move(&mut self, delta: isize) -> Option<String> {
-        let (_, ranked) = results(self);
+        let (_, ranked) = self.palette_results();
         let last = ranked.len().checked_sub(1)?;
         let now = self.palette.active.min(last);
         self.palette.active = if delta.abs() == 1 {
@@ -503,12 +615,12 @@ impl App {
         } else {
             (now as isize + delta).clamp(0, last as isize) as usize
         };
-        Some(crate::ui::palette::option_key(self.palette.active))
+        Some(option_key(self.palette.active))
     }
 
     /// Runs the highlighted result (Enter). Nothing happens when nothing matches.
     pub fn run_palette_active(&mut self, tx: &mut Tx) {
-        let (entries, ranked) = results(self);
+        let (entries, ranked) = self.palette_results();
         let Some(&index) = ranked.get(self.palette.active.min(ranked.len().saturating_sub(1)))
         else {
             return;
@@ -521,6 +633,8 @@ impl App {
     pub fn run_palette_target(&mut self, target: &Target, tx: &mut Tx) {
         self.close_palette();
         match target {
+            // Settings remembers the view it was opened from, so Escape there returns to it.
+            Target::View(View::Settings) => self.open_settings(),
             Target::View(view) => self.set_view(*view),
             Target::Lesson { id, day } => {
                 self.set_view(View::Schedule);
