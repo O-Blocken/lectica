@@ -15,7 +15,8 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::Date;
 use rune::{
-    Align, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, Side, Tx, col, el, row, text,
+    Align, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, ScrollSpec, Side, Tx, col, el,
+    row, text,
 };
 use rune_i18n::I18n;
 
@@ -169,8 +170,9 @@ pub fn trigger(s: &App, t: &Theme) -> El {
 
 /// The dialog, or nothing while the picker is closed. Mount it at the root so no ancestor
 /// clips it. `phone`: the phone layout, where it is a full-width bottom sheet with large touch
-/// targets instead of a popover under the trigger.
-pub fn popover(s: &App, t: &Theme, phone: bool) -> Option<El> {
+/// targets instead of a popover under the trigger; `window_h` is the (text-zoomed) window height
+/// the sheet is capped to.
+pub fn popover(s: &App, t: &Theme, phone: bool, window_h: f32) -> Option<El> {
     if !s.picker.open || s.screen != Screen::Main || s.view != View::Schedule {
         return None;
     }
@@ -257,7 +259,7 @@ pub fn popover(s: &App, t: &Theme, phone: bool) -> Option<El> {
     }
 
     if phone {
-        return Some(phone_sheet(t, dialog_label, header, grid));
+        return Some(phone_sheet(t, dialog_label, header, grid, window_h));
     }
     let panel = col()
         .key(PANEL_KEY)
@@ -277,9 +279,17 @@ pub fn popover(s: &App, t: &Theme, phone: bool) -> Option<El> {
     Some(panel.anchored(TRIGGER_KEY, Side::Bottom, Align::End, 6.0))
 }
 
+/// The share of the window height the phone's sheet may take before its grid scrolls.
+const SHEET_MAX_SHARE: f32 = 0.9;
+/// The sheet's own chrome around the grid's scroll area: the header's buttons, its padding and
+/// the gap between header and grid.
+const SHEET_CHROME: f32 = PHONE_BUTTON + space::S3 + space::S4 + space::S2;
+
 /// The phone's calendar: a dimmed backdrop and a bottom sheet across the full width. A tap on the
-/// backdrop, Escape and Android's Back close it like the popover.
-fn phone_sheet(t: &Theme, label: String, header: El, grid: El) -> El {
+/// backdrop, Escape and Android's Back close it like the popover. The month header stays put
+/// and the grid scrolls when the window is short (landscape) or the text size is large, so the
+/// header never leaves the screen.
+fn phone_sheet(t: &Theme, label: String, header: El, grid: El, window_h: f32) -> El {
     let sheet = col()
         .key(PANEL_KEY)
         .role("dialog")
@@ -297,7 +307,15 @@ fn phone_sheet(t: &Theme, label: String, header: El, grid: El) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
         .shadow(0.0, -8.0, rune::Color::BLACK.alpha(0.45))
         .child(header)
-        .child(grid);
+        .child(
+            // Up to the room the window leaves, the grid's own height otherwise.
+            col()
+                .key("picker/scroll")
+                .w_full()
+                .max_h((window_h * SHEET_MAX_SHARE - SHEET_CHROME).max(PHONE_CELL_H))
+                .scroll(ScrollSpec::default())
+                .child(grid),
+        );
     el().key("picker/overlay")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .child(
@@ -427,7 +445,81 @@ fn grid_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes;
+    use crate::ui::view;
     use jiff::civil::date;
+    use rune::{ElementInfo, Env, Runtime};
+
+    fn phone_sheet_at(size: (f32, f32), zoom: f32) -> Runtime<App> {
+        let mut app = App::fixed_demo();
+        scenes::phone_picker(&mut app);
+        let env = Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut rt = Runtime::new(app, view, size, env);
+        rt.on_key = Some(crate::app::on_key);
+        rt.poll = Some(crate::app::poll);
+        rt.set_system_text_scale(zoom);
+        for _ in 0..6 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt
+    }
+
+    fn find(rt: &Runtime<App>, key: &str) -> ElementInfo {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key) && !e.exiting)
+            .unwrap_or_else(|| panic!("no {key}"))
+    }
+
+    #[test]
+    fn the_phone_sheet_keeps_its_header_on_screen_in_landscape_and_zoomed() {
+        // A phone on its side is 412 pt tall; text zoom shrinks the layout further.
+        for (size, zoom) in [
+            ((915.0_f32, 412.0_f32), 1.0_f32),
+            ((915.0, 412.0), 1.5),
+            ((412.0, 915.0), 2.0),
+            ((360.0, 640.0), 1.0),
+        ] {
+            let rt = phone_sheet_at(size, zoom);
+            let window = (size.0 / zoom, size.1 / zoom);
+            let sheet = find(&rt, PANEL_KEY).rect;
+            assert!(
+                sheet[1] >= -0.5 && sheet[1] + sheet[3] <= window.1 + 0.5,
+                "{size:?} at {zoom}: the sheet {sheet:?} leaves the {window:?} window"
+            );
+            for key in ["picker/prev", "picker/title", "picker/next"] {
+                let r = find(&rt, key).rect;
+                assert!(
+                    r[1] >= sheet[1] - 0.5 && r[1] + r[3] <= window.1 + 0.5,
+                    "{size:?} at {zoom}: {key} {r:?} is off screen"
+                );
+            }
+        }
+        // On a tall phone the sheet still hugs its content and docks to the bottom.
+        let rt = phone_sheet_at((412.0, 915.0), 1.0);
+        let sheet = find(&rt, PANEL_KEY).rect;
+        assert!((sheet[1] + sheet[3] - 915.0).abs() < 1.0 && sheet[1] > 915.0 * 0.3);
+        let grid = find(&rt, "picker/grid").rect;
+        let scroll = find(&rt, "picker/scroll").rect;
+        assert!(
+            grid[3] <= scroll[3] + 0.5,
+            "{grid:?} {scroll:?}: no scrolling needed"
+        );
+    }
+
+    #[test]
+    fn a_short_phone_sheet_scrolls_its_grid() {
+        let rt = phone_sheet_at((915.0, 412.0), 1.0);
+        let grid = find(&rt, "picker/grid").rect;
+        let scroll = find(&rt, "picker/scroll").rect;
+        assert!(
+            grid[3] > scroll[3] + 1.0,
+            "the grid overflows: {grid:?} in {scroll:?}"
+        );
+    }
 
     #[test]
     fn the_grid_starts_on_the_monday_of_the_week_with_the_first() {
