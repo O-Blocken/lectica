@@ -7,6 +7,7 @@ window
     banner #topbar
       heading "Wednesday, Dec 9" #topbar/title level=1 [live-polite]
       label "Week 50" #topbar/week
+      button "Search" #palette/open
       button "Sync now" #sync/refresh
       radio-group "Schedule range" #topbar/segmented
         radio-button "Week" #mode/week [unchecked]

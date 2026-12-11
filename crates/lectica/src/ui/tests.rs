@@ -790,7 +790,8 @@ fn texts(rt: &Runtime<App>) -> Vec<String> {
 
 #[test]
 fn switching_the_language_in_settings_applies_immediately() {
-    let mut rt = runtime_for(scenes::settings);
+    // The language row sits below the fold of the standard window once Settings grew.
+    let mut rt = tall_settings();
     assert!(
         texts(&rt).iter().any(|t| t == "Pause notifications"),
         "{:?}",

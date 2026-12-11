@@ -7,6 +7,7 @@ window
     banner #topbar
       heading "الأربعاء، 9 ديسمبر" #topbar/title level=1 [live-polite]
       label "أسبوع 50" #topbar/week
+      button "بحث" #palette/open
       button "مزامنة الآن" #sync/refresh
       radio-group "نطاق الجدول" #topbar/segmented
         radio-button "أسبوع" #mode/week [unchecked]

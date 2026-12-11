@@ -28,9 +28,22 @@ window
           heading "الإشعارات" level=2
           group "الإشعارات" #settings/section/notifications
             switch "إيقاف الإشعارات مؤقت\u{64b}ا" #settings/pause-notifications [unchecked]
+            switch "تذكيرات المواعيد النهائية" #settings/notify-deadlines [checked]
+            switch "الدرجات الجديدة" #settings/notify-grades [checked]
+            switch "إظهار الدرجة في الإشعار" #settings/notify-grade-values [unchecked]
+            switch "ملخص الأسبوع" #settings/notify-weekly [checked]
           heading "بدء التشغيل" level=2
           group "بدء التشغيل" #settings/section/startup
             switch "تشغيل Lectica عند تسجيل الدخول" #settings/start-with-os [unchecked]
+          heading "المظهر" level=2
+          group "المظهر" #settings/section/appearance
+            group #settings/theme-row
+              label "المظهر"
+              label "ألوان فاتحة أو داكنة. خيار «النظام» يتبع جهازك."
+              radio-group "المظهر" #settings/theme
+                radio-button "النظام" #settings/theme/system [checked]
+                radio-button "داكن" #settings/theme/dark [unchecked]
+                radio-button "فاتح" #settings/theme/light [unchecked]
           heading "اللغة" level=2
           group "اللغة" #settings/section/language
             group #settings/language-row
@@ -62,6 +75,11 @@ window
             label "غير مرتبط" #settings/microsoft-status
             label "مطلوب للواجبات والفروض المنزلية والغياب والدرجات، فهي موجودة في تطبيق Studica على Microsoft Teams."
             button "ربط حساب Microsoft المدرسي" #settings/microsoft
+          heading "التقويم" level=2
+          group "التقويم" #settings/section/calendar
+            label "التصدير إلى التقويم"
+            label "احفظ الأسابيع الثمانية القادمة من جدولك، بدء\u{64b}ا من هذا الأسبوع وبقدر ما زامنه Lectica، في ملف .ics يناسب أي تطبيق تقويم. تتضمن الدروس والاختبارات والفعاليات المدرسية، وت\u{64f}عل\u{64e}\u{651}م الدروس الملغاة على أنها ملغاة. استيراد ملف أحدث يحد\u{651}ث الأحداث بدل\u{64b}ا من إضافتها مرتين."
+            button "حفظ ملف .ics" #settings/calendar-export
           heading "حول" level=2
           group "حول" #settings/section/about
             group #settings/version

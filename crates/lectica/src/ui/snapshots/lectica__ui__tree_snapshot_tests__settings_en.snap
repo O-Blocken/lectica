@@ -28,9 +28,22 @@ window
           heading "Notifications" level=2
           group "Notifications" #settings/section/notifications
             switch "Pause notifications" #settings/pause-notifications [unchecked]
+            switch "Deadline reminders" #settings/notify-deadlines [checked]
+            switch "New grades" #settings/notify-grades [checked]
+            switch "Show the grade in the notification" #settings/notify-grade-values [unchecked]
+            switch "Weekly preview" #settings/notify-weekly [checked]
           heading "Startup" level=2
           group "Startup" #settings/section/startup
             switch "Start Lectica when I log in" #settings/start-with-os [unchecked]
+          heading "Appearance" level=2
+          group "Appearance" #settings/section/appearance
+            group #settings/theme-row
+              label "Appearance"
+              label "Light or dark colours. System follows your device."
+              radio-group "Appearance" #settings/theme
+                radio-button "System" #settings/theme/system [checked]
+                radio-button "Dark" #settings/theme/dark [unchecked]
+                radio-button "Light" #settings/theme/light [unchecked]
           heading "Language" level=2
           group "Language" #settings/section/language
             group #settings/language-row
@@ -62,6 +75,11 @@ window
             label "Not connected" #settings/microsoft-status
             label "Needed for assignments, homework, absence and grades: they live in Studica's Microsoft Teams app."
             button "Connect school Microsoft account" #settings/microsoft
+          heading "Calendar" level=2
+          group "Calendar" #settings/section/calendar
+            label "Export to calendar"
+            label "Save the next eight weeks of your schedule, starting with this week and as far as Lectica has synced them, as an .ics file for any calendar app. Lessons, exams and school events are included, and cancelled lessons are marked as cancelled. Importing a newer file again updates the events instead of adding them twice."
+            button "Save .ics file" #settings/calendar-export
           heading "About" level=2
           group "About" #settings/section/about
             group #settings/version

@@ -152,6 +152,6 @@ mod schedule_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tree_snapshot_tests;
-#[cfg(test)]
 mod theme_tests;
+#[cfg(test)]
+mod tree_snapshot_tests;
