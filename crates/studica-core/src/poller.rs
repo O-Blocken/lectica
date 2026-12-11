@@ -234,6 +234,10 @@ impl<S: ScheduleSource> Poller<S> {
     /// Choose which extra notifications (deadlines, grades, weekly preview) are produced. A
     /// disabled grade notice still records grades as announced, so switching it on later never
     /// announces old ones.
+    ///
+    /// [`AlertOptions::paused`] is different: while notifications are paused nothing is planned
+    /// *or* recorded, so unpausing delivers the alerts that are still relevant and drops the
+    /// ones that passed meanwhile.
     pub fn set_alert_options(&mut self, options: AlertOptions) {
         self.alert_options = options;
     }
@@ -401,7 +405,15 @@ impl<S: ScheduleSource> Poller<S> {
 
     /// The extra alerts due at `now`, recorded as announced before they are returned. Failures
     /// are logged and skip the alerts; they never fail a sync.
+    ///
+    /// While the person has notifications paused nothing is planned and nothing is recorded: a
+    /// reminder due now is not "already announced" when they turn notifications back on, and the
+    /// planners themselves drop what has passed by then (a deadline that came and went, a weekly
+    /// preview outside its Sunday-evening-to-Monday-morning window).
     fn due_alerts(&self, now: DateTime, grades_fresh: bool) -> Vec<Alert> {
+        if self.alert_options.paused {
+            return Vec::new();
+        }
         match self.plan_alerts(now, grades_fresh) {
             Ok(alerts) => alerts,
             Err(error) => {
@@ -477,7 +489,13 @@ impl<S: ScheduleSource> Poller<S> {
     }
 
     /// Shortens `delay` so the poller is awake when the next reminder or weekly preview is due.
+    ///
+    /// Nothing is shortened while notifications are paused: those wake-ups exist to deliver
+    /// alerts, and `due_alerts` delivers none meanwhile.
     fn bound_by_alerts(&self, delay: Duration, now: DateTime) -> Duration {
+        if self.alert_options.paused {
+            return delay;
+        }
         let wake = (|| {
             let assignments = self.cache.load_assignments().ok()?;
             let homework = self.cache.load_homeworks().ok()?;

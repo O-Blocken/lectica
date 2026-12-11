@@ -883,3 +883,221 @@ async fn the_weekly_preview_is_sent_once_on_sunday_evening_and_skipped_when_empt
     assert!(drain(&mut receiver).is_empty());
 }
 
+#[tokio::test]
+async fn a_paused_poller_delivers_nothing_and_records_nothing_until_it_is_unpaused() {
+    let work = WorkUpdate {
+        assignments: vec![assignment(
+            "a",
+            "2026-12-11T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+    let (mut poller, _source, mut receiver) = poller(work);
+    let mut rng = StdRng::seed_from_u64(8);
+    poller.set_alert_options(AlertOptions {
+        paused: true,
+        ..AlertOptions::default()
+    });
+
+    // The evening reminder comes due while notifications are paused.
+    poller
+        .sync(datetime("2026-12-10T18:00:10"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+    assert!(
+        poller
+            .cache()
+            .load_announced(KIND_DEADLINE)
+            .unwrap()
+            .is_empty(),
+        "a paused alert is not announced, so it is not lost either"
+    );
+
+    // Unpausing still delivers it, exactly once.
+    poller.set_alert_options(AlertOptions::default());
+    poller
+        .sync(datetime("2026-12-10T18:30:00"), &mut rng)
+        .await
+        .unwrap();
+    let delivered = drain(&mut receiver);
+    assert!(matches!(
+        delivered.as_slice(),
+        [Alert::Deadlines {
+            stage: DeadlineStage::Evening,
+            ..
+        }]
+    ));
+    assert_eq!(
+        poller.cache().load_announced(KIND_DEADLINE).unwrap().len(),
+        1
+    );
+    poller
+        .sync(datetime("2026-12-10T18:40:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty(), "and only once");
+}
+
+#[tokio::test]
+async fn a_reminder_that_expired_while_paused_is_never_delivered_afterwards() {
+    let work = WorkUpdate {
+        assignments: vec![assignment(
+            "a",
+            "2026-12-11T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+    let (mut poller, _source, mut receiver) = poller(work);
+    let mut rng = StdRng::seed_from_u64(9);
+    poller.set_alert_options(AlertOptions {
+        paused: true,
+        ..AlertOptions::default()
+    });
+    for now in ["2026-12-10T18:00:10", "2026-12-11T09:00:00"] {
+        poller.sync(datetime(now), &mut rng).await.unwrap();
+    }
+
+    // Unpaused after the deadline: the evening and the "soon" stage both passed, so there is
+    // nothing left to say — and nothing is recorded that would suppress a future reminder.
+    poller.set_alert_options(AlertOptions::default());
+    poller
+        .sync(datetime("2026-12-11T12:30:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+    assert!(
+        poller
+            .cache()
+            .load_announced(KIND_DEADLINE)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn only_the_latest_stage_survives_a_pause_that_ends_before_the_deadline() {
+    let work = WorkUpdate {
+        assignments: vec![assignment(
+            "a",
+            "2026-12-11T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+    let (mut poller, _source, mut receiver) = poller(work);
+    let mut rng = StdRng::seed_from_u64(10);
+    poller.set_alert_options(AlertOptions {
+        paused: true,
+        ..AlertOptions::default()
+    });
+    poller
+        .sync(datetime("2026-12-10T18:00:10"), &mut rng)
+        .await
+        .unwrap();
+    poller
+        .sync(datetime("2026-12-11T09:00:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+
+    // Unpaused at 10:00 on the deadline day: the evening reminder is stale, the three-hours-
+    // before one is still relevant, and only it is shown (and recorded).
+    poller.set_alert_options(AlertOptions::default());
+    poller
+        .sync(datetime("2026-12-11T10:00:00"), &mut rng)
+        .await
+        .unwrap();
+    let delivered = drain(&mut receiver);
+    assert!(matches!(
+        delivered.as_slice(),
+        [Alert::Deadlines {
+            stage: DeadlineStage::Soon,
+            ..
+        }]
+    ));
+}
+
+#[tokio::test]
+async fn a_weekly_preview_missed_while_paused_is_sent_late_only_inside_its_window() {
+    let work = WorkUpdate {
+        assignments: vec![assignment(
+            "a",
+            "2026-12-16T10:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+    let (mut poller, source, mut receiver) = poller(work);
+    let mut rng = StdRng::seed_from_u64(11);
+
+    // Sunday 19:05 with notifications paused: the preview is neither shown nor recorded.
+    poller.set_alert_options(AlertOptions {
+        paused: true,
+        ..AlertOptions::default()
+    });
+    poller
+        .sync(datetime("2026-12-13T19:05:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+    assert!(
+        poller
+            .cache()
+            .load_announced(KIND_WEEKLY)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Unpaused on Monday morning, still inside the window: it is delivered once.
+    poller.set_alert_options(AlertOptions::default());
+    poller
+        .sync(datetime("2026-12-14T06:00:00"), &mut rng)
+        .await
+        .unwrap();
+    let delivered = drain(&mut receiver);
+    assert!(matches!(
+        delivered.as_slice(),
+        [Alert::Weekly { preview, .. }] if preview.week_start == date("2026-12-14")
+    ));
+    poller
+        .sync(datetime("2026-12-14T06:30:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+
+    // The next week, paused through the whole window and unpaused after 07:00 on Monday: the
+    // preview has expired, so it is not sent at all.
+    *source.work.lock().unwrap() = WorkUpdate {
+        assignments: vec![assignment(
+            "b",
+            "2026-12-23T10:00:00",
+            AssignmentStatus::NotHandedIn,
+        )],
+        ..WorkUpdate::default()
+    };
+    poller.set_alert_options(AlertOptions {
+        paused: true,
+        ..AlertOptions::default()
+    });
+    poller
+        .sync(datetime("2026-12-20T19:05:00"), &mut rng)
+        .await
+        .unwrap();
+    poller.set_alert_options(AlertOptions::default());
+    poller
+        .sync(datetime("2026-12-21T07:30:00"), &mut rng)
+        .await
+        .unwrap();
+    assert!(drain(&mut receiver).is_empty());
+    assert!(
+        !poller
+            .cache()
+            .load_announced(KIND_WEEKLY)
+            .unwrap()
+            .contains(&date("2026-12-21").to_string())
+    );
+}
+
