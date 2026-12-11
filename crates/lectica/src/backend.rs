@@ -1441,8 +1441,12 @@ impl DemoSource {
         // Mutation targets are picked against the start of the demo week, not the real clock:
         // late on a Friday of the demo week itself only one lesson is still ahead, and cancelling
         // it would leave the room change with nothing to act on (a wall-clock-dependent test).
-        let monday_start = monday.at(0, 0, 0, 0).unwrap_or(now);
-        let mutation_now = if now < monday_start { now } else { monday_start };
+        let monday_start = monday.at(0, 0, 0, 0);
+        let mutation_now = if now < monday_start {
+            now
+        } else {
+            monday_start
+        };
         inner.calls = inner.calls.wrapping_add(1);
         if self.changes_enabled && inner.calls >= 3 && inner.calls % 2 == 1 {
             let mutation = inner.mutations;
