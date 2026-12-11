@@ -171,6 +171,103 @@ fn any_write_that_can_change_cached_lessons_invalidates_the_digest() {
 }
 
 #[test]
+fn a_digest_row_from_an_older_build_is_ignored_and_swept_by_the_next_write() {
+    let db = TestDb::new();
+    let scheduled = snapshot(
+        "2026-12-07",
+        "2026-12-13",
+        vec![lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+    );
+    let cache = Cache::open(db.path()).unwrap();
+    cache.save_snapshot(&scheduled).unwrap();
+    assert!(cache.holds_snapshot(&scheduled).unwrap());
+
+    // Rewrite the versioned row under the bare key an older build wrote, keeping its value.
+    let versioned = "snapshot_digest:v1:2026-12-07:2026-12-13";
+    {
+        let connection = rusqlite::Connection::open(db.path()).unwrap();
+        let value: String = connection
+            .query_row(
+                "SELECT value FROM sync_metadata WHERE key = ?1",
+                [versioned],
+                |row| row.get(0),
+            )
+            .unwrap();
+        connection
+            .execute("DELETE FROM sync_metadata WHERE key = ?1", [versioned])
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)",
+                rusqlite::params!["snapshot_digest:2026-12-07:2026-12-13", value],
+            )
+            .unwrap();
+    }
+
+    assert!(
+        !cache.holds_snapshot(&scheduled).unwrap(),
+        "an unversioned digest is not trusted"
+    );
+
+    // The next write that drops digests cleans the old row out with the current ones.
+    cache.clear_work().unwrap();
+    let connection = rusqlite::Connection::open(db.path()).unwrap();
+    let left: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sync_metadata WHERE key GLOB 'snapshot_digest*'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[test]
+fn metadata_sweeps_match_the_prefix_literally_instead_of_through_like_wildcards() {
+    let db = TestDb::new();
+    let cache = Cache::open(db.path()).unwrap();
+    cache
+        .save_snapshot(&snapshot(
+            "2026-12-07",
+            "2026-12-13",
+            vec![lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00")],
+        ))
+        .unwrap();
+    {
+        // `_` is LIKE's single-character wildcard, so `LIKE 'snapshot_digest:%'` and
+        // `LIKE 'snapshot_window:%'` would match these keys too and sweep rows that are not ours.
+        let connection = rusqlite::Connection::open(db.path()).unwrap();
+        for key in [
+            "snapshotXdigest:v1:2026-12-07:2026-12-13",
+            "snapshotXwindow:2020-01-01:2020-01-02",
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO sync_metadata (key, value) VALUES (?1, ?2)",
+                    rusqlite::params![key, "foreign"],
+                )
+                .unwrap();
+        }
+    }
+
+    // A save drops every digest; pruning drops saved-window markers outside retention.
+    cache
+        .save_snapshot(&snapshot("2026-12-14", "2026-12-20", vec![]))
+        .unwrap();
+    cache.prune(datetime("2026-12-15T06:00:00")).unwrap();
+
+    let connection = rusqlite::Connection::open(db.path()).unwrap();
+    let kept: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sync_metadata WHERE value = 'foreign'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 2, "keys that only resemble ours are not swept");
+}
+
+#[test]
 fn saving_replaces_only_the_saved_date_window() {
     let cache = Cache::open_in_memory().unwrap();
     let monday = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");

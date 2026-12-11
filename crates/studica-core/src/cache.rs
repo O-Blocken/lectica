@@ -49,7 +49,14 @@ const SNAPSHOT_WINDOW_KEY_PREFIX: &str = "snapshot_window:";
 /// Metadata key prefix for the content digest of the last snapshot saved for a window. Any write
 /// that can change cached lessons drops every digest, so a present digest proves the stored rows
 /// still equal the snapshot it was computed from.
-const SNAPSHOT_DIGEST_KEY_PREFIX: &str = "snapshot_digest:";
+///
+/// The `v1:` tag versions the key layout: a later change of the digest recipe or of the key
+/// format bumps it, [`Cache::holds_snapshot`] then reads only the current prefix, and the rows an
+/// older build wrote are swept by the next write that drops digests — so an upgrade can never
+/// trust a digest computed from a snapshot that no longer matches the current model.
+const SNAPSHOT_DIGEST_KEY_PREFIX: &str = "snapshot_digest:v1:";
+/// The version-independent part of a digest key, swept as `…*` so every version is dropped.
+const SNAPSHOT_DIGEST_FAMILY: &str = "snapshot_digest:";
 
 /// How far back lesson snapshots are kept, in days.
 ///
@@ -299,8 +306,14 @@ impl Cache {
     /// of an identical snapshot (same window, lessons, calendar events and exams, including
     /// homework markers). A background poll that fetched unchanged data uses it to skip the diff
     /// and the rewrite: one hash pass and one indexed read instead of loading, diffing and
-    /// re-serialising every lesson. A 64-bit digest collision would skip one real change until
-    /// the next differing poll; the digest is not a security boundary.
+    /// re-serialising every lesson.
+    ///
+    /// A 64-bit digest collision is not self-correcting: an unchanged fetch hashes to the same
+    /// digest on every poll, so once a changed snapshot collides with the stored one the shortcut
+    /// skips its save, the stale digest stays, and the same collision repeats on the next poll
+    /// too. Only a write that invalidates the digest — another window's [`Self::save_snapshot`],
+    /// the daily [`Self::prune`], [`Self::clear_work`] or [`Self::purge`] — ends it. The digest is
+    /// an optimisation, not a security boundary.
     pub fn holds_snapshot(&self, snapshot: &ScheduleSnapshot) -> Result<bool, CoreError> {
         validate_window(snapshot.from, snapshot.to)?;
         let stored = self.metadata_value(&snapshot_digest_key(snapshot.from, snapshot.to))?;
@@ -409,12 +422,14 @@ impl Cache {
     pub fn covered_ranges(&self, from: Date, to: Date) -> Result<Vec<(Date, Date)>, CoreError> {
         validate_window(from, to)?;
         let mut spans: Vec<(Date, Date)> = Vec::new();
-        let like = format!("{SNAPSHOT_WINDOW_KEY_PREFIX}%");
+        // GLOB, not LIKE: `_` is LIKE's single-character wildcard and the prefix contains one,
+        // so `LIKE 'snapshot_window:%'` would also match keys that are not ours.
+        let pattern = snapshot_window_glob();
         {
             let mut statement = self
                 .connection
-                .prepare_cached("SELECT key FROM sync_metadata WHERE key LIKE ?1")?;
-            let rows = statement.query_map(params![like], |row| row.get::<_, String>(0))?;
+                .prepare_cached("SELECT key FROM sync_metadata WHERE key GLOB ?1")?;
+            let rows = statement.query_map(params![pattern], |row| row.get::<_, String>(0))?;
             for row in rows {
                 if let Some(span) = parse_snapshot_window_key(&row?)
                     && let Some(clamped) = clamp_span(span, from, to)
@@ -671,10 +686,10 @@ impl Cache {
         // partly retains.
         let snapshot_windows = transaction.execute(
             "DELETE FROM sync_metadata
-             WHERE key LIKE ?1
+             WHERE key GLOB ?1
                AND (substr(key, 28, 10) < ?2 OR substr(key, 17, 10) > ?3)",
             params![
-                format!("{SNAPSHOT_WINDOW_KEY_PREFIX}%"),
+                snapshot_window_glob(),
                 first_lesson.to_string(),
                 last_lesson.to_string()
             ],
@@ -1204,11 +1219,17 @@ fn snapshot_digest(snapshot: &ScheduleSnapshot) -> String {
 }
 
 fn drop_snapshot_digests(connection: &Connection) -> Result<(), CoreError> {
+    // Every version is swept, so a digest written by an older build cannot outlive the first
+    // write that could have invalidated it. GLOB because `_` is a LIKE wildcard.
     connection.execute(
-        "DELETE FROM sync_metadata WHERE key LIKE ?1",
-        params![format!("{SNAPSHOT_DIGEST_KEY_PREFIX}%")],
+        "DELETE FROM sync_metadata WHERE key GLOB ?1",
+        params![format!("{SNAPSHOT_DIGEST_FAMILY}*")],
     )?;
     Ok(())
+}
+
+fn snapshot_window_glob() -> String {
+    format!("{SNAPSHOT_WINDOW_KEY_PREFIX}*")
 }
 
 fn snapshot_window_key(from: Date, to: Date) -> String {
