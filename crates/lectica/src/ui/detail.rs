@@ -17,7 +17,8 @@ pub const PANEL_W: f32 = 380.0;
 pub const CLOSE_SIZE: f32 = 32.0;
 
 /// The dimmed backdrop plus the panel, or nothing when no lesson is selected.
-pub fn slide_over(s: &App, t: &Theme) -> Option<El> {
+/// `phone`: the phone layout, where the panel takes the whole width.
+pub fn slide_over(s: &App, t: &Theme, phone: bool) -> Option<El> {
     let lesson = s.selected_lesson()?;
     Some(
         el().key("detail/overlay")
@@ -27,11 +28,11 @@ pub fn slide_over(s: &App, t: &Theme) -> Option<El> {
                     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .fill(t.scrim),
             )
-            .child(panel(s, t, lesson)),
+            .child(panel(s, t, lesson, phone)),
     )
 }
 
-fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
+fn panel(s: &App, t: &Theme, lesson: &Lesson, phone: bool) -> El {
     let tr = s.tr();
     let events = s.events();
     let marks = Marks::for_lesson(tr, &lesson.id, &events);
@@ -239,8 +240,9 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson) -> El {
         .modal(true, |s: &mut App| {
             s.close_detail();
         })
-        .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .w(PANEL_W)
+        .pin(phone.then_some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .w_full()
+        .max_w(if phone { f32::MAX } else { PANEL_W })
         .fill(t.bg_surface)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
         .shadow(0.0, 24.0, rune::Color::BLACK.alpha(0.5))

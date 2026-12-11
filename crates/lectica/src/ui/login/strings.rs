@@ -51,6 +51,9 @@ pub const SIGNING_STATUS: &str = "Connecting…";
 pub const OPEN_APP_TITLE: &str = "Open the MitID app";
 pub const OPEN_APP_SUBTITLE: &str = "A sign-in request is waiting in the MitID app on your phone. Open it and follow the steps there.";
 pub const OPEN_APP_STATUS: &str = "Waiting for the MitID app…";
+/// Android only: the button that switches to the MitID app on the same phone.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub const OPEN_MITID_APP: &str = "Open MitID app";
 
 pub const CODE_TITLE: &str = "Enter this code in the MitID app";
 pub const CODE_SUBTITLE: &str =

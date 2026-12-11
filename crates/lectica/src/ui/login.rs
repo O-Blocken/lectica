@@ -358,7 +358,26 @@ fn waiting_card(
                 ))
                 .child(waiting(t, m, status, Align::Center)),
         )
+        .children(open_mitid_button(t, m))
         .child(cancel_button(t, m).self_center())
+}
+
+/// Android: the MitID app is on this same phone, so one tap switches to it (or to its store
+/// page when it is missing). On a desktop the app is on another device and there is no button.
+fn open_mitid_button(t: &Theme, m: &Metrics) -> Option<El> {
+    #[cfg(target_os = "android")]
+    {
+        Some(
+            primary(t, m, "login/open-mitid", strings::OPEN_MITID_APP).on_press(|_: &mut App| {
+                crate::android::open_mitid_app();
+            }),
+        )
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (t, m);
+        None
+    }
 }
 
 fn code_card(t: &Theme, m: &Metrics, code: &str) -> El {
@@ -390,6 +409,7 @@ fn code_card(t: &Theme, m: &Metrics, code: &str) -> El {
                         .child(text(code).font(m.code()).color(t.text_primary)),
                 ),
         )
+        .children(open_mitid_button(t, m))
         .child(cancel_button(t, m).self_center())
 }
 

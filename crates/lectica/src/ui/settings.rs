@@ -5,25 +5,36 @@
 
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{
-    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented, toggle_row,
+    ButtonKind, Glyph, button, dot, eyebrow, glyph, rule, segment, segmented_keyed, toggle_row,
 };
 use crate::app::{App, MicrosoftStatus, Mode, Session};
 use crate::i18n::{self, I18n, k};
 use crate::settings::LanguagePref;
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Direction, El, ScrollSpec, Tx, col, el, row, text};
 
 const PAGE_W: f32 = 600.0;
+
+/// The pause toggle's description names the kind of notification the platform shows.
+const PAUSE_DESC: i18n::Key = if cfg!(target_os = "android") {
+    k::SETTINGS_PAUSE_DESC_PHONE
+} else {
+    k::SETTINGS_PAUSE_DESC
+};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub fn settings(s: &App, t: &Theme) -> El {
+pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
     let tr = s.tr();
-    let page = col()
+    let mut page = col()
         .key("settings/page")
         .w_full()
         .max_w(PAGE_W)
-        .px(space::S6)
-        .py(space::S6)
-        .gap(space::S6)
+        .px(if narrow { space::S4 } else { space::S6 })
+        .py(if narrow { space::S4 } else { space::S6 })
+        .gap(if narrow {
+            space::S4 + space::S1
+        } else {
+            space::S6
+        })
         .child(section(
             t,
             "notifications",
@@ -32,12 +43,14 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 t,
                 "settings/pause-notifications",
                 &i18n::t(tr, k::SETTINGS_PAUSE),
-                &i18n::t(tr, k::SETTINGS_PAUSE_DESC),
+                &i18n::t(tr, PAUSE_DESC),
                 s.settings.notifications_paused,
                 |s: &mut App| s.settings.notifications_paused = !s.settings.notifications_paused,
             )],
-        ))
-        .child(section(
+        ));
+    // A phone has no login items: Android starts the background sync job on its own.
+    if !cfg!(target_os = "android") {
+        page = page.child(section(
             t,
             "startup",
             &i18n::t(tr, k::SETTINGS_STARTUP),
@@ -49,12 +62,17 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 s.settings.start_with_os,
                 |s: &mut App| s.settings.start_with_os = !s.settings.start_with_os,
             )],
-        ))
+        ));
+    }
+    if crate::lock::SUPPORTED {
+        page = page.child(security_section(s, tr, t));
+    }
+    let page = page
         .child(section(
             t,
             "language",
             &i18n::t(tr, k::SETTINGS_LANGUAGE),
-            vec![language_row(s, tr, t)],
+            vec![language_row(s, tr, t, narrow)],
         ))
         .child(section(
             t,
@@ -72,8 +90,8 @@ pub fn settings(s: &App, t: &Theme) -> El {
                 },
             )],
         ))
-        .child(session_section(s, tr, t))
-        .child(microsoft_section(s, tr, t))
+        .child(session_section(s, tr, t, narrow))
+        .child(microsoft_section(s, tr, t, narrow))
         .child(about_section(tr, t));
 
     col()
@@ -111,45 +129,41 @@ fn section(t: &Theme, key: &str, title: &str, rows: Vec<El>) -> El {
         .child(card)
 }
 
-/// System / Dansk / English: a one-Tab-stop radio group that applies the language at once.
-/// The language names come from the catalog locales in their own language.
-fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
-    let options = [
-        (
-            LanguagePref::System,
-            "settings/language/system",
-            i18n::t(tr, k::SETTINGS_LANGUAGE_SYSTEM),
-        ),
-        (
-            LanguagePref::Danish,
-            "settings/language/da",
-            i18n::locale_label(tr, "da").to_owned(),
-        ),
-        (
-            LanguagePref::English,
-            "settings/language/en",
-            i18n::locale_label(tr, "en").to_owned(),
-        ),
-    ];
+/// System, then every catalog language in its own name (`locales.json` order): a one-Tab-stop
+/// radio group that applies the language at once. The options sit under the description and
+/// wrap onto more lines as the window narrows.
+fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
+    let options = std::iter::once((
+        LanguagePref::System,
+        "settings/language/system".to_owned(),
+        i18n::t(tr, k::SETTINGS_LANGUAGE_SYSTEM),
+    ))
+    .chain(tr.locales().iter().filter_map(|info| {
+        let pref = LanguagePref::from_id(info.id())?;
+        Some((
+            pref,
+            format!("settings/language/{}", info.id()),
+            info.label().to_owned(),
+        ))
+    }));
     let label = i18n::t(tr, k::SETTINGS_LANGUAGE);
     let segments = options
-        .into_iter()
         .map(|(pref, key, option)| {
-            segment(t, key, &option, s.settings.language == pref)
+            // Each name reads in its own direction (العربية inside an English page).
+            segment(t, &key, &option, s.settings.language == pref)
+                .dir(Direction::Auto)
                 .on_press(move |s: &mut App| s.set_language(pref))
         })
         .collect();
-    row()
+    col()
         .key("settings/language-row")
         .w_full()
         .min_h(52.0)
         .px(space::S4)
         .py(space::S3)
-        .center_y()
-        .gap(space::S4)
+        .gap(space::S3)
         .child(
             col()
-                .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
                 .child(
@@ -164,10 +178,44 @@ fn language_row(s: &App, tr: &I18n, t: &Theme) -> El {
                         .wrap(),
                 ),
         )
-        .child(segmented(t, &label, segments))
+        .child(
+            segmented_keyed(t, "settings/language", &label, segments)
+                .flex_wrap()
+                .max_w(if narrow { f32::MAX } else { 560.0 }),
+        )
 }
 
-fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
+/// The biometric app lock (Android). The toggle opens the system prompt before it turns on; a
+/// failed attempt explains itself under the row.
+fn security_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    let mut rows = vec![toggle_row(
+        t,
+        "settings/biometric-lock",
+        &i18n::t(tr, k::SETTINGS_BIOMETRIC_LOCK),
+        &i18n::t(tr, k::SETTINGS_BIOMETRIC_LOCK_DESC),
+        s.settings.biometric_lock,
+        |s: &mut App| s.toggle_biometric_lock(),
+    )];
+    if let Some(notice) = s.lock.settings_notice {
+        let key = match notice {
+            crate::lock::Notice::Unavailable => k::SETTINGS_BIOMETRIC_UNAVAILABLE,
+            crate::lock::Notice::Failed => k::SETTINGS_BIOMETRIC_FAILED,
+        };
+        rows.push(
+            el().px(space::S4).py(space::S3).child(
+                text(i18n::t(tr, key))
+                    .key("settings/biometric-notice")
+                    .role("alert")
+                    .font(ty::sm(500.0))
+                    .color(t.text_primary)
+                    .wrap(),
+            ),
+        );
+    }
+    section(t, "security", &i18n::t(tr, k::SETTINGS_SECURITY), rows)
+}
+
+fn session_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let (status, detail) = match s.session {
         Session::Active => (
             i18n::t(tr, k::SETTINGS_SESSION_ACTIVE),
@@ -221,23 +269,30 @@ fn session_section(s: &App, tr: &I18n, t: &Theme) -> El {
         t,
         "session",
         &i18n::t(tr, k::SETTINGS_SESSION),
-        vec![
-            row()
-                .w_full()
-                .min_h(52.0)
-                .px(space::S4)
-                .py(space::S3)
-                .center_y()
-                .gap(space::S4)
-                .child(info)
-                .child(sign_out),
-        ],
+        vec![action_row(narrow, info, sign_out)],
     )
+}
+
+/// A status with its one action: side by side, or on the phone layout the action under the
+/// status at full width, so neither has to squeeze.
+fn action_row(narrow: bool, info: El, action: El) -> El {
+    let container = if narrow {
+        col().gap(space::S3)
+    } else {
+        row().center_y().gap(space::S4)
+    };
+    container
+        .w_full()
+        .min_h(52.0)
+        .px(space::S4)
+        .py(space::S3)
+        .child(info)
+        .child(if narrow { action.w_full() } else { action })
 }
 
 /// The school Microsoft account behind assignments and homework: its state in words and one
 /// action (Connect, Reconnect, Show code while a sign-in waits, Disconnect once connected).
-fn microsoft_section(s: &App, tr: &I18n, t: &Theme) -> El {
+fn microsoft_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let (status, detail, dot_color) = match (&s.microsoft, s.microsoft_expired) {
         (MicrosoftStatus::SignedIn, _) => (
             i18n::t(tr, k::SETTINGS_MS_CONNECTED),
@@ -329,17 +384,7 @@ fn microsoft_section(s: &App, tr: &I18n, t: &Theme) -> El {
         t,
         "microsoft",
         &i18n::t(tr, k::SETTINGS_MICROSOFT),
-        vec![
-            row()
-                .w_full()
-                .min_h(52.0)
-                .px(space::S4)
-                .py(space::S3)
-                .center_y()
-                .gap(space::S4)
-                .child(info)
-                .child(action),
-        ],
+        vec![action_row(narrow, info, action)],
     )
 }
 

@@ -308,7 +308,7 @@ fn landmarks_frame_every_view() {
         let t = rt.accessibility_json();
         let all = nodes(&t);
         let count = |r: &str| all.iter().filter(|n| role(n) == r).count();
-        if *scene_name == "detail"
+        if scene_name.ends_with("detail")
             || scene_name.starts_with("microsoft-")
             || scene_name.starts_with("picker")
         {

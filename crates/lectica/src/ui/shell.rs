@@ -4,10 +4,10 @@
 use super::date_picker;
 use super::theme::{Theme, radius, space, ty};
 use super::widgets::{Glyph, dot, glyph, icon_button, keycap, segment, segmented};
-use crate::app::{App, Mode, Session, View};
+use crate::app::{App, Mode, Session, SyncStatus, View};
 use crate::i18n::{self, k};
 use crate::timeline;
-use rune::{Color, Current, El, LiveRegion, Tx, col, el, row, text};
+use rune::{Color, Current, El, Haptic, ImpactStrength, LiveRegion, Tx, col, el, row, text};
 
 pub const SIDEBAR_W: f32 = 200.0;
 /// The collapsed icon rail (DESIGN §6).
@@ -84,7 +84,7 @@ pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
         .child(utility_strip(s, t, rail, compact))
 }
 
-fn nav_glyph(view: View) -> Glyph {
+pub(super) fn nav_glyph(view: View) -> Glyph {
     match view {
         View::Schedule => Glyph::Calendar,
         View::Assignments => Glyph::CheckSquare,
@@ -433,7 +433,9 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
 }
 
 /// The 48 px context bar: view title on the left, view-specific controls on the right.
-pub fn topbar(s: &App, t: &Theme) -> El {
+/// `narrow`: stack the title above the controls. `phone`: the phone layout (`ui::phone`), where
+/// Settings is a tab (no Back button) and the sync button lives here instead of the sidebar.
+pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
     let tr = s.tr();
     let title = match (s.view, s.mode) {
         (View::Schedule, Mode::Week) => timeline::week_title(tr, s.anchor),
@@ -451,6 +453,11 @@ pub fn topbar(s: &App, t: &Theme) -> El {
             .color(t.text_primary),
     );
     let mut right = row().center_y().gap(space::S4);
+    let has_controls = match s.view {
+        View::Schedule | View::Changes => true,
+        View::Settings => !phone,
+        View::Assignments | View::Absence => false,
+    };
     match s.view {
         View::Schedule => {
             if s.mode == Mode::Day {
@@ -503,6 +510,7 @@ pub fn topbar(s: &App, t: &Theme) -> El {
             );
         }
         View::Assignments | View::Absence => {}
+        View::Settings if phone => {}
         View::Settings => {
             right = right.child(
                 row()
@@ -528,6 +536,67 @@ pub fn topbar(s: &App, t: &Theme) -> El {
                     .child(keycap(t, "Esc")),
             );
         }
+    }
+    if narrow {
+        let title_row = if phone {
+            // While a sync runs the button turns accent and a bar lines the foot of the top
+            // bar, as Android's swipe-to-refresh indicator would.
+            let syncing = s.sync_status == SyncStatus::Syncing;
+            let sync = row()
+                .key("sync/refresh")
+                .role("button")
+                .label(i18n::t(tr, k::PHONE_SYNC))
+                .busy(syncing)
+                .focusable(true)
+                .size(44.0, 44.0)
+                .center()
+                .radius(22.0)
+                .fill(if syncing {
+                    t.accent_primary.alpha(0.16)
+                } else {
+                    Color::TRANSPARENT
+                })
+                .press_fill(t.bg_elevated)
+                .child(glyph(
+                    Glyph::Refresh,
+                    22.0,
+                    if syncing {
+                        t.accent_primary
+                    } else {
+                        t.text_secondary
+                    },
+                ))
+                .on_press_tx(|s: &mut App, tx: &mut Tx| {
+                    tx.haptic(Haptic::Impact(ImpactStrength::Light));
+                    s.request_sync();
+                });
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
+                .child(left.grow(1.0).min_w(0.0))
+                .child(sync)
+        } else {
+            left
+        };
+        return col()
+            .key("topbar")
+            .role("banner")
+            .w_full()
+            .px(space::S4)
+            .py(space::S3)
+            .gap(space::S2)
+            .fill(t.bg_base)
+            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+            .child(title_row)
+            .children(has_controls.then(|| right.wrap()))
+            .children((s.sync_status == SyncStatus::Syncing).then(|| {
+                el().key("sync/bar")
+                    .a11y_hidden()
+                    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(2.0)
+                    .fill(t.accent_primary)
+            }));
     }
     row()
         .key("topbar")

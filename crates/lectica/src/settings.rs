@@ -72,6 +72,9 @@ pub struct Settings {
     /// Interface language: follow the OS, or one of the catalog locales. Older settings files
     /// without this key load as [`LanguagePref::System`].
     pub language: LanguagePref,
+    /// Ask for the fingerprint, face or device credential before showing a saved session
+    /// (Android only; the setting is hidden elsewhere). Off until the user turns it on.
+    pub biometric_lock: bool,
     /// Non-secret Studica school selection. Refresh tokens never belong in this file.
     pub school_code: Option<String>,
     /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
@@ -89,6 +92,58 @@ pub enum LanguagePref {
     Danish,
     #[serde(rename = "en")]
     English,
+    #[serde(rename = "ar")]
+    Arabic,
+    #[serde(rename = "uk")]
+    Ukrainian,
+    #[serde(rename = "tr")]
+    Turkish,
+    #[serde(rename = "pl")]
+    Polish,
+    #[serde(rename = "so")]
+    Somali,
+    #[serde(rename = "ur")]
+    Urdu,
+    #[serde(rename = "fa")]
+    Persian,
+}
+
+impl LanguagePref {
+    /// Every explicit language, in no particular order (the picker follows `locales.json`).
+    pub const LANGUAGES: [LanguagePref; 9] = [
+        LanguagePref::Danish,
+        LanguagePref::English,
+        LanguagePref::Arabic,
+        LanguagePref::Ukrainian,
+        LanguagePref::Turkish,
+        LanguagePref::Polish,
+        LanguagePref::Somali,
+        LanguagePref::Urdu,
+        LanguagePref::Persian,
+    ];
+
+    /// The catalog locale id (`locales.json`) this preference picks; `None` for `System`.
+    pub fn id(self) -> Option<&'static str> {
+        Some(match self {
+            LanguagePref::System => return None,
+            LanguagePref::Danish => "da",
+            LanguagePref::English => "en",
+            LanguagePref::Arabic => "ar",
+            LanguagePref::Ukrainian => "uk",
+            LanguagePref::Turkish => "tr",
+            LanguagePref::Polish => "pl",
+            LanguagePref::Somali => "so",
+            LanguagePref::Urdu => "ur",
+            LanguagePref::Persian => "fa",
+        })
+    }
+
+    /// The preference for catalog locale `id`.
+    pub fn from_id(id: &str) -> Option<LanguagePref> {
+        LanguagePref::LANGUAGES
+            .into_iter()
+            .find(|pref| pref.id() == Some(id))
+    }
 }
 
 impl Settings {
@@ -104,8 +159,10 @@ impl Default for Settings {
             notifications_paused: false,
             start_with_os: false,
             sidebar_collapsed: false,
-            week_view: true,
+            // A phone is too narrow for five day columns: Android opens in Day view.
+            week_view: !cfg!(target_os = "android"),
             language: LanguagePref::System,
+            biometric_lock: false,
             school_code: None,
             student_entity_id: None,
         }
@@ -164,6 +221,7 @@ mod tests {
             sidebar_collapsed: true,
             week_view: false,
             language: LanguagePref::Danish,
+            biometric_lock: true,
             school_code: Some("<school-code>".to_owned()),
             student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
         };
@@ -203,6 +261,13 @@ mod tests {
             (LanguagePref::System, "system"),
             (LanguagePref::Danish, "da"),
             (LanguagePref::English, "en"),
+            (LanguagePref::Arabic, "ar"),
+            (LanguagePref::Ukrainian, "uk"),
+            (LanguagePref::Turkish, "tr"),
+            (LanguagePref::Polish, "pl"),
+            (LanguagePref::Somali, "so"),
+            (LanguagePref::Urdu, "ur"),
+            (LanguagePref::Persian, "fa"),
         ] {
             let settings = Settings {
                 language: pref,

@@ -197,7 +197,9 @@ fn day_heading(tr: &I18n, now: DateTime, at: DateTime) -> String {
     }
 }
 
-pub fn changes(s: &App, t: &Theme) -> El {
+/// The feed of detected changes. On the phone layout (`phone`) margins are tighter and each
+/// card's time sits under its change instead of in a column of its own.
+pub fn changes(s: &App, t: &Theme, phone: bool) -> El {
     let tr = s.tr();
     let mut feed = col()
         .key("changes/feed")
@@ -205,7 +207,7 @@ pub fn changes(s: &App, t: &Theme) -> El {
         .label(i18n::t(tr, k::CHANGES_FEED_LABEL))
         .w_full()
         .max_w(820.0)
-        .px(space::S6)
+        .px(if phone { space::S4 } else { space::S6 })
         .py(space::S4)
         .gap(space::S2);
     // One section per day: a heading, then that day's entries as a list.
@@ -215,7 +217,7 @@ pub fn changes(s: &App, t: &Theme) -> El {
         let item = col()
             .role("listitem")
             .w_full()
-            .child(entry_row(s, t, i, entry));
+            .child(entry_row(s, t, i, entry, phone));
         match day_section.take() {
             Some((d, head, list)) if d == day => day_section = Some((d, head, list.child(item))),
             previous => {
@@ -243,7 +245,8 @@ pub fn changes(s: &App, t: &Theme) -> El {
         feed = feed.child(
             text(i18n::t(tr, k::CHANGES_EMPTY))
                 .font(ty::base(400.0))
-                .color(t.text_secondary),
+                .color(t.text_secondary)
+                .wrap(),
         );
     }
     col()
@@ -256,7 +259,7 @@ pub fn changes(s: &App, t: &Theme) -> El {
         .child(feed)
 }
 
-fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
+fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry, phone: bool) -> El {
     let tr = s.tr();
     let d = describe(tr, t, &entry.event);
     let lesson = entry.event.lesson();
@@ -314,14 +317,25 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
         } else {
             t.text_secondary
         }));
-    let body = col().grow(1.0).min_w(0.0).gap(2.0).child(heading).child(
-        // Wraps rather than truncating, so a long note stays readable at a larger text size.
-        text(d.detail)
-            .font(ty::sm(400.0))
-            .color(t.text_secondary)
-            .wrap(),
-    );
     let stamp_text = text(stamp).font(ty::xs(500.0)).color(t.text_secondary);
+    let (stamp_below, stamp_beside) = if phone {
+        (Some(stamp_text), None)
+    } else {
+        (None, Some(stamp_text))
+    };
+    let body = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(heading.flex_wrap())
+        .child(
+            // Wraps rather than truncating, so a long note stays readable at a larger text size.
+            text(d.detail)
+                .font(ty::sm(400.0))
+                .color(t.text_secondary)
+                .wrap(),
+        )
+        .children(stamp_below);
 
     let mut card = row()
         .key(format!("change/{index}"))
@@ -354,5 +368,5 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry) -> El {
             .hover_fill(t.bg_surface)
             .press_fill(t.bg_elevated);
     }
-    card.child(chip).child(body).child(stamp_text)
+    card.child(chip).child(body).children(stamp_beside)
 }

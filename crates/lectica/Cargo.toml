@@ -1,6 +1,6 @@
 [package]
 name = "lectica"
-description = "Unofficial, local-first Studica desktop client."
+description = "Unofficial, local-first Studica client for desktop and Android."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,6 +27,14 @@ rune-i18n = { workspace = true }
 rune-notify = { workspace = true }
 rand = { workspace = true }
 tempfile = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { workspace = true }
+keyring-core = { workspace = true }
+android-native-keyring-store = { workspace = true }
+robius-authentication = { workspace = true }
+# Only the debug self-test calls it directly; the API crates already link it.
+reqwest = { workspace = true }
 
 [build-dependencies]
 serde_json = { workspace = true }

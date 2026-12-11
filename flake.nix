@@ -32,6 +32,40 @@
 
       forAllSystems = f: lib.genAttrs systems (system: f (mkPkgs system));
 
+      # The Android SDK is unfree and needs its licence accepted, so it gets its own
+      # package set; the default shell and the Linux package stay free.
+      mkAndroidPkgs =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
+          config = {
+            allowUnfree = true;
+            android_sdk.accept_license = true;
+          };
+        };
+
+      # Android ABIs the app is built for: x86_64 for the emulator, arm64-v8a for phones.
+      androidRustTargets = [
+        "x86_64-linux-android"
+        "aarch64-linux-android"
+      ];
+
+      # SDK platform, build-tools (aapt2, d8, zipalign, apksigner), NDK, emulator and an
+      # x86_64 system image, matching what `scripts/android.sh` and Rune's Android host
+      # expect (minSdk 26, targetSdk 35).
+      androidSdk =
+        pkgs:
+        (pkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ "35" ];
+          buildToolsVersions = [ "35.0.0" ];
+          includeNDK = true;
+          includeEmulator = true;
+          includeSystemImages = true;
+          systemImageTypes = [ "google_apis" ];
+          abiVersions = [ "x86_64" ];
+        }).androidsdk;
+
       # The repository pins its toolchain in `rust-toolchain.toml` (channel plus the
       # clippy/rustfmt components). Reading that file instead of naming a version here
       # keeps `nix develop` and the package on exactly the toolchain `cargo` uses on
@@ -94,6 +128,33 @@
             export XDG_DATA_DIRS=${pkgs.mesa}/share''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}
           '';
         };
+
+        # `nix develop .#android`: the Android SDK, NDK, emulator, JDK and Kotlin, plus the
+        # pinned Rust toolchain with the Android targets. See `docs/ANDROID.md`.
+        android =
+          let
+            apkgs = mkAndroidPkgs pkgs.stdenv.hostPlatform.system;
+            sdk = androidSdk apkgs;
+            sdkRoot = "${sdk}/libexec/android-sdk";
+          in
+          apkgs.mkShell {
+            name = "lectica-android";
+            packages = [
+              ((toolchain apkgs).override { targets = androidRustTargets; })
+              sdk
+              apkgs.jdk17
+              apkgs.kotlin
+              apkgs.python3
+              apkgs.zip
+            ];
+            env = {
+              ANDROID_HOME = sdkRoot;
+              ANDROID_SDK_ROOT = sdkRoot;
+              ANDROID_NDK_LATEST_HOME = "${sdkRoot}/ndk-bundle";
+              JAVA_HOME = "${apkgs.jdk17}";
+              RUST_BACKTRACE = "1";
+            };
+          };
       });
 
       packages = forAllSystems (

@@ -5,6 +5,7 @@ members = [
     "crates/studica-api",
     "crates/studica-core",
     "crates/lectica",
+    "crates/lectica-android",
     "tools/fake-studica",
     "tools/mitid-pp-probe",
 ]
@@ -29,6 +30,7 @@ repository = "https://github.com/O-Blocken/lectica"
 mitid-auth = { path = "crates/mitid-auth" }
 studica-api = { path = "crates/studica-api" }
 studica-core = { path = "crates/studica-core" }
+lectica = { path = "crates/lectica" }
 
 # Shared.
 thiserror = "2.0"
@@ -80,6 +82,16 @@ tower = "0.5"
 directories = "6.0"
 toml = "1.2"
 tempfile = "3.27"
+# lectica on Android only (see docs/ANDROID.md). `jni` is the version
+# `rustls-platform-verifier` uses, so its JVM singleton is shared; `keyring-core` +
+# `android-native-keyring-store` are the Keystore-backed credential store Rune lacks on
+# Android, `robius-authentication` drives BiometricPrompt.
+jni = "0.22"
+ndk-context = "0.1"
+keyring-core = "1.1"
+android-native-keyring-store = "2.0"
+robius-authentication = "0.3.1"
+rustls-platform-verifier = "0.7"
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
 rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "e50348f786894b39de972d4ec764f1bd98213831" }
 # Rune is pre-release: pinned to one `dev` revision. Every Rune line here and in

@@ -62,7 +62,7 @@ Turn **Pause notifications** on in Settings, or choose **Pause Notifications** f
 
 ### Language
 
-The interface is available in English and Danish. Under **Language** in Settings, choose **System** to follow your device language, or **English** or **Dansk** to fix it. The change applies immediately. The MitID sign-in screens are English only for now.
+The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.
 
 ### Troubleshooting
 
@@ -133,7 +133,7 @@ Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt n
 
 ### Sprog
 
-Grænsefladen findes på dansk og engelsk. Vælg **System** under **Sprog** i Indstillinger for at følge computerens sprog, eller vælg **Dansk** eller **English** for at fastlåse sproget. Ændringen slår igennem med det samme. Login-skærmene til MitID er indtil videre kun på engelsk.
+Grænsefladen findes på dansk, engelsk, arabisk, ukrainsk, tyrkisk, polsk, somali, urdu og persisk. Vælg **System** under **Sprog** i Indstillinger for at følge computerens sprog, eller vælg et sprog (hvert står på sit eget sprog) for at fastlåse det. Arabisk, urdu og persisk vises fra højre mod venstre. Ændringen slår igennem med det samme. Login-skærmene til MitID er indtil videre kun på engelsk.
 
 ### Fejlfinding
 

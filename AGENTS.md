@@ -6,12 +6,13 @@ Instructions for AI coding agents working on **Lectica** — an unofficial, loca
 
 **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the source of truth for the project's current state.** It describes the structure and contents of the repository well enough that you do not need to read the rest of the project to orient yourself. Read it first, and trust it. Its accuracy depends on every agent keeping it up to date (see Git Workflow).
 
-Lectica is a Cargo workspace with four strictly separated crates:
+Lectica is a Cargo workspace with four strictly separated crates, plus the thin Android wrapper `crates/lectica-android`:
 
 - `crates/mitid-auth` — Pure-HTTP MitID (4096-bit SRP-6a + alternating QR frame stream) and Unilogin broker handshake. Zero UI dependencies.
 - `crates/studica-api` — Async `reqwest` HTTP client and typed Studica DTOs. **MIT licensed.** Zero UI or database dependencies; must remain standalone and testable against offline JSON fixtures.
 - `crates/studica-core` — Local SQLite cache (`rusqlite`), deterministic schedule diff engine, notification coalescing, and adaptive background poller.
-- `crates/lectica` — Desktop binary using [Rune](https://github.com/anomalyco/rune) (native GPU UI with software renderer fallback) plus OS plumbing through Rune's built-in tray, credentials, login-item and single-instance APIs and `rune-notify` for toasts (they integrate with Rune's event loop; do not add `tray-icon`, `notify-rust`, `keyring` or `auto-launch`).
+- `crates/lectica` — Desktop binary and Android library using [Rune](https://github.com/anomalyco/rune) (native GPU UI with software renderer fallback) plus OS plumbing through Rune's built-in tray, credentials, login-item and single-instance APIs and `rune-notify` for toasts (they integrate with Rune's event loop; do not add `tray-icon`, `notify-rust`, `keyring` or `auto-launch`). Rune has no Android credential store or notifications: on Android only, `TokenStore` uses `android-native-keyring-store` (Android Keystore) and notifications go through the Kotlin host. See [`docs/ANDROID.md`](docs/ANDROID.md).
+- `crates/lectica-android` — The `cdylib` the Android APK loads: JNI entry points and the Gradle-free Kotlin host. It is the only crate allowed `unsafe` (JNI exports only, each with a `SAFETY` comment). Build it with `nix develop .#android -c scripts/android.sh build`.
 
 ## Non-Negotiable Constraints
 
@@ -25,7 +26,7 @@ Lectica is a Cargo workspace with four strictly separated crates:
    - Never log, print, or persist raw session tokens, cookies, CPR numbers, or real student names.
    - Never commit `*.har`, `*.db`, `.env`, or unsanitized API responses. All files in `fixtures/` must be anonymized.
    - Keep raw HAR captures outside the repository. Run them through `scripts/har_tool.py sanitize` before working from them, and make fixtures with `scripts/har_tool.py fixture`.
-   - Tokens must only be stored via the OS credential store (Rune's credentials API, wrapped by `TokenStore` in `crates/lectica/src/platform/keyring.rs`).
+   - Tokens must only be stored via the OS credential store (Rune's credentials API, or the Android Keystore on Android, both wrapped by `TokenStore` in `crates/lectica/src/platform/keyring.rs`).
 5. **Licensing:** Keep `studica-api` compatible with **MIT** (`crates/studica-api/LICENSE`). Do not pull GPL-licensed crates into `studica-api`.
 
 ## Build, Test & Verification Commands
@@ -45,6 +46,12 @@ python -I -m unittest discover -s scripts/tests
 # Lint and format
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
+```
+
+After changes to `crates/lectica` or `crates/lectica-android`, also lint the Android build:
+
+```bash
+nix develop .#android -c scripts/android.sh clippy
 ```
 
 ### UI Verification (Rune)

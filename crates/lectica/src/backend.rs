@@ -14,6 +14,7 @@ use crate::real::{
 };
 use crate::settings::{self, Settings, SharedSettings};
 use crate::ui::login_flow::LoginError;
+#[cfg(not(target_os = "android"))]
 use directories::ProjectDirs;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -96,6 +97,30 @@ pub struct AppPaths {
 
 impl AppPaths {
     pub fn discover() -> io::Result<Self> {
+        // Android: everything lives in the app-private files directory the activity handed over.
+        #[cfg(target_os = "android")]
+        {
+            let dir = crate::android::files_dir()
+                .ok_or_else(|| io::Error::other("the app files directory is unavailable"))?;
+            Ok(Self::in_dir(dir, dir))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Self::discover_desktop()
+        }
+    }
+
+    fn in_dir(data_dir: &Path, config_dir: &Path) -> Self {
+        Self {
+            cache_db: data_dir.join("cache.db"),
+            demo_cache_db: data_dir.join("cache-demo.db"),
+            settings_toml: config_dir.join("settings.toml"),
+            signed_out_marker: data_dir.join("signed-out"),
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn discover_desktop() -> io::Result<Self> {
         let project = ProjectDirs::from("", "", "lectica")
             .ok_or_else(|| io::Error::other("the OS data directory is unavailable"))?;
         #[cfg(target_os = "windows")]
@@ -106,13 +131,7 @@ impl AppPaths {
         };
         #[cfg(not(target_os = "windows"))]
         let config_dir = project.config_dir().to_path_buf();
-        let data_dir = project.data_local_dir();
-        Ok(Self {
-            cache_db: data_dir.join("cache.db"),
-            demo_cache_db: data_dir.join("cache-demo.db"),
-            settings_toml: config_dir.join("settings.toml"),
-            signed_out_marker: data_dir.join("signed-out"),
-        })
+        Ok(Self::in_dir(project.data_local_dir(), &config_dir))
     }
 
     pub fn cache_path(&self, demo_mode: bool) -> &Path {
@@ -187,6 +206,7 @@ pub enum BackendCommand {
     /// artefact (assignments, homework, absence, grades, lesson homework markers) go; the
     /// schedule keeps syncing.
     MicrosoftSignOut,
+    #[cfg_attr(target_os = "android", allow(dead_code))] // tray-only; Android has no tray
     SetNotificationsPaused(bool),
     SettingsChanged(Settings),
     MarkSeen(Vec<i64>),
@@ -501,6 +521,54 @@ where
                 runtime.block_on(worker.run(wake));
             })
             .map(|_detached| ())
+    }
+}
+
+/// What one [`PendingBackend::sync_once`] run produced.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Debug, Default)]
+pub struct SyncOnce {
+    /// The structured schedule notifications to show.
+    pub notifications: Vec<Notification>,
+    /// The sync found the session expired (it was active when the run started).
+    pub session_expired: bool,
+    /// There is nothing to sync: signed out, already expired, or no school chosen yet.
+    pub inactive: bool,
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl<S> PendingBackend<S>
+where
+    S: ScheduleSource + Send + 'static,
+{
+    /// Runs one schedule sync on the calling thread and returns what it reported, without a UI
+    /// or timers: the Android background job. The cache, session refresh, diffing and change log
+    /// are the same as the UI's backend; nothing is published anywhere else.
+    pub fn sync_once(self, mut connection: BackendConnection) -> io::Result<SyncOnce> {
+        let mut outcome = SyncOnce::default();
+        if self.startup_session != Session::Active {
+            outcome.inactive = true;
+            return Ok(outcome);
+        }
+        let mut worker = self.worker;
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(worker.sync(false));
+        drop(worker);
+        while let Ok(event) = connection.try_event() {
+            match event {
+                BackendEvent::Notifications(notifications) => {
+                    outcome.notifications.extend(notifications);
+                }
+                BackendEvent::SessionExpired => outcome.session_expired = true,
+                BackendEvent::SignedOut | BackendEvent::SchoolSelection { .. } => {
+                    outcome.inactive = true;
+                }
+                _ => {}
+            }
+        }
+        Ok(outcome)
     }
 }
 

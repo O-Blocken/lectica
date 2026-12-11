@@ -39,6 +39,26 @@ pub enum Glyph {
 }
 
 impl Glyph {
+    /// The drawing mirrored left to right, for icons that point along the reading direction
+    /// (previous/next, the sidebar's collapse, "opens elsewhere"); `None` for the rest, which
+    /// keep their drawing in a right-to-left layout.
+    fn mirrored_path(self) -> Option<&'static str> {
+        Some(match self {
+            Glyph::ChevronLeft => Glyph::ChevronRight.path(),
+            Glyph::ChevronRight => Glyph::ChevronLeft.path(),
+            Glyph::SidebarCollapse => {
+                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M15 3v18 M8 15l3-3-3-3"
+            }
+            Glyph::SidebarExpand => {
+                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M15 3v18 M10 9l-3 3 3 3"
+            }
+            Glyph::ExternalLink => {
+                "M6 13v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-6 M9 3H3v6 M14 14L3 3"
+            }
+            _ => return None,
+        })
+    }
+
     fn path(self) -> &'static str {
         match self {
             Glyph::Calendar => {
@@ -107,12 +127,28 @@ impl Glyph {
 /// A decorative glyph (screen readers skip it; give the *control* the label).
 pub fn glyph(g: Glyph, size: f32, color: Color) -> El {
     let stroke = (size / 24.0 * 1.9).max(1.2);
+    let path = if RTL.get() {
+        g.mirrored_path().unwrap_or(g.path())
+    } else {
+        g.path()
+    };
     canvas(
         Shape::new()
-            .stroke_svg(g.path(), stroke, LineCap::Round, color)
+            .stroke_svg(path, stroke, LineCap::Round, color)
             .view_box(24.0, 24.0),
     )
     .size(size, size)
+}
+
+thread_local! {
+    /// Whether the view being built lays out right to left. Rune mirrors layout but not a
+    /// vector drawing, so [`glyph`] picks the mirrored drawing of a directional icon itself.
+    static RTL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets the direction [`glyph`] draws for, at the start of each view build (`ui::view`).
+pub fn set_rtl(rtl: bool) {
+    RTL.set(rtl);
 }
 
 /// A filled dot.
