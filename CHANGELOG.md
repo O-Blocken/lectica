@@ -49,6 +49,10 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Fixed
 
+- Right-to-left languages: the calendar's arrow keys follow the mirrored grid, the period buttons name the arrow that really steps them, and the MitID sign-in screens stay left to right while the lock screen still mirrors.
+- Light-mode sign-in: the username field's border and placeholder meet their promised contrast, and the QR tile has an edge instead of sitting white on white.
+- The phone calendar sheet is height-capped and scrolls its grid, so its month header stays on screen in landscape windows and at larger text sizes.
+- Command palette: opening it replaces the lesson detail and the calendar (one dialog at a time), it closes on sign-in, sign-out and expiry, choosing Settings returns to the view it was opened from, the card keeps its field and footer on screen in short and zoomed windows, and its result list is built once per open instead of rebuilt every frame.
 - `Lectica.exe` now carries the application icon (Explorer, taskbar, Alt+Tab and the window title bar) and a version resource with the product name and file version.
 - Absence what-if: the lesson chips are one Tab stop (arrows move between them, Space or Enter toggles), only lessons that have not started can be marked, and per-subject estimates show even when no total can be derived; the total follows Studica's reported total absence hours when present.
 - Grades what-if: the subject picker matches the projection's subject grouping, "Add grade" is disabled with a reason at the twelve-grade cap or without a subject, and the change figure is rounded like the figures shown.
