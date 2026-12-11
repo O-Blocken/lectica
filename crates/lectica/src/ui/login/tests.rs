@@ -2,7 +2,7 @@
 //! field and on the buttons, focus placement, Tab order), names and roles, the QR on whole device
 //! pixels, reduced motion, and the demo strip staying in demo mode.
 
-use super::parts::{Metrics, field_border};
+use super::parts::{Metrics, field_border, placeholder_alpha};
 use super::strings;
 use crate::app::{self, App, LoginStep, Screen};
 use crate::scenes;
@@ -228,15 +228,49 @@ fn a_big_window_gets_a_bigger_card_and_code() {
 
 #[test]
 fn the_username_field_reads_as_an_input() {
-    let t = Theme::dark();
-    let r = contrast(field_border(&t), t.bg_surface);
-    assert!(r >= 3.0, "field border against the card: {r:.2}:1");
-    let r = contrast(field_border(&t), t.bg_base);
-    assert!(r >= 3.0, "field border against its own fill: {r:.2}:1");
+    for t in [Theme::dark(), Theme::light()] {
+        let mode = t.mode;
+        let r = contrast(field_border(&t), t.bg_surface);
+        assert!(r >= 3.0, "{mode:?} field border against the card: {r:.2}:1");
+        let r = contrast(field_border(&t), t.bg_base);
+        assert!(
+            r >= 3.0,
+            "{mode:?} field border against its own fill: {r:.2}:1"
+        );
+        // The placeholder is text: 4.5:1 on the field's fill once its alpha is applied.
+        let shown = t.bg_base.mix(t.text_secondary, placeholder_alpha(&t));
+        let r = contrast(shown, t.bg_base);
+        assert!(r >= 4.5, "{mode:?} placeholder against the field: {r:.2}:1");
+    }
     // And it is as tall as the button under it, so the pair looks like one unit.
     let rt = rt_for(scenes::login_real_username);
     let height = |key| element(&rt, key).map(|e| e.rect[3]);
     assert_eq!(height("login/username"), height("login/continue"));
+}
+
+#[test]
+fn the_white_qr_tile_has_an_edge_on_the_white_light_card() {
+    let t = Theme::light();
+    let rt = rt_for(scenes::login_qr_light);
+    let tile = element(&rt, "login/qr").map(|e| e.rect);
+    let edge = element(&rt, "login/qr/edge");
+    assert_eq!(
+        edge.as_ref().and_then(|e| e.border_color),
+        Some(t.border_subtle),
+        "light: hairline around the tile"
+    );
+    assert_eq!(
+        edge.map(|e| e.rect),
+        tile,
+        "the hairline sits on the tile's own edge, above the code"
+    );
+    // On the dark card the tile needs no edge: the overlay draws nothing.
+    let dark =
+        element(&rt_for(scenes::login_real_qr), "login/qr/edge").and_then(|e| e.border_color);
+    assert!(
+        dark.is_none_or(|c| c == rune::Color::TRANSPARENT),
+        "dark: {dark:?}"
+    );
 }
 
 #[test]

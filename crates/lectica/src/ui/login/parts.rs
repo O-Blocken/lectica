@@ -5,7 +5,7 @@
 
 use super::strings;
 use crate::ui::login_flow::SizeClass;
-use crate::ui::theme::{Theme, radius, space};
+use crate::ui::theme::{Theme, ThemeMode, radius, space};
 use crate::ui::widgets::{ButtonKind, Glyph, button, glyph};
 use rune::tok::TextStyle;
 use rune::{Align, Beat, Color, El, LoopSpec, Sequence, col, el, row, text};
@@ -217,10 +217,29 @@ pub fn secondary(t: &Theme, m: &Metrics, key: &str, label: &str) -> El {
         .border(1.0, t.border_subtle.mix(t.text_secondary, 0.35))
 }
 
-/// The border of a text field: clearly visible against the card (3:1 or better), brighter on
-/// hover, accent while focused.
+/// The border of a text field: clearly visible against the card (3:1 or better in both modes),
+/// brighter on hover, accent while focused. The light card is white, so its border needs a much
+/// larger share of the secondary ink than the dark card's.
 pub fn field_border(t: &Theme) -> Color {
-    t.bg_surface.mix(t.text_secondary, 0.5)
+    let share = match t.mode {
+        ThemeMode::Dark => 0.5,
+        ThemeMode::Light => 0.85,
+    };
+    t.bg_surface.mix(t.text_secondary, share)
+}
+
+/// The placeholder ink of a text field: the secondary ink, softened so it reads as a hint but
+/// still 4.5:1 against the field's fill in both modes.
+pub fn placeholder_ink(t: &Theme) -> Color {
+    t.text_secondary.alpha(placeholder_alpha(t))
+}
+
+/// How much of the secondary ink a placeholder keeps (the rest shows the field's fill).
+pub fn placeholder_alpha(t: &Theme) -> f32 {
+    match t.mode {
+        ThemeMode::Dark => 0.8,
+        ThemeMode::Light => 0.95,
+    }
 }
 
 /// Text colour for the short reassurances: between secondary and primary, easy to read.

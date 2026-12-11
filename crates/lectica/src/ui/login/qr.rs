@@ -5,7 +5,7 @@
 use super::parts::Metrics;
 use super::strings;
 use crate::ui::login_flow::Login;
-use crate::ui::theme::{Theme, space};
+use crate::ui::theme::{Theme, ThemeMode, space};
 use mitid_auth::qr::QrFrame;
 use rune::{Align, El, Live, Shape, canvas, col, el, row, text};
 
@@ -67,6 +67,22 @@ fn qr_tile(l: &Login, t: &Theme, m: &Metrics, a: &QrFrame, b: &QrFrame) -> El {
         .fill(t.qr_paper)
         .child(frame("login/qr/a", a, &l.qr.live[0]))
         .child(frame("login/qr/b", b, &l.qr.live[1]))
+        .child(tile_edge(t))
+}
+
+/// The tile's edge: the paper is white and so is the light card, so the tile gets a hairline
+/// there, drawn above the code (the frames paint over their parent's own border). On the dark
+/// card the white tile stands out on its own and needs none.
+fn tile_edge(t: &Theme) -> El {
+    let edge = el()
+        .key("login/qr/edge")
+        .a11y_hidden()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(TILE_RADIUS);
+    match t.mode {
+        ThemeMode::Light => edge.border(1.0, t.border_subtle),
+        ThemeMode::Dark => edge,
+    }
 }
 
 /// Which of the code's two images is on screen: two segments, the current one filled, and a

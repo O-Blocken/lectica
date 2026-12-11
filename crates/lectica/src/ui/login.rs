@@ -18,8 +18,8 @@ use super::widgets::{Glyph, glyph};
 use crate::app::{App, LoginStep};
 use mitid_auth::AppChallenge;
 use parts::{
-    Metrics, brand, card, field_border, header, icon_tile, note, note_ink, primary, rule_line,
-    secondary, subtitle, title, waiting,
+    Metrics, brand, card, field_border, header, icon_tile, note, note_ink, placeholder_ink,
+    primary, rule_line, secondary, subtitle, title, waiting,
 };
 use rune::{Align, El, ScrollSpec, Tx, col, el, row, text, text_input};
 use std::time::Duration;
@@ -116,7 +116,7 @@ fn username_card(s: &App, t: &Theme, m: &Metrics, error: Option<LoginError>) -> 
                 kick(tx);
             }
         })
-        .placeholder(strings::USERNAME_PLACEHOLDER, t.text_secondary.alpha(0.8))
+        .placeholder(strings::USERNAME_PLACEHOLDER, placeholder_ink(t))
         .caret_color(t.accent_primary)
         .color(t.text_primary)
         .h(m.control_h)
