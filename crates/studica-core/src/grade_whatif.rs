@@ -170,6 +170,9 @@ pub enum Need {
     /// Even all 12 would not reach the target.
     Unreachable,
     /// The target is not a number, `count` is zero, or `weight` is not positive and finite.
+    /// Unreachable from Lectica's calculator, which clamps the target to the scale, keeps
+    /// `count` at one or more and passes weight `1.0`; the variant exists for callers that
+    /// pass their own parameters.
     Invalid,
 }
 
