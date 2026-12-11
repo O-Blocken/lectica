@@ -254,3 +254,159 @@ fn the_calculator_fits_a_phone() {
         }
     }
 }
+
+// --- the grade calculator ---------------------------------------------------------------------
+
+fn gw() -> Runtime<App> {
+    runtime_sized(scenes::absence, (1100.0, 4200.0))
+}
+
+#[test]
+fn the_grade_calculator_shows_the_current_average_and_says_it_is_unweighted() {
+    let rt = gw();
+    assert!(has(&rt, "grades/whatif"));
+    assert!(has(&rt, "grades/whatif/hint"));
+    assert!(!has(&rt, "grades/whatif/with"));
+    assert_eq!(text_of(&rt, "grades/whatif/now"), "7.9");
+    assert!(
+        text_of(&rt, "grades/whatif/intro").contains("Studica sends no weights"),
+        "unweighted is stated"
+    );
+    assert!(text_of(&rt, "grades/whatif/basis").contains("grades on the 7-step scale"));
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Estimate"))
+    );
+    assert!(has(&rt, "grades/whatif/subject-row/0"));
+    assert!(has(&rt, "grades/whatif/added-none"));
+}
+
+#[test]
+fn adding_and_removing_grades_updates_the_polite_status_live() {
+    let mut rt = gw();
+    click(&mut rt, "grades/whatif/value/12");
+    click(&mut rt, "grades/whatif/add");
+    assert_eq!(rt.state.grade_whatif.added.len(), 1);
+    assert_eq!(rt.state.grade_whatif.added[0].1, 12);
+    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.3");
+    click(&mut rt, "grades/whatif/subject/2");
+    click(&mut rt, "grades/whatif/value/-3");
+    click(&mut rt, "grades/whatif/add");
+    assert_eq!(rt.state.grade_whatif.added.len(), 2);
+    assert_eq!(text_of(&rt, "grades/whatif/with"), "7.3");
+    let t = rt.accessibility_json();
+    let status = node(&t, "grades/whatif/overall");
+    assert_eq!(role(status), "status");
+    assert!(name(status).contains("Now 7.9"), "{}", name(status));
+    assert!(
+        name(status).contains("Down 0.6 on your current average"),
+        "{}",
+        name(status)
+    );
+    click(&mut rt, "grades/whatif/remove/1");
+    assert_eq!(rt.state.grade_whatif.added.len(), 1);
+    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.3");
+    click(&mut rt, "grades/whatif/clear");
+    assert!(rt.state.grade_whatif.added.is_empty());
+    assert!(has(&rt, "grades/whatif/hint"));
+}
+
+#[test]
+fn each_added_grade_has_its_own_named_remove_button() {
+    let rt = runtime_sized(scenes::grades_whatif, (1100.0, 4200.0));
+    let t = rt.accessibility_json();
+    let button = node(&t, "grades/whatif/remove/0");
+    assert_eq!(role(button), "button");
+    assert_eq!(name(button), "Remove 12 in Matematik A");
+    assert_eq!(role(node(&t, "grades/whatif/added")), "list");
+}
+
+#[test]
+fn the_inverse_answers_reachable_unreachable_and_already_met() {
+    let mut rt = gw();
+    // Default target 8.0 with two more grades: reachable.
+    assert!(text_of(&rt, "grades/whatif/need").contains("average at least"));
+    let t = rt.accessibility_json();
+    assert_eq!(role(node(&t, "grades/whatif/need")), "status");
+    for _ in 0..4 {
+        click(&mut rt, "grades/whatif/target-up-1");
+    }
+    assert_eq!(text_of(&rt, "grades/whatif/target"), "12.0");
+    assert!(
+        text_of(&rt, "grades/whatif/need").starts_with("Not possible"),
+        "{}",
+        text_of(&rt, "grades/whatif/need")
+    );
+    for _ in 0..16 {
+        click(&mut rt, "grades/whatif/target-down-1");
+    }
+    assert_eq!(text_of(&rt, "grades/whatif/target"), "-3.0");
+    assert!(text_of(&rt, "grades/whatif/need").starts_with("It does not matter"));
+    click(&mut rt, "grades/whatif/count-up");
+    assert_eq!(text_of(&rt, "grades/whatif/count"), "3");
+}
+
+#[test]
+fn the_inverse_rounds_up_to_a_step_in_the_sentence() {
+    let mut rt = gw();
+    rt.update(|s, _| s.grade_whatif.target_tenths = 85);
+    rt.frame(0.0);
+    let need = text_of(&rt, "grades/whatif/need");
+    assert!(need.contains("Aim for"), "{need}");
+}
+
+#[test]
+fn the_hypothetical_grades_are_gone_after_leaving_the_view() {
+    let mut rt = runtime_sized(scenes::grades_whatif, (1100.0, 4200.0));
+    assert_eq!(rt.state.grade_whatif.added.len(), 3);
+    rt.update(|s, _| s.set_view(View::Schedule));
+    rt.update(|s, _| s.set_view(View::Absence));
+    assert!(rt.state.grade_whatif.added.is_empty());
+    rt.update(|s, _| {
+        s.grade_whatif.add("Dansk A".to_owned(), 7);
+        s.open_settings();
+        s.close_settings();
+    });
+    assert!(rt.state.grade_whatif.added.is_empty());
+}
+
+#[test]
+fn without_grades_there_is_no_calculator() {
+    let mut rt = gw();
+    rt.update(|s, _| s.grades.clear());
+    rt.frame(0.0);
+    assert!(!has(&rt, "grades/whatif"));
+}
+
+#[test]
+fn the_grade_calculator_mirrors_in_arabic_and_fits_a_phone() {
+    let rt = runtime_sized_in(
+        LanguagePref::Arabic,
+        scenes::grades_whatif,
+        (1100.0, 4200.0),
+    );
+    let results = element(&rt, "grades/whatif/results").map(|e| e.rect);
+    let builder = element(&rt, "grades/whatif/builder").map(|e| e.rect);
+    let (Some(r), Some(b)) = (results, builder) else {
+        panic!("calculator cards missing");
+    };
+    assert!(
+        r[0] < b[0],
+        "the results card sits left of the builder in RTL"
+    );
+    let phone = runtime_sized(scenes::phone_grades_whatif, (412.0, 4200.0));
+    for e in phone.elements() {
+        if e.key
+            .as_deref()
+            .is_some_and(|k| k.starts_with("grades/whatif/"))
+        {
+            assert!(
+                e.rect[0] >= -0.5 && e.rect[0] + e.rect[2] <= 412.5,
+                "{:?} {:?}",
+                e.key,
+                e.rect
+            );
+        }
+    }
+}
