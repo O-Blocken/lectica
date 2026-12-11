@@ -24,7 +24,9 @@ use rune::{Cx, Direction, El, col, el, row};
 use theme::Theme;
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
-    let rtl = i18n::is_rtl(s.tr());
+    // The MitID sign-in screens are English-only, so they stay left to right whatever the
+    // interface language; the lock screen and the app are localized and mirror.
+    let rtl = i18n::is_rtl(s.tr()) && (s.lock.locked || s.screen != Screen::Login);
     widgets::set_rtl(rtl);
     // The palette follows the Settings choice; `System` tracks the OS appearance live (on Android
     // that is the device's dark mode).
@@ -38,8 +40,8 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
             Screen::Main => main_view(s, &t, cx.window_size()),
         }
     };
-    // Arabic, Urdu and Persian mirror the whole page: the sidebar and tab order, alignment,
-    // padding and the directional icons. The safe-area insets around it stay physical.
+    // Arabic, Urdu and Persian mirror the whole localized page: the sidebar and tab order,
+    // alignment, padding and the directional icons. The safe-area insets around it stay physical.
     let page = page.dir(if rtl { Direction::Rtl } else { Direction::Ltr });
     safe_area(page, &t, cx)
 }

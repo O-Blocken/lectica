@@ -25,9 +25,9 @@ window
         radio-button "أسبوع" #mode/week [checked]
         radio-button "يوم" #mode/day [unchecked]
       group "تغيير الأسبوع" #topbar/period
-        button "الأسبوع السابق (Left)" #period/prev
+        button "الأسبوع السابق (السهم الأيمن)" #period/prev
         button "الانتقال إلى اليوم (T)" #period/today
-        button "الأسبوع التالي (Right)" #period/next
+        button "الأسبوع التالي (السهم الأيسر)" #period/next
         button "اختر أسبوع\u{64b}ا" #period/calendar [collapsed]
     main "الجدول"
       group #schedule

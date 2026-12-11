@@ -400,14 +400,18 @@ fn day_cell(s: &App, t: &Theme, date: Date, phone: bool) -> El {
 }
 
 /// The grid's keyboard: arrows, Home/End, Page Up/Down. Return and Space press the focused day
-/// as for any button; Escape belongs to the modal.
+/// as for any button; Escape belongs to the modal. Left and Right follow what is on screen: the
+/// grid mirrors in right-to-left languages, so there Left is the following day.
 fn grid_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.mods != Mods::default() {
         return false;
     }
+    let rtl = i18n::is_rtl(s.tr());
     match ev.key {
-        RKey::Left => s.picker.move_focus_days(-1),
-        RKey::Right => s.picker.move_focus_days(1),
+        RKey::Left | RKey::Right => {
+            let back = (ev.key == RKey::Left) != rtl;
+            s.picker.move_focus_days(if back { -1 } else { 1 });
+        }
         RKey::Up => s.picker.move_focus_days(-7),
         RKey::Down => s.picker.move_focus_days(7),
         RKey::Home => s.picker.focus_week_edge(false),
