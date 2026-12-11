@@ -9,3 +9,4 @@ Exec=lectica
 Icon=dk.lectica.app
 Terminal=false
 Categories=Education;
+StartupWMClass=dk.lectica.app

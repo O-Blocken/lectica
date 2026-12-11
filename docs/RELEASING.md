@@ -165,8 +165,8 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
 Check that `week.png` is a non-blank PNG of the demo week. The test needs a
 Vulkan driver, such as Mesa's software Vulkan driver. Also launch the image
 from a normal desktop session to check native integration. If testing FUSE
-mounting on Ubuntu 24.04, install `libfuse2t64` and omit
-`--appimage-extract-and-run`.
+mounting on Ubuntu 24.04, install `fuse3` (for `fusermount3`, required by
+`appimagetool`'s `type2-runtime`) and omit `--appimage-extract-and-run`.
 
 ### Offline desktop smoke test
 
@@ -177,8 +177,9 @@ an unlocked Secret Service provider in the same session. Disable external
 network access before launching the app and preserve local access to the
 display and session bus.
 
-1. Run `LECTICA_DEMO_CHANGES=1 cargo run -p lectica`. Check the tray icon in the
-   host and check the watcher on the session bus.
+1. Run `LECTICA_DEMO_CHANGES=1 cargo run -p lectica` (or launch the packaged
+   AppImage with `LECTICA_DEMO=1`). Check the tray icon in the host and check
+   the watcher on the session bus.
 
    ```bash
    busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
@@ -188,8 +189,10 @@ display and session bus.
 2. Leave notifications enabled and wait for demo schedule mutations. Confirm
    receipt from the notification daemon log.
 3. Close the first window to the tray and launch the app again with the same
-   demo setting. Confirm that the second process exits and the first process
-   reopens its window.
+   demo setting. Confirm that the second process exits, the first process
+   reopens its window with its previous size and position restored (the app
+   releases its GPU device while closed to the tray), and quitting from the
+   tray exits cleanly.
 4. Toggle **Start Lectica when I log in** in Settings. Confirm that the XDG autostart
    entry appears, inspect its `Exec` line, and confirm the entry is removed
    when toggled off. Repeat from the AppImage with FUSE enabled and check that `Exec` points
