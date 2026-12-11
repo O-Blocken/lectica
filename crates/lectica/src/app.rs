@@ -175,6 +175,65 @@ pub struct BrowsedWindow {
 /// How many navigated-to windows the app keeps in memory (the cache holds the rest).
 const BROWSED_KEPT: usize = 8;
 
+/// The "What if I get…" grade calculator's inputs. In memory only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GradeWhatIf {
+    /// Hypothetical grades as (subject, 7-step value), in the order they were added.
+    pub added: Vec<(String, i32)>,
+    /// The subject the next grade is added to; `None` means the first subject listed.
+    pub subject: Option<String>,
+    /// The 7-step value the next grade is added with.
+    pub value: i32,
+    /// Target average of the "what do I need" inverse, in tenths (`80` is 8.0).
+    pub target_tenths: i32,
+    /// How many more grades the inverse assumes.
+    pub count: u32,
+}
+
+impl GradeWhatIf {
+    /// The most hypothetical grades at once.
+    pub const MAX_ADDED: usize = 12;
+    /// The most grades the inverse can assume.
+    pub const MAX_COUNT: u32 = 12;
+
+    /// Moves the target by `tenths`, keeping it on the scale.
+    pub fn nudge_target(&mut self, tenths: i32) {
+        self.target_tenths = (self.target_tenths + tenths).clamp(-30, 120);
+    }
+
+    /// Changes the number of grades by `by`, within `1..=MAX_COUNT`.
+    pub fn nudge_count(&mut self, by: i32) {
+        let next = i64::from(self.count) + i64::from(by);
+        self.count = u32::try_from(next.clamp(1, i64::from(Self::MAX_COUNT))).unwrap_or(1);
+    }
+
+    /// Adds a hypothetical grade (ignored when the list is full).
+    pub fn add(&mut self, subject: String, value: i32) {
+        if self.added.len() < Self::MAX_ADDED {
+            self.added.push((subject, value));
+        }
+    }
+
+    /// Takes the `index`th hypothetical grade out again.
+    pub fn remove(&mut self, index: usize) {
+        if index < self.added.len() {
+            self.added.remove(index);
+        }
+    }
+}
+
+impl Default for GradeWhatIf {
+    fn default() -> Self {
+        Self {
+            added: Vec::new(),
+            subject: None,
+            value: 7,
+            target_tenths: 80,
+            count: 2,
+        }
+    }
+}
+
 pub struct App {
     pub screen: Screen,
     pub view: View,
@@ -225,6 +284,9 @@ pub struct App {
     /// Absence view: the coming lessons the student marked as missed in the "what if"
     /// calculator. Purely local and never stored: any navigation away from the view clears it.
     pub whatif_missed: BTreeSet<LessonId>,
+    /// Grades view: the hypothetical grades and picker state of the "What if I get…" calculator.
+    /// Purely local and never stored; cleared together with `whatif_missed`.
+    pub grade_whatif: GradeWhatIf,
     pub login: Login,
     pub settings: Settings,
     /// The message catalogs and the current locale. Owned per `App` so tests can render any
@@ -310,6 +372,7 @@ impl App {
             hide_done: false,
             assignments_done_expanded: false,
             whatif_missed: BTreeSet::new(),
+            grade_whatif: GradeWhatIf::default(),
             login: Login::new(),
             settings: Settings::default(),
             i18n: i18n::translator(),
@@ -407,7 +470,7 @@ impl App {
 
     pub fn set_view(&mut self, view: View) {
         if self.view != view {
-            self.whatif_missed.clear();
+            self.clear_whatif();
         }
         self.view = view;
         self.selected = None;
@@ -432,9 +495,15 @@ impl App {
             self.settings_from = self.view;
         }
         self.view = View::Settings;
-        self.whatif_missed.clear();
+        self.clear_whatif();
         self.selected = None;
         self.picker.close();
+    }
+
+    /// Forgets every "what if" input (marked lessons and hypothetical grades).
+    pub fn clear_whatif(&mut self) {
+        self.whatif_missed.clear();
+        self.grade_whatif = GradeWhatIf::default();
     }
 
     /// Marks a coming lesson as missed in the absence calculator, or takes the mark off.

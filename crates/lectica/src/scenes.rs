@@ -256,6 +256,17 @@ pub fn absence_whatif(s: &mut App) {
     }
 }
 
+/// The grade calculator with three hypothetical grades added: the new average, overall and per
+/// subject, beside the current one, and the answer to "what do I need?".
+pub fn grades_whatif(s: &mut App) {
+    absence(s);
+    for (subject, value) in [("Matematik A", 12), ("Fysik B", 10), ("Historie B", 7)] {
+        s.grade_whatif.add(subject.to_owned(), value);
+    }
+    s.grade_whatif.target_tenths = 85;
+    s.grade_whatif.count = 3;
+}
+
 /// Never connected to Microsoft and no exams published: explains why and offers to connect.
 pub fn absence_empty_disconnected(s: &mut App) {
     base(s);
@@ -503,6 +514,11 @@ pub fn phone_absence_whatif(s: &mut App) {
     s.phone = true;
 }
 
+pub fn phone_grades_whatif(s: &mut App) {
+    grades_whatif(s);
+    s.phone = true;
+}
+
 pub fn phone_absence(s: &mut App) {
     absence(s);
     s.phone = true;
@@ -551,6 +567,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("microsoft-connected", microsoft_connected),
     ("absence", absence),
     ("absence-whatif", absence_whatif),
+    ("grades-whatif", grades_whatif),
     ("absence-empty-disconnected", absence_empty_disconnected),
     ("absence-empty-connected", absence_empty_connected),
     ("absence-expired", absence_expired),
@@ -591,6 +608,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("phone-assignments", phone_assignments),
     ("phone-absence", phone_absence),
     ("phone-absence-whatif", phone_absence_whatif),
+    ("phone-grades-whatif", phone_grades_whatif),
     ("phone-settings", phone_settings),
     ("phone-detail", phone_detail),
 ];

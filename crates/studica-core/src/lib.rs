@@ -8,6 +8,7 @@ pub mod alerts;
 pub mod cache;
 pub mod calendar;
 pub mod diff;
+pub mod grade_whatif;
 pub mod html;
 pub mod model;
 pub mod notify;

@@ -16,6 +16,7 @@
 //! the next step, exactly like Assignments. All wording comes from the message catalogs.
 
 mod charts;
+mod grades_whatif;
 mod whatif;
 
 use super::schedule::Size;
@@ -539,7 +540,11 @@ pub fn absence(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32, phone: bo
                     &m,
                 ))
             } else {
-                page.child(grades_section(s, t, &m))
+                let page = page.child(grades_section(s, t, &m));
+                match grades_whatif::section(s, t, &m) {
+                    Some(section) => page.child(section),
+                    None => page,
+                }
             }
         }
     };
