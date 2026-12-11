@@ -153,7 +153,9 @@ build elsewhere with `--dist`):
 
 - `lectica-<version>-windows-<arch>-setup.exe` — per-user installer. Silent install and
   uninstall for smoke tests: `Lectica-Setup.exe /S` (add `/D=<dir>` to install to another
-  directory; no quotes, last argument). Close Lectica before installing over it.
+  directory; no quotes, last argument). Close Lectica before installing over it. The
+  installer copies `lectica.ico` alongside `Lectica.exe` and uses it for the app's
+  shortcuts and Windows Settings entry.
 - `lectica-<version>-windows-<arch>-portable.zip` — `Lectica/` folder with `Lectica.exe`,
   `LICENSE`, `README.md`. No installer, no shortcuts; the app still stores its data under
   `%LOCALAPPDATA%\lectica\` (there is no portable-mode data directory yet).

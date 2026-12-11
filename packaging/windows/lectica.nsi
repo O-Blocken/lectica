@@ -83,20 +83,21 @@ Section "Lectica" SEC_MAIN
   SetOverwrite on
   ; Cargo emits `lectica.exe`; install it as `Lectica.exe`.
   File /oname=Lectica.exe "${LECTICA_EXE}"
+  File /oname=lectica.ico "${LECTICA_ICO}"
   File "${LECTICA_LICENSE}"
   File "${LECTICA_README}"
   WriteUninstaller "$INSTDIR\Uninstall Lectica.exe"
 
-  ; Start Menu shortcuts (per-user).
+  ; Use the packaged icon even when Lectica.exe has no embedded icon resource.
   CreateDirectory "$SMPROGRAMS\Lectica"
-  CreateShortCut "$SMPROGRAMS\Lectica\Lectica.lnk" "$INSTDIR\Lectica.exe"
+  CreateShortCut "$SMPROGRAMS\Lectica\Lectica.lnk" "$INSTDIR\Lectica.exe" "" "$INSTDIR\lectica.ico" 0
   CreateShortCut "$SMPROGRAMS\Lectica\Uninstall Lectica.lnk" "$INSTDIR\Uninstall Lectica.exe"
 
   ; HKCU uninstall entry (Settings > Apps). No HKLM, no Run key: the installer never
   ; registers autostart - that stays opt-in in the app's settings.
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "DisplayName" "Lectica"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "DisplayVersion" "${LECTICA_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "DisplayIcon" "$INSTDIR\Lectica.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "DisplayIcon" "$INSTDIR\lectica.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "Publisher" "Lectica contributors"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lectica" "UninstallString" '"$INSTDIR\Uninstall Lectica.exe"'
@@ -110,11 +111,12 @@ Section "Lectica" SEC_MAIN
 SectionEnd
 
 Section /o "Desktop shortcut" SEC_DESKTOP
-  CreateShortCut "$DESKTOP\Lectica.lnk" "$INSTDIR\Lectica.exe"
+  CreateShortCut "$DESKTOP\Lectica.lnk" "$INSTDIR\Lectica.exe" "" "$INSTDIR\lectica.ico" 0
 SectionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\Lectica.exe"
+  Delete "$INSTDIR\lectica.ico"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall Lectica.exe"
