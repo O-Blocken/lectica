@@ -13,7 +13,7 @@ use crate::app::{App, Mode, View};
 use crate::i18n::{self, k};
 use crate::settings::LanguagePref;
 use crate::timeline;
-use crate::ui::assignments::{Filter, due_line};
+use crate::ui::assignments::due_line;
 use jiff::civil::Date;
 use rune::{TextEdit, Tx};
 use studica_core::model::{AssignmentId, HomeworkId, LessonId};
@@ -46,8 +46,8 @@ pub enum Target {
     },
     Assignment(AssignmentId),
     Homework(HomeworkId, Option<LessonId>),
-    /// Grades and exams both live in Absence & grades.
-    Absence,
+    /// Grades and the upcoming tests and exams both live in the Grades view.
+    Grades,
     SyncNow,
     Today,
     SetMode(Mode),
@@ -430,7 +430,7 @@ pub fn entries(app: &App) -> Vec<Entry> {
             .iter()
             .filter(|g| g.subject == subject && !g.grade_label.is_empty())
             .max_by_key(|g| g.given_at);
-        let mut entry = Entry::new(Kind::Grade, subject.to_owned(), Target::Absence);
+        let mut entry = Entry::new(Kind::Grade, subject.to_owned(), Target::Grades);
         if let Some(grade) = latest {
             entry.detail = i18n::fmt(
                 tr,
@@ -444,7 +444,7 @@ pub fn entries(app: &App) -> Vec<Entry> {
         if exam.subject.is_empty() {
             continue;
         }
-        let mut entry = Entry::new(Kind::Exam, exam.subject.clone(), Target::Absence);
+        let mut entry = Entry::new(Kind::Exam, exam.subject.clone(), Target::Grades);
         if let Some((first, _)) = exam.span() {
             entry.detail = i18n::fmt(
                 tr,
@@ -529,15 +529,13 @@ impl App {
             }
             Target::Assignment(id) => {
                 self.set_view(View::Assignments);
-                self.assignment_filter = Filter::All;
                 self.hide_done = false;
                 let key = format!("assignment/{}", id.0);
                 tx.scroll_into_view(key.clone());
                 tx.focus_when_shown(key, true);
             }
             Target::Homework(id, lesson) => {
-                self.set_view(View::Assignments);
-                self.assignment_filter = Filter::All;
+                self.set_view(View::Homework);
                 self.hide_done = false;
                 match lesson {
                     Some(lesson) => self.select(lesson.clone()),
@@ -548,7 +546,7 @@ impl App {
                     }
                 }
             }
-            Target::Absence => self.set_view(View::Absence),
+            Target::Grades => self.set_view(View::Grades),
             Target::SyncNow => self.request_sync(),
             Target::Today => {
                 self.set_view(View::Schedule);
@@ -580,7 +578,7 @@ mod tests {
             keywords: keywords.iter().map(|k| (*k).to_owned()).collect(),
             hint: String::new(),
             suggested: false,
-            target: Target::Absence,
+            target: Target::Grades,
         }
     }
 

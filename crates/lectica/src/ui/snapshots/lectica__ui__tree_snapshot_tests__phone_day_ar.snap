@@ -38,9 +38,9 @@ window
                 label "الواجب المنزلي"
               button "Idræt C, الأربعاء، 13:55 إلى 15:25, القاعة Hal 1, المعلم PQR" #lesson/demo-2-3
     navigation "الأقسام الرئيسية" #tabbar
+      link "لوحة المعلومات" #tab/nav/dashboard
       link "الجدول" #tab/nav/schedule
       link "الواجبات" #tab/nav/assignments
-      link "التغييرات، 4 عالية الأهمية" #tab/nav/changes
-      link "الغياب والدرجات" #tab/nav/absence
-      link "الإعدادات" #tab/settings
+      link "الفروض المنزلية" #tab/nav/homework
+      link "عروض أخرى: التغييرات، 4 عالية الأهمية" #tab/more [collapsed]
   status [live-polite]

@@ -41,9 +41,9 @@ window
                 label "Homework"
               button "Idræt C, Wednesday, 13:55 to 15:25, room Hal 1, teacher PQR" #lesson/demo-2-3
     navigation "Primary views" #tabbar
+      link "Dashboard" #tab/nav/dashboard
       link "Schedule" #tab/nav/schedule
       link "Assignments" #tab/nav/assignments
-      link "Changes, 4 high priority" #tab/nav/changes
-      link "Absence & grades" #tab/nav/absence
-      link "Settings" #tab/settings
+      link "Homework" #tab/nav/homework
+      link "More views: Changes, 4 high priority" #tab/more [collapsed]
   status [live-polite]

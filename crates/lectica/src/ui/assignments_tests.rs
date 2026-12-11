@@ -1,7 +1,8 @@
-//! Headless tests of the Assignments view and the Microsoft connect sheet: grouping and sorting
-//! on screen, the filter, keyboard roving, the empty states and their buttons, every error
-//! category, the copy/open/cancel actions, the render-thread countdown, and the homework in the
-//! lesson slide-over. Names, roles and states are read from Rune's accessibility tree.
+//! Headless tests of the Assignments and Homework views and the Microsoft connect sheet:
+//! grouping and sorting on screen, the hide-done switch, keyboard roving, the empty states and
+//! their buttons, every error category, the copy/open/cancel actions, the render-thread
+//! countdown, and the homework in the lesson slide-over. Names, roles and states are read from
+//! Rune's accessibility tree.
 
 use super::a11y_tests::{
     can_focus, description, focused_key, has_state, key_of, name, node, node_by_key, nodes, press,
@@ -50,36 +51,49 @@ fn arrow(rt: &mut Runtime<App>, key: Key) {
 
 // --- the list ---------------------------------------------------------------------------------
 
+fn headings(rt: &Runtime<App>, prefix: &str) -> Vec<String> {
+    let t = rt.accessibility_json();
+    nodes(&t)
+        .into_iter()
+        .filter(|n| role(n) == "heading" && key_of(n).starts_with(&format!("{prefix}/heading/")))
+        .map(|n| name(n).to_owned())
+        .collect()
+}
+
 #[test]
 fn groups_and_rows_follow_urgency_then_due_date() {
     let rt = runtime_sized(scenes::assignments, (1100.0, 1500.0));
-    let t = rt.accessibility_json();
-    let headings: Vec<&str> = nodes(&t)
-        .into_iter()
-        .filter(|n| role(n) == "heading" && key_of(n).starts_with("assignments/heading/"))
-        .map(name)
-        .collect();
+    // The demo has no hand-in due later this week, so that group is left out.
     assert_eq!(
-        headings,
-        ["Overdue", "Due today", "This week", "Upcoming", "Done"]
+        headings(&rt, "assignments"),
+        ["Overdue", "Due today", "Upcoming", "Done"]
     );
-    // Overdue: Monday 10:05 homework, then Monday 16:00 hand-in; today: 12:10 homework, 14:00
-    // hand-in; the week: Thursday homework; upcoming by date with the undated one last; done
-    // newest first.
+    // Overdue Monday 16:00; today 14:00; upcoming by date; done newest first.
     let expected = [
-        "homework/demo-h-1",
         "assignment/demo-a-1",
-        "homework/demo-h-3",
         "assignment/demo-a-2",
-        "homework/demo-h-4",
-        "homework/demo-h-5",
         "assignment/demo-a-4",
         "assignment/demo-a-5",
-        "homework/demo-h-7",
         "assignment/demo-a-3",
-        "homework/demo-h-2",
         "assignment/demo-a-6",
         "assignment/demo-a-7",
+    ];
+    assert_eq!(row_keys(&rt), expected);
+
+    let rt = runtime_sized(scenes::homework, (1100.0, 1500.0));
+    assert_eq!(
+        headings(&rt, "homework-view"),
+        ["Overdue", "Due today", "This week", "Upcoming", "Done"]
+    );
+    // Overdue Monday 10:05; today 12:10; the week: Thursday; upcoming with the undated one last;
+    // done newest first.
+    let expected = [
+        "homework/demo-h-1",
+        "homework/demo-h-3",
+        "homework/demo-h-4",
+        "homework/demo-h-5",
+        "homework/demo-h-7",
+        "homework/demo-h-2",
         "homework/demo-h-6",
     ];
     assert_eq!(row_keys(&rt), expected);
@@ -100,6 +114,8 @@ fn rows_say_kind_title_class_due_and_status_in_words() {
     );
     assert!(name(node(&t, "assignment/demo-a-7")).contains("Handed in late"));
     assert!(name(node(&t, "assignment/demo-a-3")).ends_with("Handed in"));
+    let rt = runtime_for(scenes::homework);
+    let t = rt.accessibility_json();
     // Homework: "To do" / "Done"; one linked to a lesson says it opens it.
     let todo = name(node(&t, "homework/demo-h-3"));
     assert!(todo.starts_with("Homework: Læs side 112–118"), "{todo}");
@@ -114,16 +130,11 @@ fn rows_say_kind_title_class_due_and_status_in_words() {
 #[test]
 fn the_list_reads_in_danish() {
     let rt = runtime_in(LanguagePref::Danish, scenes::assignments);
-    let t = rt.accessibility_json();
-    let headings: Vec<&str> = nodes(&t)
-        .into_iter()
-        .filter(|n| role(n) == "heading" && key_of(n).starts_with("assignments/heading/"))
-        .map(name)
-        .collect();
     assert_eq!(
-        headings,
-        ["Overskredet", "I dag", "I denne uge", "Kommende", "Færdige"]
+        headings(&rt, "assignments"),
+        ["Overskredet", "I dag", "Kommende", "Færdige"]
     );
+    let t = rt.accessibility_json();
     assert_eq!(
         name(node(&t, "assignment/demo-a-1")),
         "Aflevering: Novelleanalyse: tema og virkemidler. Dansk A. Frist man. 7. dec., 16:00, \
@@ -131,49 +142,54 @@ fn the_list_reads_in_danish() {
     );
     assert!(name(node(&t, "assignment/demo-a-6")).ends_with("Bedømt: 10"));
     assert!(name(node(&t, "assignment/demo-a-7")).contains("Afleveret for sent"));
-    assert!(name(node(&t, "homework/demo-h-3")).contains("Skal laves"));
-    assert!(name(node(&t, "homework/demo-h-2")).contains("Lavet"));
-    assert_eq!(
-        name(node(&t, "assignments/filter/hand-ins")),
-        "Afleveringer"
-    );
-    assert_eq!(name(node(&t, "assignments/filter/homework")), "Lektier");
     assert_eq!(
         name(node(&t, "assignments/hide-done")),
         "Skjul færdigt arbejde"
     );
+    let rt = runtime_in(LanguagePref::Danish, scenes::homework);
+    assert_eq!(
+        headings(&rt, "homework-view"),
+        ["Overskredet", "I dag", "I denne uge", "Kommende", "Færdige"]
+    );
+    let t = rt.accessibility_json();
+    assert!(name(node(&t, "homework/demo-h-3")).contains("Skal laves"));
+    assert!(name(node(&t, "homework/demo-h-2")).contains("Lavet"));
+    assert_eq!(name(node(&t, "nav/homework")), "Lektier (tryk 4)");
 }
 
 #[test]
-fn the_filter_and_hide_done_change_the_list() {
+fn hand_ins_and_homework_are_separate_views_and_hide_done_filters_each() {
     let mut rt = runtime_sized(scenes::assignments, (1100.0, 1500.0));
-    assert_eq!(row_keys(&rt).len(), 14);
-    super::a11y_tests::click(&mut rt, "assignments/filter/homework");
-    let rows = row_keys(&rt);
-    assert!(rows.iter().all(|k| k.starts_with("homework/")), "{rows:?}");
-    assert_eq!(rows.len(), 7);
-    super::a11y_tests::click(&mut rt, "assignments/filter/hand-ins");
     let rows = row_keys(&rt);
     assert!(
         rows.iter().all(|k| k.starts_with("assignment/")),
         "{rows:?}"
     );
     assert_eq!(rows.len(), 7);
-    super::a11y_tests::click(&mut rt, "assignments/filter/all");
-    super::a11y_tests::click(&mut rt, "assignments/hide-done");
-    assert_eq!(row_keys(&rt).len(), 9, "the five finished items are hidden");
+    assert!(!has(&rt, "assignments/filter"), "the mixed filter is gone");
+    super::a11y_tests::click(&mut rt, "nav/homework");
+    assert_eq!(rt.state.view, View::Homework);
+    let rows = row_keys(&rt);
+    assert!(rows.iter().all(|k| k.starts_with("homework/")), "{rows:?}");
+    assert_eq!(rows.len(), 7);
+    super::a11y_tests::click(&mut rt, "homework-view/hide-done");
+    assert!(!has(&rt, "homework-view/group/done"));
+    assert!(row_keys(&rt).len() < 7, "finished homework is hidden");
+    let t = rt.accessibility_json();
+    assert!(has_state(node(&t, "homework-view/hide-done"), "checked"));
+    assert_eq!(role(node(&t, "homework-view/hide-done")), "switch");
+    // The switch is shared: the hand-ins hide their finished work too.
+    super::a11y_tests::click(&mut rt, "nav/assignments");
     assert!(!has(&rt, "assignments/group/done"));
     let t = rt.accessibility_json();
     assert!(has_state(node(&t, "assignments/hide-done"), "checked"));
-    assert_eq!(role(node(&t, "assignments/hide-done")), "switch");
 }
 
 #[test]
-fn a_filter_that_hides_everything_offers_show_all() {
+fn hiding_everything_offers_show_all() {
     let mut rt = runtime_for(scenes::assignments_open);
-    // Hand-ins only with finished work hidden, and every hand-in is finished.
+    // Finished work hidden, and every hand-in is finished.
     rt.update(|s, _| {
-        s.homework.clear();
         s.assignments = demo::work(demo::fixed_monday(), demo::fixed_now())
             .assignments
             .into_iter()
@@ -189,10 +205,6 @@ fn a_filter_that_hides_everything_offers_show_all() {
     assert_eq!(name(node(&t, "assignments/empty-title")), "Nothing to show");
     super::a11y_tests::click(&mut rt, "assignments/show-all");
     assert!(!has(&rt, "assignments/empty"));
-    assert_eq!(
-        rt.state.assignment_filter,
-        crate::ui::assignments::Filter::All
-    );
     assert!(!rt.state.hide_done);
 }
 
@@ -219,12 +231,12 @@ fn done_is_capped_with_a_show_earlier_button() {
     let t = rt.accessibility_json();
     assert_eq!(
         name(node(&t, "assignments/done-more")),
-        "Show 9 earlier items"
+        "Show 7 earlier items"
     );
     super::a11y_tests::click(&mut rt, "assignments/done-more");
     let t = rt.accessibility_json();
     assert_eq!(name(node(&t, "assignments/done-more")), "Show fewer");
-    assert_eq!(row_keys(&rt).len(), 14 + 12);
+    assert_eq!(row_keys(&rt).len(), 7 + 12);
     let _ = done;
 }
 
@@ -234,20 +246,22 @@ fn done_is_capped_with_a_show_earlier_button() {
 fn the_list_is_one_tab_stop_and_the_arrows_rove_the_rows() {
     let mut rt = runtime_sized(scenes::assignments, (1100.0, 1500.0));
     let shell = [
+        "nav/dashboard",
         "nav/schedule",
         "nav/assignments",
+        "nav/homework",
         "nav/changes",
         "nav/absence",
-        "sync/refresh",
+        "nav/grades",
         "settings",
-        "session",
+        "sync/refresh",
+        "logout",
         "sidebar/toggle",
     ];
     let mut expected: Vec<String> = shell.iter().map(|s| (*s).to_owned()).collect();
-    // The filter is one stop (on the selected option), then the switch, then the list.
-    expected.push("assignments/filter/all".to_owned());
+    // The switch, then the list as one stop.
     expected.push("assignments/hide-done".to_owned());
-    expected.push("homework/demo-h-1".to_owned());
+    expected.push("assignment/demo-a-1".to_owned());
     assert_eq!(tab_order(&mut rt, expected.len()), expected);
     // Arrows walk the rows in visual order, across the group boundaries.
     let rows = row_keys(&rt);
@@ -265,7 +279,7 @@ fn the_list_is_one_tab_stop_and_the_arrows_rove_the_rows() {
 
 #[test]
 fn enter_on_a_linked_homework_row_opens_its_lesson_and_focus_returns() {
-    let mut rt = runtime_for(scenes::assignments);
+    let mut rt = runtime_for(scenes::homework);
     super::a11y_tests::click(&mut rt, "homework/demo-h-3");
     assert_eq!(rt.state.selected, Some(demo::lesson_id(2, 2)));
     assert!(has(&rt, "detail"));
@@ -322,8 +336,8 @@ fn not_connected_explains_in_one_sentence_and_offers_the_connect_button() {
         rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t
             == "Your assignments and homework live in Studica's Microsoft Teams app, so Lectica needs a second sign-in there."))
     );
-    // No filter before there is anything to filter.
-    assert!(!has(&rt, "assignments/filter"));
+    // No switch before there is anything to hide.
+    assert!(!has(&rt, "assignments/hide-done"));
     super::a11y_tests::click(&mut rt, "assignments/connect");
     assert!(rt.state.ms.open);
     assert_eq!(rt.state.ms_phase(), Some(Phase::Starting));

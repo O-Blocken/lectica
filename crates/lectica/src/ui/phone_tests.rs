@@ -75,19 +75,21 @@ fn a_phone_gets_the_tab_bar_and_the_agenda() {
 fn the_tabs_switch_views_and_reach_settings() {
     let mut rt = runtime(scenes::phone_day, PHONE);
     for (key, view) in [
-        ("tab/nav/changes", View::Changes),
+        ("tab/nav/dashboard", View::Dashboard),
         ("tab/nav/assignments", View::Assignments),
-        ("tab/nav/absence", View::Absence),
-        ("tab/settings", View::Settings),
+        ("tab/nav/homework", View::Homework),
         ("tab/nav/schedule", View::Schedule),
     ] {
         rt.click(key);
         settle(&mut rt);
         assert_eq!(rt.state.view, view, "{key}");
     }
-    // Settings is a tab here, so the desktop's Back button is gone.
-    rt.click("tab/settings");
+    // Settings is behind More here, and the desktop's Back button is gone.
+    rt.click("tab/more");
     settle(&mut rt);
+    rt.click("more/settings");
+    settle(&mut rt);
+    assert_eq!(rt.state.view, View::Settings);
     assert!(!has(&rt, "settings/back"));
 }
 
@@ -200,12 +202,12 @@ fn swipe(rt: &mut Runtime<App>, dx: f32) {
 }
 
 #[test]
-fn back_returns_to_the_schedule_before_leaving() {
+fn back_returns_to_the_dashboard_before_leaving() {
     let mut rt = runtime(scenes::phone_changes, PHONE);
     assert_eq!(rt.state.view, View::Changes);
     back(&mut rt);
-    assert_eq!(rt.state.view, View::Schedule);
-    // On the schedule Back is not consumed, so Android leaves the app.
+    assert_eq!(rt.state.view, View::Dashboard);
+    // On the dashboard, the start view, Back is not consumed, so Android leaves the app.
     let consumed = rt.state.handle_key(&KeyEvent {
         key: Key::Escape,
         mods: Mods::default(),
@@ -243,7 +245,11 @@ fn swiping_turns_the_day_and_ticks() {
 fn switching_tabs_ticks() {
     let mut rt = runtime(scenes::phone_day, PHONE);
     let _ = rt.take_haptics();
-    rt.click("tab/nav/changes");
+    rt.click("tab/nav/homework");
+    settle(&mut rt);
+    assert_eq!(rt.take_haptics(), vec![Haptic::Selection]);
+    // Opening More ticks too.
+    rt.click("tab/more");
     settle(&mut rt);
     assert_eq!(rt.take_haptics(), vec![Haptic::Selection]);
 }

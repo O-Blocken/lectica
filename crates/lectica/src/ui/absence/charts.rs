@@ -509,7 +509,12 @@ pub fn trend_chart(
             ("values", &values),
         ],
     );
-    let (w, h) = (if m.title_px >= 16.0 { 180.0 } else { 150.0 }, 56.0);
+    let (w, h, stacked) = trend_size(m);
+    let axis_date = |d: Date| {
+        text(super::date_text(tr, d))
+            .font(ty::xs(500.0))
+            .color(t.text_secondary)
+    };
     let axis_text = |v: i32| {
         text(grade_text(&v.to_string()))
             .font(ty::xs(500.0))
@@ -527,26 +532,64 @@ pub fn trend_chart(
                 .child(axis_text(SCALE[SCALE.len() - 1]))
                 .child(axis_text(SCALE[0])),
         )
-        .child(canvas(trend_shape(t, &points, w, h)).size(w, h));
-    Some(
-        row()
-            .key(key)
-            .role("img")
-            .label(label)
-            .w_full()
-            .gap(space::S4)
-            .center_y()
-            .child(plot)
-            .child(
-                text(summary)
-                    .a11y_hidden()
-                    .font(ty::sized(m.meta_px, 600.0))
-                    .color(t.text_secondary)
-                    .wrap()
-                    .grow(1.0)
-                    .min_w(0.0),
-            ),
-    )
+        .child(
+            col()
+                .w(w)
+                .gap(2.0)
+                .child(canvas(trend_shape(t, &points, w, h)).size(w, h))
+                // The time axis: the first and the newest grade's dates at its ends.
+                .child(
+                    row()
+                        .w(w)
+                        .justify_between()
+                        .children(points.first().map(|p| axis_date(p.date)))
+                        .children(points.last().map(|p| axis_date(p.date))),
+                ),
+        );
+    let sentence = text(summary)
+        .a11y_hidden()
+        .font(ty::sized(m.meta_px + 1.0, 600.0))
+        .color(t.text_secondary)
+        .wrap()
+        .grow(1.0)
+        .min_w(0.0);
+    // Wide cards put the sentence beside the plot; narrow ones and the phone under it, so the
+    // plot can take the card's full width.
+    let chart = if stacked {
+        col().gap(space::S2).child(plot).child(sentence)
+    } else {
+        row().gap(space::S4).center_y().child(plot).child(sentence)
+    };
+    Some(chart.key(key).role("img").label(label).w_full())
+}
+
+/// Room for the scale's end labels and the gap beside them.
+const TREND_AXIS_W: f32 = 28.0;
+/// The sentence's column beside a wide trend.
+const TREND_SENTENCE_W: f32 = 200.0;
+
+/// Width and height of the trend plot, and whether the sentence goes under it: the plot spans
+/// the subject card (less the axis labels, and the sentence when it sits beside it) and grows
+/// with the window class.
+fn trend_size(m: &Metrics) -> (f32, f32, bool) {
+    // The card's inner width: the page content less the card's padding.
+    let inner = (m.content_w - 2.0 * space::S4).max(160.0);
+    let stacked = m.narrow || m.phone;
+    let h = if m.phone {
+        96.0
+    } else if m.title_px >= 18.0 {
+        140.0
+    } else if m.title_px >= 16.0 {
+        124.0
+    } else {
+        108.0
+    };
+    let w = if stacked {
+        inner - TREND_AXIS_W
+    } else {
+        inner - TREND_AXIS_W - TREND_SENTENCE_W - space::S4
+    };
+    (w.max(120.0).floor(), h, stacked)
 }
 
 #[cfg(test)]

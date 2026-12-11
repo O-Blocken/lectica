@@ -69,7 +69,7 @@ fn the_subject_chart_is_one_named_group_that_lists_every_figure() {
 
 #[test]
 fn a_subject_with_two_grades_gets_a_trend_with_words() {
-    let rt = tall(scenes::absence);
+    let rt = tall(scenes::grades);
     let t = rt.accessibility_json();
     let found: Vec<_> = nodes(&t)
         .into_iter()
@@ -258,7 +258,7 @@ fn the_calculator_fits_a_phone() {
 // --- the grade calculator ---------------------------------------------------------------------
 
 fn gw() -> Runtime<App> {
-    runtime_sized(scenes::absence, (1100.0, 4200.0))
+    runtime_sized(scenes::grades, (1100.0, 4200.0))
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn the_hypothetical_grades_are_gone_after_leaving_the_view() {
     let mut rt = runtime_sized(scenes::grades_whatif, (1100.0, 4200.0));
     assert_eq!(rt.state.grade_whatif.added.len(), 3);
     rt.update(|s, _| s.set_view(View::Schedule));
-    rt.update(|s, _| s.set_view(View::Absence));
+    rt.update(|s, _| s.set_view(View::Grades));
     assert!(rt.state.grade_whatif.added.is_empty());
     rt.update(|s, _| {
         s.grade_whatif.add("Dansk A".to_owned(), 7);

@@ -1,0 +1,81 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::dashboard, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "Primary views"
+        link "Dashboard (press 1)" #nav/dashboard
+        link "Schedule (press 2)" #nav/schedule
+        link "Assignments (press 3)" #nav/assignments
+        link "Homework (press 4)" #nav/homework
+        link "Changes, 4 high priority (press 5)" #nav/changes
+        link "Absence (press 6)" #nav/absence
+        link "Grades (press 7)" #nav/grades
+      group #sidebar/settings
+        button "Settings" #settings
+      group "Sync and session" #sidebar/footer
+        group #sync
+          status "Synced 10:12" #sync/status [live-polite]
+          button "Sync now (R)" #sync/refresh
+        button "Log out of Lectica" #logout
+        button "Collapse sidebar" #sidebar/toggle
+    banner #topbar
+      heading "Dashboard" #topbar/title level=1 [live-polite]
+      label "Wednesday, Dec 9" #topbar/today
+    main "Dashboard"
+      region "Dashboard" #dashboard [clips]
+        group #dashboard/page
+          group #dashboard/grid
+            group "Now and next" #dashboard/next
+              heading "Now and next" #dashboard/next/heading level=2
+              link "Open Schedule" #dashboard/next/open
+              button "Now · until 11:35. Matematik A, Wednesday, 10:05 to 11:35, room 214, teacher ABC, in progress, note updated, homework attached" #lesson/demo-2-1
+              button "Next. Fysik B, Wednesday, 12:10 to 13:40, room C04, teacher DEF, room changed from B12 to C04, note updated, homework attached" #lesson/demo-2-2
+            group "Rest of today" #dashboard/today
+              heading "Rest of today" #dashboard/today/heading level=2
+              link "Open Schedule" #dashboard/today/open
+              list #dashboard/today/list
+                list-item
+                  button "Idræt C, Wednesday, 13:55 to 15:25, room Hal 1, teacher PQR" #lesson/demo-2-3
+            group "Sync" #dashboard/sync
+              heading "Sync" #dashboard/sync/heading level=2
+              link "Open Settings" #dashboard/sync/open
+              group #dashboard/sync/state
+                label "Synced 10:12"
+              group #dashboard/sync/session
+                label "Signed in to Studica"
+              group #dashboard/sync/microsoft
+                label "School Microsoft account connected"
+              button "Sync now" #dashboard/sync/now
+            group "Upcoming deadlines" #dashboard/deadlines
+              heading "Upcoming deadlines" #dashboard/deadlines/heading level=2
+              link "Open Assignments" #dashboard/deadlines/open
+              list #dashboard/deadlines/list
+                list-item
+                  button "Novelleanalyse: tema og virkemidler, Dansk A, due Mon Dec 7, 16:00, 2 days ago" #dashboard/deadline/demo-a-1
+                list-item
+                  button "Aflevering 4: differentialregning, Matematik A, due Today 14:00" #dashboard/deadline/demo-a-2
+                list-item
+                  button "Synopsis: den kolde krig, udkast, Historie B, due Tue Dec 15, 12:00, in 6 days" #dashboard/deadline/demo-a-4
+                list-item
+                  button "Læsereflektion: romanuddrag, Dansk A, due Thu Dec 17, 23:59, in 8 days" #dashboard/deadline/demo-a-5
+            group "Recent changes" #dashboard/changes
+              heading "Recent changes" #dashboard/changes/heading level=2
+              link "Open Changes" #dashboard/changes/open
+              list #dashboard/changes/list
+                list-item "Fysik B, Room changed. Wednesday 12:10 to 13:40, room changed from B12 to C04. New" #dashboard/change/0
+                list-item "Kemi C, Cancelled. Thu 10:05 to 11:35, Lab 2. New" #dashboard/change/1
+                list-item "Matematik A, Lesson added. Thu 13:55 to 15:25, 214. New" #dashboard/change/2
+                label "+1 more" #dashboard/changes/more
+            group "Upcoming tests and exams" #dashboard/exams
+              heading "Upcoming tests and exams" #dashboard/exams/heading level=2
+              link "Open Grades" #dashboard/exams/open
+              list #dashboard/exams/list
+                list-item "Matematik A. Exam. Written. Thu Dec 10, 13:55 to 15:25. Tomorrow" #dashboard/exam/demo-exam-1
+                list-item "Engelsk B. Internal test. Oral. Fri Dec 11, 10:00 to 10:30. in 2 days" #dashboard/exam/demo-exam-2
+  status [live-polite]

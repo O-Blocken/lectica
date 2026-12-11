@@ -72,41 +72,48 @@ fn text_inside(rt: &Runtime<App>, key: &str, wanted: &str) -> bool {
 // --- navigation -----------------------------------------------------------------------------------
 
 #[test]
-fn five_opens_absence_and_grades_and_the_sidebar_says_so() {
+fn six_opens_absence_and_seven_grades_and_the_sidebar_says_so() {
     let mut rt = runtime_for(scenes::week);
-    rt.key(KeyEvent {
-        key: Key::Text("5".to_owned()),
-        mods: Mods::default(),
-    });
-    settle(&mut rt);
-    assert_eq!(rt.state.view, View::Absence);
-    let t = rt.accessibility_json();
-    // The visible label is short enough for the sidebar; the name carries the whole title and the
-    // shortcut, and the page title says the whole thing.
-    assert_eq!(name(node(&t, "nav/absence")), "Absence & grades (press 5)");
-    assert_eq!(text_of(&rt, "topbar/title"), "Absence & grades");
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|e| !e.exiting && e.text.as_deref() == Some("Absence")),
-        "the sidebar shows the short label"
-    );
-    assert_eq!(
-        node(&t, "nav/absence")["current"].as_str(),
-        Some("page"),
-        "the open view is the current page"
-    );
+    for (digit, view, key, spoken, title) in [
+        (
+            "6",
+            View::Absence,
+            "nav/absence",
+            "Absence (press 6)",
+            "Absence",
+        ),
+        (
+            "7",
+            View::Grades,
+            "nav/grades",
+            "Grades (press 7)",
+            "Grades",
+        ),
+    ] {
+        rt.key(KeyEvent {
+            key: Key::Text(digit.to_owned()),
+            mods: Mods::default(),
+        });
+        settle(&mut rt);
+        assert_eq!(rt.state.view, view);
+        let t = rt.accessibility_json();
+        assert_eq!(name(node(&t, key)), spoken);
+        assert_eq!(text_of(&rt, "topbar/title"), title);
+        assert_eq!(
+            node(&t, key)["current"].as_str(),
+            Some("page"),
+            "the open view is the current page"
+        );
+    }
 }
 
 #[test]
-fn the_sidebar_names_the_view_in_danish() {
+fn the_sidebar_names_the_views_in_danish() {
     let rt = runtime_in(LanguagePref::Danish, scenes::absence);
     let t = rt.accessibility_json();
-    assert_eq!(
-        name(node(&t, "nav/absence")),
-        "Fravær og karakterer (tryk 5)"
-    );
-    assert_eq!(text_of(&rt, "topbar/title"), "Fravær og karakterer");
+    assert_eq!(name(node(&t, "nav/absence")), "Fravær (tryk 6)");
+    assert_eq!(name(node(&t, "nav/grades")), "Karakterer (tryk 7)");
+    assert_eq!(text_of(&rt, "topbar/title"), "Fravær");
 }
 
 #[test]
@@ -115,14 +122,16 @@ fn the_rail_keeps_the_full_name_in_the_tooltip() {
     rt.update(|s, _| s.set_view(View::Absence));
     settle(&mut rt);
     let e = element(&rt, "nav/absence").expect("rail item");
-    assert_eq!(e.help.as_deref(), Some("Absence & grades (press 5)"));
+    assert_eq!(e.help.as_deref(), Some("Absence (press 6)"));
+    let e = element(&rt, "nav/grades").expect("rail item");
+    assert_eq!(e.help.as_deref(), Some("Grades (press 7)"));
 }
 
 #[test]
 fn the_shortcut_does_nothing_behind_the_sheet() {
     let mut rt = runtime_for(scenes::microsoft_code);
     rt.key(KeyEvent {
-        key: Key::Text("5".to_owned()),
+        key: Key::Text("6".to_owned()),
         mods: Mods::default(),
     });
     settle(&mut rt);
@@ -430,20 +439,20 @@ fn upcoming_exams_show_without_the_microsoft_account() {
     assert_eq!(rt.state.microsoft, MicrosoftStatus::SignedOut);
     let t = rt.accessibility_json();
     assert_eq!(
-        name(node(&t, "absence/exams")),
-        "Upcoming exams, soonest first"
+        name(node(&t, "grades/exams")),
+        "Upcoming tests and exams, soonest first"
     );
     assert_eq!(
-        name(node(&t, "absence/exam/demo-exam-1")),
-        "Exam: Matematik A. Written. Thu Dec 10, 13:55 to 15:25. Fri Dec 11, 08:15 to 08:45. Room 214. Preparation: 112"
+        name(node(&t, "grades/exam/demo-exam-1")),
+        "Exam: Matematik A. Written. Thu Dec 10, 13:55 to 15:25, Exam. Fri Dec 11, 08:15 to 08:45, Exam. Room 214. Preparation: 112"
     );
     assert_eq!(
-        name(node(&t, "absence/exam/demo-exam-2")),
-        "Internal test: Engelsk B. Oral. Fri Dec 11, 10:00 to 10:30. Room B12"
+        name(node(&t, "grades/exam/demo-exam-2")),
+        "Internal test: Engelsk B. Oral. Fri Dec 11, 10:00 to 10:30, Exam. Room B12"
     );
-    // The exams come first, then the explanation that absence and grades need the account.
-    let exam_y = element(&rt, "absence/exams").map_or(0.0, |e| e.rect[1]);
-    let empty_y = element(&rt, "absence/empty").map_or(0.0, |e| e.rect[1]);
+    // The exams come first, then the explanation that grades need the account.
+    let exam_y = element(&rt, "grades/exams").map_or(0.0, |e| e.rect[1]);
+    let empty_y = element(&rt, "grades/empty").map_or(0.0, |e| e.rect[1]);
     assert!(exam_y < empty_y, "{exam_y} < {empty_y}");
 }
 
@@ -454,12 +463,12 @@ fn exams_that_are_over_leave_the_list() {
         s.now = jiff::civil::datetime(2026, 12, 11, 9, 0, 0, 0);
     });
     settle(&mut rt);
-    assert!(!has(&rt, "absence/exam/demo-exam-1"), "over by 08:45");
-    assert!(has(&rt, "absence/exam/demo-exam-2"));
+    assert!(!has(&rt, "grades/exam/demo-exam-1"), "over by 08:45");
+    assert!(has(&rt, "grades/exam/demo-exam-2"));
     rt.update(|s, _| s.snapshot.exams.clear());
     settle(&mut rt);
-    assert!(!has(&rt, "absence/exams"));
-    assert!(has(&rt, "absence/empty"));
+    assert!(!has(&rt, "grades/exams"));
+    assert!(has(&rt, "grades/empty"));
 }
 
 #[test]
@@ -467,16 +476,16 @@ fn exams_read_in_danish() {
     let rt = runtime_in(LanguagePref::Danish, scenes::exams);
     let t = rt.accessibility_json();
     assert_eq!(
-        name(node(&t, "absence/exam/demo-exam-1")),
-        "Eksamen: Matematik A. Skriftlig. tor. 10. dec., 13:55 til 15:25. fre. 11. dec., 08:15 til 08:45. Lokale 214. Forberedelse: 112"
+        name(node(&t, "grades/exam/demo-exam-1")),
+        "Eksamen: Matematik A. Skriftlig. tor. 10. dec., 13:55 til 15:25, Eksamen. fre. 11. dec., 08:15 til 08:45, Eksamen. Lokale 214. Forberedelse: 112"
     );
     assert_eq!(
-        name(node(&t, "absence/exam/demo-exam-2")),
-        "Intern prøve: Engelsk B. Mundtlig. fre. 11. dec., 10:00 til 10:30. Lokale B12"
+        name(node(&t, "grades/exam/demo-exam-2")),
+        "Intern prøve: Engelsk B. Mundtlig. fre. 11. dec., 10:00 til 10:30, Eksamen. Lokale B12"
     );
     assert_eq!(
-        name(node(&t, "absence/exams")),
-        "Kommende eksamener, nærmeste først"
+        name(node(&t, "grades/exams")),
+        "Kommende prøver og eksamener, nærmeste først"
     );
 }
 
@@ -494,8 +503,8 @@ fn an_exam_with_unknown_parts_still_reads_cleanly() {
     settle(&mut rt);
     let t = rt.accessibility_json();
     assert_eq!(
-        name(node(&t, "absence/exam/demo-exam-1")),
-        "Exam: Exam. Thu Dec 10, 13:55 to 15:25. Fri Dec 11, 08:15 to 08:45"
+        name(node(&t, "grades/exam/demo-exam-1")),
+        "Exam: Exam. Thu Dec 10, 13:55 to 15:25, Exam. Fri Dec 11, 08:15 to 08:45, Exam"
     );
 }
 
@@ -580,10 +589,18 @@ fn what_was_synced_stays_visible_with_a_banner_when_the_session_expires() {
     let mut rt = tall(scenes::absence_expired);
     assert!(has(&rt, "absence/expired-banner"));
     assert!(has(&rt, "absence/total"), "earlier figures stay on screen");
-    assert!(has(&rt, "grades/section"));
+    assert!(!has(&rt, "grades/section"), "grades have their own view");
     let t = rt.accessibility_json();
     assert_eq!(name(node(&t, "absence/reconnect")), "Reconnect");
     click(&mut rt, "absence/reconnect");
+    assert!(rt.state.ms.open);
+    // Grades keep theirs the same way.
+    let mut rt = tall(scenes::absence_expired);
+    rt.update(|s, _| s.set_view(View::Grades));
+    settle(&mut rt);
+    assert!(has(&rt, "grades/expired-banner"));
+    assert!(has(&rt, "grades/section"));
+    click(&mut rt, "grades/reconnect");
     assert!(rt.state.ms.open);
 }
 
@@ -610,13 +627,20 @@ fn connected_but_not_synced_waits_without_a_button() {
 
 #[test]
 fn a_half_synced_page_names_what_is_missing() {
-    let rt = tall(scenes::grades_history);
-    assert!(has(&rt, "absence/none"), "absence has not synced yet");
+    let mut rt = tall(scenes::grades_history);
     assert!(has(&rt, "grades/section"));
-    let mut rt = tall(scenes::absence);
-    rt.update(|s, _| s.grades.clear());
+    rt.update(|s, _| s.set_view(View::Absence));
     settle(&mut rt);
-    assert!(has(&rt, "grades/none"));
+    assert!(has(&rt, "absence/none"), "absence has not synced yet");
+    let mut rt = tall(scenes::absence);
+    rt.update(|s, _| {
+        s.grades.clear();
+        s.set_view(View::Grades);
+    });
+    settle(&mut rt);
+    assert!(has(&rt, "grades/none"), "grades have not synced yet");
+    rt.update(|s, _| s.set_view(View::Absence));
+    settle(&mut rt);
     assert!(has(&rt, "absence/section"));
 }
 
@@ -638,13 +662,16 @@ fn disconnecting_clears_absence_and_grades_from_the_screen() {
 #[test]
 fn the_page_adds_no_tab_stops_beyond_the_shell() {
     let shell = [
+        "nav/dashboard",
         "nav/schedule",
         "nav/assignments",
+        "nav/homework",
         "nav/changes",
         "nav/absence",
-        "sync/refresh",
+        "nav/grades",
         "settings",
-        "session",
+        "sync/refresh",
+        "logout",
         "sidebar/toggle",
     ];
     let mut rt = runtime_for(scenes::absence);

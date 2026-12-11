@@ -29,7 +29,7 @@ pub fn describe(tr: &I18n, t: &Theme, event: &ScheduleEvent) -> Described {
         format!(
             "{} {}",
             timeline::short_weekday(tr, lesson.time.date()),
-            timeline::clock_range(&lesson.time)
+            timeline::ltr(tr, timeline::clock_range(&lesson.time))
         )
     };
     let said_when = |lesson: &Lesson| {
@@ -125,7 +125,7 @@ fn describe_visual(
                 "{} · {} → {}",
                 when(lesson),
                 timeline::clock_range_from(tr, from, to),
-                timeline::clock_range(to)
+                timeline::ltr(tr, timeline::clock_range(to))
             ),
             spoken: String::new(),
         },
@@ -199,6 +199,9 @@ fn day_heading(tr: &I18n, now: DateTime, at: DateTime) -> String {
 
 /// The feed of detected changes. On the phone layout (`phone`) margins are tighter and each
 /// card's time sits under its change instead of in a column of its own.
+/// The feed's widest line: the same reading width as the Assignments and Absence pages.
+const FEED_MAX_W: f32 = 900.0;
+
 pub fn changes(s: &App, t: &Theme, phone: bool) -> El {
     let tr = s.tr();
     let mut feed = col()
@@ -206,7 +209,8 @@ pub fn changes(s: &App, t: &Theme, phone: bool) -> El {
         .role("group")
         .label(i18n::t(tr, k::CHANGES_FEED_LABEL))
         .w_full()
-        .max_w(820.0)
+        .grow(1.0)
+        .max_w(FEED_MAX_W)
         .px(if phone { space::S4 } else { space::S6 })
         .py(space::S4)
         .gap(space::S2);
@@ -249,6 +253,7 @@ pub fn changes(s: &App, t: &Theme, phone: bool) -> El {
                 .wrap(),
         );
     }
+    // Centred with a capped width, like the other list views.
     col()
         .key("changes")
         .w_full()
@@ -256,6 +261,7 @@ pub fn changes(s: &App, t: &Theme, phone: bool) -> El {
         .min_h(0.0)
         .fill(t.bg_base)
         .scroll(ScrollSpec::default())
+        .items_center()
         .child(feed)
 }
 

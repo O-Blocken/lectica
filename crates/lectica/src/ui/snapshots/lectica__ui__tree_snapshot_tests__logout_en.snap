@@ -1,0 +1,14 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::logout, DESKTOP)"
+---
+window
+  group #root
+    group #logout/overlay
+      scroll-view #logout/scroll [clips]
+        alert-dialog "Log out of Lectica?" #logout [modal]
+          heading "Log out of Lectica?" #logout/title level=2
+          label "Your sign-in, the school Microsoft connection and the cached schedule are removed from this device. Signing in again needs MitID." #logout/body
+          button "Cancel" #logout/cancel [focused]
+          button "Log out" #logout/confirm
+  status [live-polite]

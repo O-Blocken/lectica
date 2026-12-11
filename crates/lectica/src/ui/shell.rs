@@ -71,6 +71,21 @@ pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
     for view in View::ALL {
         nav = nav.child(nav_item(s, t, view, rail));
     }
+    // Settings is not a numbered view: it sits under the navigation, apart from both the
+    // numbered views and the sync and session footer.
+    let settings = col()
+        .key("sidebar/settings")
+        .px(space::S2)
+        .pt(space::S2)
+        .child(
+            el().key("sidebar/settings-rule")
+                .a11y_hidden()
+                .h(1.0)
+                .mx(space::S2)
+                .mb(space::S2)
+                .fill(t.border_subtle),
+        )
+        .child(settings_item(s, t, rail));
 
     col()
         .key("sidebar")
@@ -80,16 +95,20 @@ pub fn sidebar(s: &App, t: &Theme, compact: bool) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
         .child(brand)
         .child(nav)
+        .child(settings)
         .child(el().grow(1.0))
-        .child(utility_strip(s, t, rail, compact))
+        .child(footer(s, t, rail, compact))
 }
 
 pub(super) fn nav_glyph(view: View) -> Glyph {
     match view {
+        View::Dashboard => Glyph::Grid,
         View::Schedule => Glyph::Calendar,
         View::Assignments => Glyph::CheckSquare,
+        View::Homework => Glyph::Book,
         View::Changes => Glyph::Swap,
-        View::Absence => Glyph::GraduationCap,
+        View::Absence => Glyph::PieChart,
+        View::Grades => Glyph::GraduationCap,
         View::Settings => Glyph::Sliders,
     }
 }
@@ -157,13 +176,7 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
         );
     }
     if active {
-        item = item.current(Current::Page).child(
-            el().key("nav/active-bar")
-                .pin(Some(0.0), Some(8.0), None, Some(8.0))
-                .w(3.0)
-                .radius(2.0)
-                .fill(t.accent_primary),
-        );
+        item = item.current(Current::Page).child(active_bar(t));
     }
     if alerts > 0 {
         // Unread high-priority changes: an amber dot (the tray's alert state), not a second number
@@ -182,7 +195,65 @@ fn nav_item(s: &App, t: &Theme, view: View, rail: bool) -> El {
     }
 }
 
-/// A full-width icon-only row for the rail's utility strip; the label is its tooltip.
+/// The accent bar on the leading edge of the current page's entry.
+fn active_bar(t: &Theme) -> El {
+    el().key("nav/active-bar")
+        .pin(Some(0.0), Some(8.0), None, Some(8.0))
+        .w(3.0)
+        .radius(2.0)
+        .fill(t.accent_primary)
+}
+
+/// Settings, under the numbered views: the same shape as a view's entry, without a number.
+fn settings_item(s: &App, t: &Theme, rail: bool) -> El {
+    let tr = s.tr();
+    let active = s.view == View::Settings;
+    let label = i18n::t(tr, k::VIEW_SETTINGS);
+    let mut item = row()
+        .key("settings")
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .h(36.0)
+        .radius(radius::MD)
+        .fill(if active {
+            t.bg_elevated
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(t.bg_elevated)
+        .press_fill(t.border_subtle)
+        .on_press(|s: &mut App| s.open_settings())
+        .child(glyph(
+            Glyph::Sliders,
+            16.0,
+            if active {
+                t.accent_primary
+            } else {
+                t.text_secondary
+            },
+        ));
+    item = if rail {
+        item.w_full().center().help(label.clone())
+    } else {
+        item.px(space::S3).center_y().gap(space::S3).child(
+            text(label)
+                .font(ty::base(if active { 600.0 } else { 500.0 }))
+                .color(if active {
+                    t.text_primary
+                } else {
+                    t.text_secondary
+                })
+                .grow(1.0),
+        )
+    };
+    if active {
+        item = item.current(Current::Page).child(active_bar(t));
+    }
+    item
+}
+
+/// A full-width icon-only row for the rail's footer; the label is its tooltip.
 fn rail_button(t: &Theme, key: &str, label: &str, g: Glyph, ink: Color) -> El {
     row()
         .key(key)
@@ -199,15 +270,6 @@ fn rail_button(t: &Theme, key: &str, label: &str, g: Glyph, ink: Color) -> El {
         .child(glyph(g, 15.0, ink))
 }
 
-/// Marks `item` as the current page of its navigation context when `on`.
-fn mark_current(item: El, on: bool) -> El {
-    if on {
-        item.current(Current::Page)
-    } else {
-        item
-    }
-}
-
 /// Collapse or expand. The labels swap at once, so the width must not spring behind them.
 fn toggle_sidebar(s: &mut App, tx: &mut Tx) {
     s.toggle_sidebar();
@@ -221,37 +283,34 @@ fn open_login_if_signed_out(s: &mut App, tx: &mut Tx) {
     }
 }
 
-/// Sync status + manual refresh, settings and session status (DESIGN §6, bottom strip), plus the
-/// collapse toggle. On the rail every row is an icon whose tooltip is its label.
-fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
+/// The sync state's text, glyph and colours: a tick when the last sync went through, the
+/// refresh arrows in the accent while one runs, a warning when it failed or is paused. It is
+/// deliberately unlike the session row below it (no dot, no button shape).
+fn sync_state(s: &App, t: &Theme) -> (String, Glyph, Color) {
     let tr = s.tr();
-    let sync_text = match s.last_sync {
+    let text = match s.last_sync {
         Some(at) => i18n::fmt(tr, k::SYNC_SYNCED, &[("time", &timeline::clock(at))]),
         None => i18n::t(tr, k::SYNC_NEVER),
     };
-    let settings_active = s.view == View::Settings;
-    let (session_label, session_ink, session_dot) = match s.session {
-        Session::Active => (
-            i18n::t(tr, k::SESSION_ACTIVE),
-            t.text_secondary,
-            t.status_added,
+    match s.sync_status {
+        SyncStatus::Syncing => (
+            i18n::t(tr, k::SYNC_SYNCING),
+            Glyph::Refresh,
+            t.accent_primary,
         ),
-        Session::Expired => (
-            i18n::t(tr, k::SESSION_EXPIRED),
-            t.status_changed,
-            t.status_changed,
-        ),
-        Session::SignedOut => (
-            i18n::t(tr, k::SESSION_SIGNED_OUT),
-            t.text_secondary,
-            t.status_changed,
-        ),
-    };
-    let session_a11y = match s.session {
-        Session::Active => i18n::t(tr, k::SESSION_A11Y_ACTIVE),
-        Session::Expired => i18n::t(tr, k::SESSION_A11Y_EXPIRED),
-        Session::SignedOut => i18n::t(tr, k::SESSION_A11Y_SIGNED_OUT),
-    };
+        SyncStatus::Failed | SyncStatus::Paused => (text, Glyph::Alert, t.status_changed_text),
+        SyncStatus::Idle if s.last_sync.is_none() => (text, Glyph::Clock, t.text_secondary),
+        SyncStatus::Idle => (text, Glyph::CheckCircle, t.status_added_text),
+    }
+}
+
+/// The footer layer under the navigation: the sync state with its refresh button, then the
+/// session (Log out, or Sign in again once the session is gone), then the collapse toggle. It has
+/// its own fill and a rule above it, so it reads as a separate layer from the views. On the rail
+/// every row is an icon whose tooltip is its label.
+fn footer(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
+    let tr = s.tr();
+    let (sync_text, sync_glyph, sync_ink) = sync_state(s, t);
     let toggle_label = if rail {
         i18n::t(tr, k::SIDEBAR_EXPAND)
     } else {
@@ -262,70 +321,63 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
     } else {
         Glyph::SidebarCollapse
     };
-    let selected_fill = if settings_active {
-        t.bg_elevated
+    let signed_in = s.session == Session::Active;
+    let (session_label, session_a11y) = match s.session {
+        Session::Active => (
+            i18n::t(tr, k::SIDEBAR_LOG_OUT),
+            i18n::t(tr, k::SIDEBAR_LOG_OUT_A11Y),
+        ),
+        Session::Expired => (
+            i18n::t(tr, k::SESSION_EXPIRED),
+            i18n::t(tr, k::SESSION_A11Y_EXPIRED),
+        ),
+        Session::SignedOut => (
+            i18n::t(tr, k::SESSION_SIGNED_OUT),
+            i18n::t(tr, k::SESSION_A11Y_SIGNED_OUT),
+        ),
+    };
+    let (session_glyph, session_ink) = if signed_in {
+        (Glyph::LogOut, t.text_secondary)
     } else {
-        Color::TRANSPARENT
+        (Glyph::Alert, t.status_changed_text)
+    };
+    let session_key = if signed_in { "logout" } else { "session" };
+    let on_session = move |s: &mut App, tx: &mut Tx| {
+        if s.session == Session::Active {
+            s.ask_logout();
+            tx.focus_when_shown("logout/cancel", false);
+        } else {
+            open_login_if_signed_out(s, tx);
+        }
     };
 
-    let strip = col()
+    let layer = col()
+        .key("sidebar/footer")
+        .role("group")
+        .label(i18n::t(tr, k::SIDEBAR_FOOTER))
+        .w_full()
         .py(space::S2)
         .gap(2.0)
+        .fill(t.bg_base.mix(t.bg_surface, 0.5))
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
 
     if rail {
-        let sync = row()
-            .key("sync/refresh")
-            .role("button")
-            .label(i18n::t(tr, k::SYNC_NOW))
-            .help(i18n::fmt(tr, k::SYNC_HELP, &[("status", &sync_text)]))
-            .focusable(true)
-            .w_full()
-            .h(32.0)
-            .center()
-            .radius(radius::MD)
-            .hover_fill(t.bg_elevated)
-            .press_fill(t.border_subtle)
-            .on_press(|s: &mut App| s.request_sync())
-            .child(glyph(Glyph::Refresh, 15.0, t.text_secondary))
-            .child(dot(6.0, t.status_added).pin(None, Some(5.0), Some(10.0), None));
-        return strip
+        let sync = rail_button(
+            t,
+            "sync/refresh",
+            &i18n::t(tr, k::SYNC_NOW),
+            sync_glyph,
+            sync_ink,
+        )
+        .help(i18n::fmt(tr, k::SYNC_HELP, &[("status", &sync_text)]))
+        .on_press(|s: &mut App| s.request_sync());
+        return layer
             .px(space::S2)
             .child(sync)
             .child(
-                mark_current(
-                    rail_button(
-                        t,
-                        "settings",
-                        &i18n::t(tr, k::VIEW_SETTINGS),
-                        Glyph::Sliders,
-                        t.text_secondary,
-                    ),
-                    settings_active,
-                )
-                .fill(selected_fill)
-                .on_press(|s: &mut App| s.open_settings()),
-            )
-            .child(
-                rail_button(
-                    t,
-                    "session",
-                    &session_label,
-                    if s.session == Session::Active {
-                        Glyph::User
-                    } else {
-                        Glyph::Alert
-                    },
-                    session_ink,
-                )
-                .label(session_a11y)
-                .on_press_tx(open_login_if_signed_out)
-                .child(dot(6.0, session_dot).pin(
-                    None,
-                    Some(5.0),
-                    Some(10.0),
-                    None,
-                )),
+                rail_button(t, session_key, &session_label, session_glyph, session_ink)
+                    .label(session_a11y)
+                    .on_press_tx(on_session),
             )
             .children((!compact).then(|| {
                 rail_button(
@@ -339,19 +391,22 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
             }));
     }
 
+    // Sync: a status line (tick, time) with the refresh button at its end.
     let sync = row()
+        .key("sync")
         .px(space::S3)
         .h(36.0)
         .center_y()
         .gap(space::S2)
-        .child(dot(6.0, t.status_added))
+        .child(el().a11y_hidden().child(glyph(sync_glyph, 14.0, sync_ink)))
         .child(
             text(sync_text)
                 .key("sync/status")
                 .role("status")
                 .font(ty::sm(500.0))
                 .color(t.text_secondary)
-                .grow(1.0),
+                .grow(1.0)
+                .min_w(0.0),
         )
         .child(
             icon_button(
@@ -364,31 +419,9 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
             .on_press(|s: &mut App| s.request_sync()),
         );
 
-    let settings = row()
-        .key("settings")
-        .role("button")
-        .label(i18n::t(tr, k::VIEW_SETTINGS))
-        .focusable(true)
-        .mx(space::S2)
-        .px(space::S3)
-        .h(32.0)
-        .center_y()
-        .gap(space::S3)
-        .radius(radius::MD)
-        .fill(selected_fill)
-        .hover_fill(t.bg_elevated)
-        .press_fill(t.border_subtle)
-        .on_press(|s: &mut App| s.open_settings())
-        .child(glyph(Glyph::Sliders, 15.0, t.text_secondary))
-        .child(
-            text(i18n::t(tr, k::VIEW_SETTINGS))
-                .font(ty::sm(500.0))
-                .color(t.text_secondary),
-        );
-    let settings = mark_current(settings, settings_active);
-
+    // Session: an outlined action, so it reads as something to press rather than a state.
     let session = row()
-        .key("session")
+        .key(session_key)
         .role("button")
         .label(session_a11y)
         .focusable(true)
@@ -398,11 +431,29 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
         .center_y()
         .gap(space::S3)
         .radius(radius::MD)
+        .border(
+            1.0,
+            if signed_in {
+                t.border_subtle
+            } else {
+                t.status_changed.alpha(0.5)
+            },
+        )
         .hover_fill(t.bg_elevated)
         .press_fill(t.border_subtle)
-        .on_press_tx(open_login_if_signed_out)
-        .child(dot(6.0, session_dot))
-        .child(text(session_label).font(ty::xs(500.0)).color(session_ink));
+        .on_press_tx(on_session)
+        .child(glyph(session_glyph, 15.0, session_ink))
+        .child(
+            text(session_label)
+                .font(ty::sm(600.0))
+                .color(if signed_in {
+                    t.text_primary
+                } else {
+                    t.status_changed_text
+                })
+                .grow(1.0)
+                .min_w(0.0),
+        );
 
     let collapse = row()
         .key("sidebar/toggle")
@@ -410,6 +461,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
         .label(toggle_label.clone())
         .focusable(true)
         .mx(space::S2)
+        .mt(space::S1)
         .px(space::S3)
         .h(32.0)
         .center_y()
@@ -425,11 +477,7 @@ fn utility_strip(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
                 .color(t.text_secondary),
         );
 
-    strip
-        .child(sync)
-        .child(settings)
-        .child(session)
-        .child(collapse)
+    layer.child(sync).child(session).child(collapse)
 }
 
 /// The 48 px context bar: view title on the left, view-specific controls on the right.
@@ -456,7 +504,9 @@ pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
     let has_controls = match s.view {
         View::Schedule | View::Changes => true,
         View::Settings => !phone,
-        View::Assignments | View::Absence => false,
+        View::Dashboard | View::Assignments | View::Homework | View::Absence | View::Grades => {
+            false
+        }
     };
     match s.view {
         View::Schedule => {
@@ -509,7 +559,16 @@ pub fn topbar(s: &App, t: &Theme, narrow: bool, phone: bool) -> El {
                 .color(t.text_secondary),
             );
         }
-        View::Assignments | View::Absence => {}
+        View::Dashboard => {
+            // Today's date beside the title: the dashboard is about today.
+            left = left.child(
+                text(timeline::day_title(tr, s.now.date()))
+                    .key("topbar/today")
+                    .font(ty::sm(500.0))
+                    .color(t.text_secondary),
+            );
+        }
+        View::Assignments | View::Homework | View::Absence | View::Grades => {}
         View::Settings if phone => {}
         View::Settings => {
             right = right.child(

@@ -67,14 +67,14 @@ fn right_to_left_languages_put_the_sidebar_on_the_right() {
 #[test]
 fn right_to_left_phones_start_the_tab_bar_on_the_right() {
     let rt = runtime(LanguagePref::Arabic, scenes::phone_day, PHONE);
-    let first = center_x(rect(&rt, "tab/nav/schedule"));
-    let last = center_x(rect(&rt, "tab/settings"));
+    let first = center_x(rect(&rt, "tab/nav/dashboard"));
+    let last = center_x(rect(&rt, "tab/more"));
     assert!(
         first > last,
-        "Schedule is the rightmost tab: {first} {last}"
+        "Dashboard is the rightmost tab: {first} {last}"
     );
     let rt = runtime(LanguagePref::English, scenes::phone_day, PHONE);
-    assert!(center_x(rect(&rt, "tab/nav/schedule")) < center_x(rect(&rt, "tab/settings")));
+    assert!(center_x(rect(&rt, "tab/nav/dashboard")) < center_x(rect(&rt, "tab/more")));
 }
 
 fn swipe(rt: &mut Runtime<App>, dx: f32) {

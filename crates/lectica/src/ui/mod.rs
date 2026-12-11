@@ -4,11 +4,13 @@
 pub mod absence;
 pub mod assignments;
 pub mod changes;
+pub mod dashboard;
 pub mod date_picker;
 pub mod detail;
 pub mod lock;
 pub mod login;
 pub mod login_flow;
+pub mod logout;
 pub mod ms_connect;
 pub mod palette;
 pub mod phone;
@@ -76,11 +78,18 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
         shell::sidebar_width(s.settings.sidebar_collapsed || compact)
     };
     let body = match s.view {
+        View::Dashboard => dashboard::dashboard(s, t, window, sidebar_w, phone),
         View::Schedule if phone => phone::agenda(s, t),
         View::Schedule => schedule::schedule(s, t, window, sidebar_w),
-        View::Assignments => assignments::assignments(s, t, window, sidebar_w),
+        View::Assignments => {
+            assignments::assignments(s, t, window, sidebar_w, assignments::Kind::HandIns)
+        }
+        View::Homework => {
+            assignments::assignments(s, t, window, sidebar_w, assignments::Kind::Homework)
+        }
         View::Changes => changes::changes(s, t, phone),
         View::Absence => absence::absence(s, t, window, sidebar_w, phone),
+        View::Grades => absence::grades::grades(s, t, window, sidebar_w, phone),
         View::Settings => settings::settings(s, t, narrow),
     };
     let content = col()
@@ -125,6 +134,12 @@ fn main_view(s: &App, t: &Theme, window: (f32, f32)) -> El {
     if let Some(sheet) = ms_connect::sheet(s, t, phone) {
         root = root.child(sheet);
     }
+    if let Some(sheet) = phone.then(|| phone::more_sheet(s, t)).flatten() {
+        root = root.child(sheet);
+    }
+    if let Some(dialog) = logout::dialog(s, t, phone) {
+        root = root.child(dialog);
+    }
     if let Some(overlay) = palette::overlay(s, t, phone) {
         root = root.child(overlay);
     }
@@ -142,7 +157,11 @@ mod alloc_tests;
 #[cfg(test)]
 mod assignments_tests;
 #[cfg(test)]
+mod dashboard_tests;
+#[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod navigation_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]

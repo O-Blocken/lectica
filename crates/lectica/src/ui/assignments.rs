@@ -1,19 +1,18 @@
-//! Assignments & Homework view (DESIGN §6.3, IDEA v1.0 "Unified Assignments & Homework"): one
-//! list of hand-ins and homework, grouped by urgency (overdue, due today, this week, upcoming,
-//! done) and sorted by the actual due date inside each group. Each row says the class, the
-//! title, the due date (absolute and relative, localized), the status and whether the hand-in has
-//! attachments. A filter picks All / Hand-ins / Homework and can hide finished work.
+//! The Assignments and Homework views (DESIGN §6.3): two separate lists, hand-ins under
+//! Assignments and homework (mostly reading for a lesson) under Homework, never mixed. Each is
+//! grouped by urgency (overdue, due today, this week, upcoming, done) and sorted by the actual
+//! due date inside each group. Each row says the class, the title, the due date (absolute and
+//! relative, localized), the status and whether the hand-in has attachments. A switch hides
+//! finished work.
 //!
 //! The list is one roving group: a single Tab stop, arrows move between rows. A homework entry
 //! linked to a lesson opens that lesson's slide-over. When nothing can be shown the view explains
-//! why (not connected, session expired, sign-in pending, nothing due, everything filtered out)
-//! and offers the next step. All wording comes from the message catalogs.
+//! why (not connected, session expired, sign-in pending, nothing due, everything hidden) and
+//! offers the next step. All wording comes from the message catalogs.
 
 use super::schedule::Size;
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{
-    ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized, segment, segmented_keyed,
-};
+use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized};
 use crate::app::{App, MicrosoftStatus};
 use crate::i18n::{self, I18n, k, p};
 use crate::timeline;
@@ -24,13 +23,37 @@ use studica_core::model::{Assignment, AssignmentStatus, Homework, LessonId};
 /// How many finished items the Done group lists before "Show N earlier".
 pub const DONE_CAP: usize = 8;
 
-/// Which kinds of work the list shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Filter {
-    #[default]
-    All,
+/// Which list a view shows: the Assignments view lists hand-ins, the Homework view homework.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
     HandIns,
     Homework,
+}
+
+impl Kind {
+    /// The first part of the view's element keys (`assignments/list`, `homework-view/list`),
+    /// apart from the row keys (`assignment/{id}`, `homework/{id}`) so an id cannot collide.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Kind::HandIns => "assignments",
+            Kind::Homework => "homework-view",
+        }
+    }
+
+    fn title_key(self) -> i18n::Key {
+        match self {
+            Kind::HandIns => k::VIEW_ASSIGNMENTS,
+            Kind::Homework => k::VIEW_HOMEWORK,
+        }
+    }
+
+    /// Whether there is anything of this kind at all (before hiding finished work).
+    fn any(self, s: &App) -> bool {
+        match self {
+            Kind::HandIns => !s.assignments.is_empty(),
+            Kind::Homework => !s.homework.is_empty(),
+        }
+    }
 }
 
 /// Urgency groups, in display order.
@@ -128,12 +151,10 @@ impl Work<'_> {
         }
     }
 
-    fn matches(&self, filter: Filter) -> bool {
+    fn matches(&self, kind: Kind) -> bool {
         matches!(
-            (filter, self),
-            (Filter::All, _)
-                | (Filter::HandIns, Work::HandIn(_))
-                | (Filter::Homework, Work::Homework(_))
+            (kind, self),
+            (Kind::HandIns, Work::HandIn(_)) | (Kind::Homework, Work::Homework(_))
         )
     }
 }
@@ -159,21 +180,21 @@ pub fn group_of(done: bool, due: Option<DateTime>, now: DateTime) -> Group {
     }
 }
 
-/// Every hand-in and homework item that passes the filters, grouped and sorted: ascending by due
-/// date inside the open groups (no due date last), newest first inside Done. Empty groups are
-/// left out.
+/// Every item of `kind` (hand-ins or homework), grouped and sorted: ascending by due date inside
+/// the open groups (no due date last), newest first inside Done. Empty groups are left out, and
+/// so is Done when `hide_done`.
 pub fn grouped<'a>(
     assignments: &'a [Assignment],
     homework: &'a [Homework],
     now: DateTime,
-    filter: Filter,
+    kind: Kind,
     hide_done: bool,
 ) -> Vec<(Group, Vec<Work<'a>>)> {
     let mut all: Vec<(Group, Work<'a>)> = assignments
         .iter()
         .map(Work::HandIn)
         .chain(homework.iter().map(Work::Homework))
-        .filter(|w| w.matches(filter))
+        .filter(|w| w.matches(kind))
         .map(|w| (group_of(w.is_done(), w.due(), now), w))
         .filter(|(g, _)| !(hide_done && *g == Group::Done))
         .collect();
@@ -215,16 +236,17 @@ pub enum Empty {
     Pending,
     /// Connected, and genuinely nothing to do.
     Nothing,
-    /// There is work, but the filter hides all of it.
+    /// There is work, but all of it is done and finished work is hidden.
     Filtered,
 }
 
-/// The empty state for a list showing `visible` rows, or `None` when there is a list to show.
-pub fn empty_state(s: &App, visible: usize) -> Option<Empty> {
+/// The empty state for the `kind` list showing `visible` rows, or `None` when there is a list
+/// to show.
+pub fn empty_state(s: &App, kind: Kind, visible: usize) -> Option<Empty> {
     if visible > 0 {
         return None;
     }
-    if s.assignments.is_empty() && s.homework.is_empty() {
+    if !kind.any(s) {
         return Some(match &s.microsoft {
             MicrosoftStatus::AwaitingCode { .. } => Empty::Pending,
             MicrosoftStatus::SignedIn => Empty::Nothing,
@@ -407,20 +429,16 @@ impl Metrics {
     }
 }
 
-pub fn assignments(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32) -> El {
+/// The Assignments (`Kind::HandIns`) or Homework (`Kind::Homework`) view.
+pub fn assignments(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32, kind: Kind) -> El {
     let tr = s.tr();
     let m = Metrics::of(window, sidebar_w);
-    let groups = grouped(
-        &s.assignments,
-        &s.homework,
-        s.now,
-        s.assignment_filter,
-        s.hide_done,
-    );
+    let groups = grouped(&s.assignments, &s.homework, s.now, kind, s.hide_done);
     let visible: usize = groups.iter().map(|(_, items)| items.len()).sum();
+    let prefix = kind.prefix();
 
     let mut page = col()
-        .key("assignments/page")
+        .key(format!("{prefix}/page"))
         .w_full()
         .grow(1.0)
         .max_w(m.max_w)
@@ -428,21 +446,21 @@ pub fn assignments(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32) -> El
         .py(space::S4)
         .gap(space::S4);
 
-    if !(s.assignments.is_empty() && s.homework.is_empty()) {
-        page = page.child(toolbar(s, t, &m));
+    if kind.any(s) {
+        page = page.child(toolbar(s, t, &m, kind));
         if s.microsoft_expired && s.microsoft == MicrosoftStatus::SignedOut {
-            page = page.child(expired_banner(tr, t));
+            page = page.child(expired_banner(tr, t, kind));
         }
     }
-    page = match empty_state(s, visible) {
-        Some(empty) => page.child(empty_view(s, t, empty)),
-        None => page.child(list(s, t, &m, &groups)),
+    page = match empty_state(s, kind, visible) {
+        Some(empty) => page.child(empty_view(s, t, empty, kind)),
+        None => page.child(list(s, t, &m, &groups, kind)),
     };
 
     col()
-        .key("assignments")
+        .key(prefix)
         .role("region")
-        .label(i18n::t(tr, k::VIEW_ASSIGNMENTS))
+        .label(i18n::t(tr, kind.title_key()))
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -452,36 +470,10 @@ pub fn assignments(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32) -> El
         .child(page)
 }
 
-/// The filter (All / Hand-ins / Homework) and the hide-done switch.
-fn toolbar(s: &App, t: &Theme, m: &Metrics) -> El {
+/// The hide-done switch (the only control: each view lists one kind of work).
+fn toolbar(s: &App, t: &Theme, m: &Metrics, kind: Kind) -> El {
     let tr = s.tr();
-    let option = |filter: Filter, key: &str, label: String| {
-        segment(t, key, &label, s.assignment_filter == filter)
-            .on_press(move |s: &mut App| s.assignment_filter = filter)
-    };
-    let filters = segmented_keyed(
-        t,
-        "assignments/filter",
-        &i18n::t(tr, k::ASSIGNMENTS_FILTER_LABEL),
-        vec![
-            option(
-                Filter::All,
-                "assignments/filter/all",
-                i18n::t(tr, k::ASSIGNMENTS_FILTER_ALL),
-            ),
-            option(
-                Filter::HandIns,
-                "assignments/filter/hand-ins",
-                i18n::t(tr, k::ASSIGNMENTS_FILTER_HAND_INS),
-            ),
-            option(
-                Filter::Homework,
-                "assignments/filter/homework",
-                i18n::t(tr, k::ASSIGNMENTS_FILTER_HOMEWORK),
-            ),
-        ],
-    );
-
+    let prefix = kind.prefix();
     let on = s.hide_done;
     let box_edge = if on {
         t.accent_primary
@@ -489,7 +481,7 @@ fn toolbar(s: &App, t: &Theme, m: &Metrics) -> El {
         t.text_secondary
     };
     let hide = row()
-        .key("assignments/hide-done")
+        .key(format!("{prefix}/hide-done"))
         .role("switch")
         .label(i18n::t(tr, k::ASSIGNMENTS_HIDE_DONE_LABEL))
         .checked(on)
@@ -537,19 +529,19 @@ fn toolbar(s: &App, t: &Theme, m: &Metrics) -> El {
         );
 
     row()
-        .key("assignments/toolbar")
+        .key(format!("{prefix}/toolbar"))
         .w_full()
         .gap(space::S3)
         .center_y()
-        .justify_between()
+        .justify_end()
         .flex_wrap()
-        .child(filters)
         .child(hide)
 }
 
-fn expired_banner(tr: &I18n, t: &Theme) -> El {
+fn expired_banner(tr: &I18n, t: &Theme, kind: Kind) -> El {
+    let prefix = kind.prefix();
     row()
-        .key("assignments/expired-banner")
+        .key(format!("{prefix}/expired-banner"))
         .w_full()
         .gap(space::S3)
         .center_y()
@@ -573,7 +565,7 @@ fn expired_banner(tr: &I18n, t: &Theme) -> El {
         .child(
             button(
                 t,
-                "assignments/reconnect",
+                &format!("{prefix}/reconnect"),
                 &i18n::t(tr, k::ASSIGNMENTS_RECONNECT_BUTTON),
                 ButtonKind::Ghost,
             )
@@ -582,12 +574,19 @@ fn expired_banner(tr: &I18n, t: &Theme) -> El {
         )
 }
 
-fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)]) -> El {
+fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)], kind: Kind) -> El {
     let tr = s.tr();
+    let prefix = kind.prefix();
     let mut list = col()
-        .key("assignments/list")
+        .key(format!("{prefix}/list"))
         .role("group")
-        .label(i18n::t(tr, k::ASSIGNMENTS_LIST_LABEL))
+        .label(i18n::t(
+            tr,
+            match kind {
+                Kind::HandIns => k::ASSIGNMENTS_LIST_LABEL,
+                Kind::Homework => k::HOMEWORK_LIST_LABEL,
+            },
+        ))
         // One Tab stop; the arrows rove between the rows, across the group boundaries.
         .focus_group()
         .w_full()
@@ -600,7 +599,7 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)]) -> E
             0
         };
         let mut rows = col()
-            .key(format!("assignments/rows/{}", group.key()))
+            .key(format!("{prefix}/rows/{}", group.key()))
             .role("list")
             .label(group.title(tr))
             .w_full()
@@ -609,10 +608,10 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)]) -> E
             rows = rows.child(work_row(s, t, m, *work, *group, std::mem::take(&mut first)));
         }
         let mut section = col()
-            .key(format!("assignments/group/{}", group.key()))
+            .key(format!("{prefix}/group/{}", group.key()))
             .w_full()
             .gap(space::S2)
-            .child(group_heading(tr, t, m, *group, items.len()))
+            .child(group_heading(tr, t, m, *group, items.len(), prefix))
             .child(rows);
         if *group == Group::Done && items.len() > DONE_CAP {
             let label = if s.assignments_done_expanded {
@@ -621,8 +620,8 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)]) -> E
                 i18n::count(tr, p::ASSIGNMENTS_SHOW_EARLIER, hidden as u64, &[])
             };
             section = section.child(
-                row().key("assignments/done-more-row").child(
-                    button(t, "assignments/done-more", &label, ButtonKind::Ghost)
+                row().key(format!("{prefix}/done-more-row")).child(
+                    button(t, &format!("{prefix}/done-more"), &label, ButtonKind::Ghost)
                         .border(1.0, t.border_subtle)
                         .on_press(|s: &mut App| {
                             s.assignments_done_expanded = !s.assignments_done_expanded;
@@ -635,20 +634,27 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)]) -> E
     list
 }
 
-fn group_heading(tr: &I18n, t: &Theme, m: &Metrics, group: Group, count: usize) -> El {
+fn group_heading(
+    tr: &I18n,
+    t: &Theme,
+    m: &Metrics,
+    group: Group,
+    count: usize,
+    prefix: &str,
+) -> El {
     let ink = match group {
         Group::Overdue => t.status_cancelled_text,
         Group::DueToday => t.status_changed_text,
         _ => t.text_secondary,
     };
     row()
-        .key(format!("assignments/head/{}", group.key()))
+        .key(format!("{prefix}/head/{}", group.key()))
         .gap(space::S2)
         .center_y()
         .px(space::S1)
         .child(
             text(group.title(tr))
-                .key(format!("assignments/heading/{}", group.key()))
+                .key(format!("{prefix}/heading/{}", group.key()))
                 .role("heading")
                 .level(2)
                 .font(ty::sized(m.meta_px, 650.0))
@@ -721,11 +727,6 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
         .child(
             text(work.class_name().to_owned())
                 .font(ty::sized(m.meta_px, 500.0))
-                .color(t.text_secondary),
-        )
-        .child(
-            text(format!("· {kind}"))
-                .font(ty::sized(m.meta_px, 400.0))
                 .color(t.text_secondary),
         );
     let title = text(work.title().to_owned())
@@ -862,7 +863,7 @@ struct EmptyText {
     action: Option<(String, &'static str)>,
 }
 
-fn empty_text(tr: &I18n, empty: Empty) -> EmptyText {
+fn empty_text(tr: &I18n, empty: Empty, kind: Kind) -> EmptyText {
     let connect_hint = || Some(i18n::t(tr, k::ASSIGNMENTS_CONNECT_HINT));
     match empty {
         Empty::Connect => EmptyText {
@@ -870,35 +871,38 @@ fn empty_text(tr: &I18n, empty: Empty) -> EmptyText {
             title: i18n::t(tr, k::ASSIGNMENTS_CONNECT_TITLE),
             body: i18n::t(tr, k::ASSIGNMENTS_CONNECT_BODY),
             hint: connect_hint(),
-            action: Some((
-                i18n::t(tr, k::ASSIGNMENTS_CONNECT_BUTTON),
-                "assignments/connect",
-            )),
+            action: Some((i18n::t(tr, k::ASSIGNMENTS_CONNECT_BUTTON), "connect")),
         },
         Empty::Expired => EmptyText {
             glyph: Glyph::Alert,
             title: i18n::t(tr, k::ASSIGNMENTS_EXPIRED_TITLE),
             body: i18n::t(tr, k::ASSIGNMENTS_EXPIRED_BODY),
             hint: connect_hint(),
-            action: Some((
-                i18n::t(tr, k::ASSIGNMENTS_RECONNECT_BUTTON),
-                "assignments/connect",
-            )),
+            action: Some((i18n::t(tr, k::ASSIGNMENTS_RECONNECT_BUTTON), "connect")),
         },
         Empty::Pending => EmptyText {
             glyph: Glyph::Lock,
             title: i18n::t(tr, k::ASSIGNMENTS_PENDING_TITLE),
             body: i18n::t(tr, k::ASSIGNMENTS_PENDING_BODY),
             hint: None,
-            action: Some((
-                i18n::t(tr, k::ASSIGNMENTS_PENDING_BUTTON),
-                "assignments/connect",
-            )),
+            action: Some((i18n::t(tr, k::ASSIGNMENTS_PENDING_BUTTON), "connect")),
         },
         Empty::Nothing => EmptyText {
             glyph: Glyph::CheckCircle,
-            title: i18n::t(tr, k::ASSIGNMENTS_NOTHING_TITLE),
-            body: i18n::t(tr, k::ASSIGNMENTS_NOTHING_BODY),
+            title: i18n::t(
+                tr,
+                match kind {
+                    Kind::HandIns => k::ASSIGNMENTS_NOTHING_TITLE,
+                    Kind::Homework => k::HOMEWORK_NOTHING_TITLE,
+                },
+            ),
+            body: i18n::t(
+                tr,
+                match kind {
+                    Kind::HandIns => k::ASSIGNMENTS_NOTHING_BODY,
+                    Kind::Homework => k::HOMEWORK_NOTHING_BODY,
+                },
+            ),
             hint: None,
             action: None,
         },
@@ -907,15 +911,16 @@ fn empty_text(tr: &I18n, empty: Empty) -> EmptyText {
             title: i18n::t(tr, k::ASSIGNMENTS_FILTERED_TITLE),
             body: i18n::t(tr, k::ASSIGNMENTS_FILTERED_BODY),
             hint: None,
-            action: Some((i18n::t(tr, k::ASSIGNMENTS_SHOW_ALL), "assignments/show-all")),
+            action: Some((i18n::t(tr, k::ASSIGNMENTS_SHOW_ALL), "show-all")),
         },
     }
 }
 
-fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
-    let text_of = empty_text(s.tr(), empty);
+fn empty_view(s: &App, t: &Theme, empty: Empty, kind: Kind) -> El {
+    let text_of = empty_text(s.tr(), empty, kind);
+    let prefix = kind.prefix();
     let mut card = col()
-        .key("assignments/empty")
+        .key(format!("{prefix}/empty"))
         .w_full()
         .max_w(520.0)
         .items_center()
@@ -933,7 +938,7 @@ fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
         )
         .child(
             text(text_of.title)
-                .key("assignments/empty-title")
+                .key(format!("{prefix}/empty-title"))
                 .role("heading")
                 .level(2)
                 .font(ty::lg(650.0))
@@ -952,12 +957,10 @@ fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
                 .wrap(),
         );
     if let Some((label, key)) = text_of.action {
-        let primary = button(t, key, &label, ButtonKind::Primary).mt(space::S2);
+        let primary =
+            button(t, &format!("{prefix}/{key}"), &label, ButtonKind::Primary).mt(space::S2);
         card = card.child(match empty {
-            Empty::Filtered => primary.on_press(|s: &mut App| {
-                s.assignment_filter = Filter::All;
-                s.hide_done = false;
-            }),
+            Empty::Filtered => primary.on_press(|s: &mut App| s.hide_done = false),
             Empty::Pending => primary.on_press(|s: &mut App| s.show_microsoft_code()),
             _ => primary.on_press(|s: &mut App| s.connect_microsoft()),
         });
@@ -1033,7 +1036,7 @@ mod tests {
     }
 
     #[test]
-    fn work_is_sorted_by_actual_due_date_across_both_kinds() {
+    fn each_list_is_sorted_by_actual_due_date_and_never_mixes_kinds() {
         let assignments = vec![
             hand_in("late-fri", at(11, 12, 0), AssignmentStatus::NotHandedIn),
             hand_in("early-fri", at(11, 8, 0), AssignmentStatus::NotHandedIn),
@@ -1042,40 +1045,45 @@ mod tests {
             homework("thu", Some(at(10, 13, 55)), false),
             homework("none", None, false),
         ];
-        let groups = grouped(&assignments, &homework, now(), Filter::All, false);
-        let week: Vec<String> = groups
-            .iter()
-            .find(|(g, _)| *g == Group::ThisWeek)
-            .map(|(_, items)| items.iter().map(|w| w.title().to_owned()).collect())
-            .unwrap_or_default();
+        let titles = |kind: Kind, group: Group| -> Vec<String> {
+            grouped(&assignments, &homework, now(), kind, false)
+                .iter()
+                .find(|(g, _)| *g == group)
+                .map(|(_, items)| items.iter().map(|w| w.title().to_owned()).collect())
+                .unwrap_or_default()
+        };
         assert_eq!(
-            week,
-            ["Lektie thu", "Aflevering early-fri", "Aflevering late-fri"],
-            "homework and hand-ins interleave by date"
+            titles(Kind::HandIns, Group::ThisWeek),
+            ["Aflevering early-fri", "Aflevering late-fri"],
+            "hand-ins by date, without homework"
         );
-        let upcoming = groups.iter().find(|(g, _)| *g == Group::Upcoming);
         assert_eq!(
-            upcoming.map(|(_, items)| items.len()),
-            Some(1),
+            titles(Kind::Homework, Group::ThisWeek),
+            ["Lektie thu"],
+            "homework without hand-ins"
+        );
+        assert_eq!(
+            titles(Kind::Homework, Group::Upcoming),
+            ["Lektie none"],
             "no due date lands in Upcoming"
         );
     }
 
     #[test]
-    fn done_is_newest_first_and_the_filters_apply() {
+    fn done_is_newest_first_and_hide_done_applies() {
         let assignments = vec![
             hand_in("old", at(1, 12, 0), AssignmentStatus::Graded),
             hand_in("new", at(4, 12, 0), AssignmentStatus::HandedIn),
             hand_in("todo", at(12, 12, 0), AssignmentStatus::NotHandedIn),
         ];
         let homework = vec![homework("h", Some(at(3, 8, 0)), true)];
-        let all = grouped(&assignments, &homework, now(), Filter::All, false);
+        let all = grouped(&assignments, &homework, now(), Kind::HandIns, false);
         let done: Vec<&str> = all
             .iter()
             .filter(|(g, _)| *g == Group::Done)
             .flat_map(|(_, items)| items.iter().map(Work::title))
             .collect();
-        assert_eq!(done, ["Aflevering new", "Lektie h", "Aflevering old"]);
+        assert_eq!(done, ["Aflevering new", "Aflevering old"]);
         let count =
             |groups: &[(Group, Vec<Work<'_>>)]| groups.iter().map(|(_, i)| i.len()).sum::<usize>();
         assert_eq!(
@@ -1083,7 +1091,7 @@ mod tests {
                 &assignments,
                 &homework,
                 now(),
-                Filter::HandIns,
+                Kind::HandIns,
                 false
             )),
             3
@@ -1093,22 +1101,36 @@ mod tests {
                 &assignments,
                 &homework,
                 now(),
-                Filter::Homework,
+                Kind::Homework,
                 false
             )),
             1
         );
-        let open = grouped(&assignments, &homework, now(), Filter::All, true);
+        let open = grouped(&assignments, &homework, now(), Kind::HandIns, true);
         assert!(open.iter().all(|(g, _)| *g != Group::Done));
         assert_eq!(count(&open), 1);
     }
 
     #[test]
-    fn the_demo_work_fills_every_group() {
+    fn the_demo_work_fills_the_groups_of_both_lists() {
         let work = demo::work(demo::fixed_monday(), now());
-        let groups = grouped(&work.assignments, &work.homework, now(), Filter::All, false);
-        let seen: Vec<Group> = groups.iter().map(|(g, _)| *g).collect();
-        assert_eq!(seen, Group::ALL, "{seen:?}");
+        let seen = |kind| -> Vec<Group> {
+            grouped(&work.assignments, &work.homework, now(), kind, false)
+                .iter()
+                .map(|(g, _)| *g)
+                .collect()
+        };
+        // Homework fills every group; the demo has no hand-in due later this week.
+        assert_eq!(seen(Kind::Homework), Group::ALL);
+        assert_eq!(
+            seen(Kind::HandIns),
+            [
+                Group::Overdue,
+                Group::DueToday,
+                Group::Upcoming,
+                Group::Done
+            ]
+        );
     }
 
     #[test]
