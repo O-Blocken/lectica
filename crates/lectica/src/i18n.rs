@@ -184,7 +184,7 @@ mod tests {
     }
 
     /// Every catalog, source first, as `(locale id, JSON)`. A new language adds its line here.
-    const CATALOGS: [(&str, &str); 9] = [
+    const CATALOGS: [(&str, &str); 11] = [
         ("en", include_str!("../i18n/app/en.json")),
         ("da", include_str!("../i18n/app/da.json")),
         ("ar", include_str!("../i18n/app/ar.json")),
@@ -194,6 +194,8 @@ mod tests {
         ("so", include_str!("../i18n/app/so.json")),
         ("ur", include_str!("../i18n/app/ur.json")),
         ("fa", include_str!("../i18n/app/fa.json")),
+        ("kl", include_str!("../i18n/app/kl.json")),
+        ("fo", include_str!("../i18n/app/fo.json")),
     ];
 
     /// The CLDR plural categories locale `id` uses, as catalog key suffixes.
@@ -387,6 +389,8 @@ mod tests {
             ("ur-PK", "ur"),
             ("fa-IR", "fa"),
             ("fa-AF", "fa"),
+            ("kl-GL", "kl"),
+            ("fo-FO", "fo"),
         ] {
             assert_eq!(
                 tr.negotiate([system]),

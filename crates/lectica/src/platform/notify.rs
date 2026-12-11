@@ -763,7 +763,9 @@ mod tests {
             )
         );
         // The hidden form never carries the value, in any language.
-        for id in ["en", "da", "ar", "uk", "tr", "pl", "so", "ur", "fa"] {
+        for id in [
+            "en", "da", "ar", "uk", "tr", "pl", "so", "ur", "fa", "kl", "fo",
+        ] {
             let (title, body) = render_alert(&locale(id), &one, false);
             assert!(
                 !title.contains("10") && !body.contains("10"),
@@ -790,7 +792,9 @@ mod tests {
     #[test]
     fn extra_alerts_render_in_every_language_with_plural_forms() {
         let due = datetime(2026, 12, 11, 8, 0, 0, 0);
-        for id in ["en", "da", "ar", "uk", "tr", "pl", "so", "ur", "fa"] {
+        for id in [
+            "en", "da", "ar", "uk", "tr", "pl", "so", "ur", "fa", "kl", "fo",
+        ] {
             let tr = locale(id);
             for n in [1_usize, 2, 3, 5, 11, 21] {
                 let list = deadlines(

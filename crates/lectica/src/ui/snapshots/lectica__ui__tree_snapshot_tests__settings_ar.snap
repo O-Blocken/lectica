@@ -60,6 +60,8 @@ window
                 radio-button "Soomaali" #settings/language/so [unchecked]
                 radio-button "اردو" #settings/language/ur [unchecked]
                 radio-button "فارسی" #settings/language/fa [unchecked]
+                radio-button "Kalaallisut" #settings/language/kl [unchecked]
+                radio-button "Føroyskt" #settings/language/fo [unchecked]
           heading "الجدول" level=2
           group "الجدول" #settings/section/schedule
             switch "عرض الأسبوع افتراضي\u{64b}ا" #settings/week-view [checked]

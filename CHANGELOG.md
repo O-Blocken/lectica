@@ -6,6 +6,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Added
 
+- Greenlandic (Kalaallisut) and Faroese interface languages, as machine-assisted drafts awaiting fluent-speaker review (like the other community translations).
 - Sign in through the Studica MitID route and sync the real schedule, with school selection, refresh handling, and offline replay coverage.
 - Danish and English interface catalogs, system-language selection, and a language preference in Settings.
 - Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian interface languages. Arabic, Urdu and Persian mirror the whole layout right to left. The translations are machine-assisted and await review by native speakers.

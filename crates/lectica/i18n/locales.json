@@ -9,6 +9,8 @@
     { "id": "pl", "tag": "pl", "label": "Polski" },
     { "id": "so", "tag": "so", "label": "Soomaali" },
     { "id": "ur", "tag": "ur", "label": "اردو", "rtl": true },
-    { "id": "fa", "tag": "fa", "label": "فارسی", "rtl": true }
+    { "id": "fa", "tag": "fa", "label": "فارسی", "rtl": true },
+    { "id": "kl", "tag": "kl", "label": "Kalaallisut" },
+    { "id": "fo", "tag": "fo", "label": "Føroyskt" }
   ]
 }

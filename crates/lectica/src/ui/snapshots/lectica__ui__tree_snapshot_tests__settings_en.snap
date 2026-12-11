@@ -60,6 +60,8 @@ window
                 radio-button "Soomaali" #settings/language/so [unchecked]
                 radio-button "اردو" #settings/language/ur [unchecked]
                 radio-button "فارسی" #settings/language/fa [unchecked]
+                radio-button "Kalaallisut" #settings/language/kl [unchecked]
+                radio-button "Føroyskt" #settings/language/fo [unchecked]
           heading "Schedule" level=2
           group "Schedule" #settings/section/schedule
             switch "Week view by default" #settings/week-view [checked]
