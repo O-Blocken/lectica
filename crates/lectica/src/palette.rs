@@ -13,7 +13,7 @@ use crate::app::{App, Mode, View};
 use crate::i18n::{self, k};
 use crate::settings::LanguagePref;
 use crate::timeline;
-use crate::ui::assignments::{Filter, due_line};
+use crate::ui::assignments::due_line;
 use jiff::civil::{Date, DateTime};
 use rune::{TextEdit, Tx};
 use std::sync::{Arc, Mutex, PoisonError};
