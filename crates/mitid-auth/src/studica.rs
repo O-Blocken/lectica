@@ -749,3 +749,7 @@ fn parse_authorization_response(url: &Url) -> Result<AuthorizationResponse, MitI
     };
     Ok(AuthorizationResponse { code, state })
 }
+
+#[cfg(test)]
+#[path = "../tests/support/wire_properties.rs"]
+mod wire_properties;
