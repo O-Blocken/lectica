@@ -154,6 +154,14 @@ Measure before changing anything; the numbers below say where memory actually go
 
 `Pss_Anon` is memory the process allocated; `Pss_File` is mapped files (the binary, fonts, graphics-driver libraries), which the kernel can reclaim. Group `/proc/<pid>/smaps` by mapping name to see which library holds what. In `--hidden` mode nearly everything resident is the binary's own pages; opening a window maps the Vulkan loader and driver stack (on an NVIDIA machine `libnvidia-*`, LLVM for software Vulkan), which dominates the total. Only one Lectica instance runs at a time, so never launch a second one against a user session; use a nested X server (`Xvfb` plus a window manager and `wmctrl -c` to close) or the headless renderer instead.
 
+**On Windows.** `/proc` does not exist, so read the same three phases from the working set: Task Manager's Details tab with the *Working set (memory)* and *Commit size* columns added, or
+
+```powershell
+Get-Process Lectica | Format-Table Id, @{n='WorkingSetMB';e={[int]($_.WS/1MB)}}, @{n='PrivateMB';e={[int]($_.PrivateMemorySize64/1MB)}}
+```
+
+The working set is the Windows counterpart of RSS; the private bytes are the part the process owns alone, comparable to summing `Pss_Anon` without the shared driver pages. For the per-library breakdown that `smaps` gives on Linux, open the process in Sysinternals **VMMap** and take a snapshot in each phase: its *Private*, *Image* and *Mapped file* totals separate the memory the process allocated from the Vulkan and font mappings. `heaptrack` is Linux-only; the `dhat` budget tests below are the portable heap measurement and run on Windows with the same block and byte counts. Only one Lectica instance may run at a time on Windows too, so close it from the tray between phases rather than starting a second copy.
+
 **Heap peak and allocation sites.** `nix-shell -p heaptrack --run 'heaptrack lectica --hidden'`, then `heaptrack_print -F stacks.txt --flamegraph-cost-type peak <file>` and group the stacks. SQLite shows up as a few hundred kilobytes of peak heap (about 0.3% of the total in the window-open profile), so tune it only if that changes.
 
 **Allocation budgets.** Two `dhat` tests fail when a hot path allocates more than it should; run them with `--nocapture` to print the current numbers:
@@ -166,3 +174,5 @@ cargo test -p lectica alloc_tests -- --nocapture              # week-view rebuil
 `dhat` replaces the global allocator and its counters are process-wide, so the poll test has its own test binary and the view test re-runs itself alone in a child process. When a budget needs raising or lowering, update the constant and the measured numbers in its comment.
 
 **Idle wakeups.** In tray mode the process should sleep. Sample `voluntary_ctxt_switches` per thread in `/proc/<pid>/task/*/status` over a minute: with the window closed the only steady source is the `blocking` thread pool pulled in by `zbus` (Rune's tray, notifications and accessibility), which wakes every 500 ms and never exits; it uses no measurable CPU, and fixing it needs an upstream change.
+
+**Idle wakeups on Windows.** That sampling is not available (no `/proc`, and Task Manager has no context-switch column): read Process Explorer's per-thread *Context Switch Delta* instead. The `dhat` idle-frame budget above is the platform-independent check that an idle frame does no work.
