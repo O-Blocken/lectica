@@ -22,10 +22,53 @@ fn base(s: &mut App) {
     {
         s.set_language(pref);
     }
+    // The app starts on the dashboard; most scenes show the schedule, so they start there and
+    // the other views' scenes switch away from it.
+    s.view = View::Schedule;
+}
+
+/// A scene in Arabic (right to left), whatever `LECTICA_LANG` says.
+fn arabic(s: &mut App, scene: fn(&mut App)) {
+    scene(s);
+    s.set_language(LanguagePref::Arabic);
 }
 
 pub fn week(s: &mut App) {
     base(s);
+}
+
+/// The dashboard as the app starts, with the school Microsoft account connected: the lesson
+/// running now and the next one, the rest of today, open hand-ins, recent changes, the two
+/// published exams and the sync state.
+pub fn dashboard(s: &mut App) {
+    base(s);
+    connected_with_work(s);
+    connected_with_statistics(s);
+    s.set_view(View::Dashboard);
+}
+
+/// The dashboard without the school Microsoft account: the deadline card says how to get them.
+pub fn dashboard_disconnected(s: &mut App) {
+    base(s);
+    s.set_view(View::Dashboard);
+}
+
+/// The dashboard after the last lesson of the week: nothing more today, the next lesson after
+/// the weekend, no changes and no exams.
+pub fn dashboard_quiet(s: &mut App) {
+    dashboard(s);
+    s.now = timeline::week_start(s.anchor)
+        .at(0, 0, 0, 0)
+        .checked_add(jiff::Span::new().days(4).hours(17))
+        .unwrap_or(s.now);
+    s.changes.clear();
+    s.snapshot.exams.clear();
+}
+
+/// The "Log out?" confirmation over the dashboard.
+pub fn logout(s: &mut App) {
+    dashboard(s);
+    s.ask_logout();
 }
 
 pub fn day(s: &mut App) {
@@ -172,18 +215,32 @@ fn connected_with_work(s: &mut App) {
     s.microsoft = MicrosoftStatus::SignedIn;
 }
 
-/// Assignments & Homework with every group and status (overdue, today, week, upcoming, done).
+/// Assignments (hand-ins only) with every group and status (overdue, today, week, upcoming,
+/// done).
 pub fn assignments(s: &mut App) {
     base(s);
     connected_with_work(s);
     s.set_view(View::Assignments);
 }
 
-/// Hand-ins only, finished work hidden.
+/// Hand-ins with finished work hidden.
 pub fn assignments_open(s: &mut App) {
     assignments(s);
-    s.assignment_filter = crate::ui::assignments::Filter::HandIns;
     s.hide_done = true;
+}
+
+/// Homework only (reading for lessons), every group.
+pub fn homework(s: &mut App) {
+    base(s);
+    connected_with_work(s);
+    s.set_view(View::Homework);
+}
+
+/// Connected, no homework at all.
+pub fn homework_empty_connected(s: &mut App) {
+    base(s);
+    s.microsoft = MicrosoftStatus::SignedIn;
+    s.set_view(View::Homework);
 }
 
 /// Never connected to Microsoft: explains why and offers to connect.
@@ -267,12 +324,20 @@ pub fn microsoft_connected(s: &mut App) {
     s.ms.open = true;
 }
 
-/// Absence & grades with everything: two upcoming exams, the total below the marked line with
-/// two subjects above it, a subject with no figures, and a grade history per subject.
+/// Absence with everything: the total below the marked line with two subjects above it and a
+/// subject with no figures, the chart, the table and the calculator.
 pub fn absence(s: &mut App) {
     base(s);
     connected_with_statistics(s);
     s.set_view(View::Absence);
+}
+
+/// Grades with everything: the two upcoming tests and exams, a grade history and a trend per
+/// subject, the average and the calculator.
+pub fn grades(s: &mut App) {
+    base(s);
+    connected_with_statistics(s);
+    s.set_view(View::Grades);
 }
 
 /// The what-if calculator with a few coming lessons marked as missed: the estimate beside the
@@ -288,7 +353,7 @@ pub fn absence_whatif(s: &mut App) {
 /// The grade calculator with three hypothetical grades added: the new average, overall and per
 /// subject, beside the current one, and the answer to "what do I need?".
 pub fn grades_whatif(s: &mut App) {
-    absence(s);
+    grades(s);
     for (subject, value) in [("Matematik A", 12), ("Fysik B", 10), ("Historie B", 7)] {
         s.grade_whatif.add(subject.to_owned(), value);
     }
@@ -331,21 +396,21 @@ pub fn absence_pending(s: &mut App) {
     s.ms.open = false;
 }
 
-/// The grades with their histories: no exams and no absence figures yet, so the page opens on
-/// the grades.
+/// The grades with their histories: no exams and no absence figures, so the page opens on the
+/// grades.
 pub fn grades_history(s: &mut App) {
     base(s);
     connected_with_statistics(s);
     s.snapshot.exams.clear();
     s.absence = None;
-    s.set_view(View::Absence);
+    s.set_view(View::Grades);
 }
 
-/// Published exams without the Microsoft account: they come from the schedule, so they show
-/// above the connect prompt.
+/// Published tests and exams without the Microsoft account: they come from the schedule, so
+/// they show above the connect prompt of the Grades view.
 pub fn exams(s: &mut App) {
     base(s);
-    s.set_view(View::Absence);
+    s.set_view(View::Grades);
 }
 
 pub fn expired(s: &mut App) {
@@ -550,6 +615,33 @@ pub fn phone_assignments(s: &mut App) {
     s.phone = true;
 }
 
+pub fn phone_homework(s: &mut App) {
+    homework(s);
+    s.phone = true;
+}
+
+pub fn phone_dashboard(s: &mut App) {
+    dashboard(s);
+    s.phone = true;
+}
+
+pub fn phone_grades(s: &mut App) {
+    grades(s);
+    s.phone = true;
+}
+
+/// The phone's More sheet open over the dashboard, with an unread change behind it.
+pub fn phone_more(s: &mut App) {
+    phone_dashboard(s);
+    s.toggle_more();
+}
+
+/// The phone on Grades, a view behind More: the More tab reads as current.
+pub fn phone_more_current(s: &mut App) {
+    phone_grades(s);
+    s.toggle_more();
+}
+
 pub fn phone_absence_whatif(s: &mut App) {
     absence_whatif(s);
     s.phone = true;
@@ -650,6 +742,46 @@ pub fn assignments_light(s: &mut App) {
     light(s, assignments);
 }
 
+pub fn dashboard_light(s: &mut App) {
+    light(s, dashboard);
+}
+
+pub fn homework_light(s: &mut App) {
+    light(s, homework);
+}
+
+pub fn grades_light(s: &mut App) {
+    light(s, grades);
+}
+
+pub fn phone_dashboard_light(s: &mut App) {
+    light(s, phone_dashboard);
+}
+
+pub fn phone_more_light(s: &mut App) {
+    light(s, phone_more);
+}
+
+pub fn dashboard_ar(s: &mut App) {
+    arabic(s, dashboard);
+}
+
+pub fn homework_ar(s: &mut App) {
+    arabic(s, homework);
+}
+
+pub fn grades_ar(s: &mut App) {
+    arabic(s, grades);
+}
+
+pub fn phone_more_ar(s: &mut App) {
+    arabic(s, phone_more);
+}
+
+pub fn logout_ar(s: &mut App) {
+    arabic(s, logout);
+}
+
 pub fn absence_light(s: &mut App) {
     light(s, absence);
 }
@@ -696,6 +828,28 @@ pub fn phone_microsoft_error_light(s: &mut App) {
 
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut App))] = &[
+    ("dashboard", dashboard),
+    ("dashboard-disconnected", dashboard_disconnected),
+    ("dashboard-quiet", dashboard_quiet),
+    ("dashboard-light", dashboard_light),
+    ("dashboard-ar", dashboard_ar),
+    ("logout", logout),
+    ("logout-ar", logout_ar),
+    ("homework", homework),
+    ("homework-empty-connected", homework_empty_connected),
+    ("homework-light", homework_light),
+    ("homework-ar", homework_ar),
+    ("grades", grades),
+    ("grades-light", grades_light),
+    ("grades-ar", grades_ar),
+    ("phone-dashboard", phone_dashboard),
+    ("phone-dashboard-light", phone_dashboard_light),
+    ("phone-homework", phone_homework),
+    ("phone-grades", phone_grades),
+    ("phone-more", phone_more),
+    ("phone-more-current", phone_more_current),
+    ("phone-more-light", phone_more_light),
+    ("phone-more-ar", phone_more_ar),
     ("week", week),
     ("day", day),
     ("week-busy", week_busy),

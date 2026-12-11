@@ -1,0 +1,81 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::dashboard, DESKTOP)"
+---
+window
+  group #root
+    group #sidebar
+      group #sidebar/brand
+        label "L"
+        label "Lectica"
+      navigation "الأقسام الرئيسية"
+        link "لوحة المعلومات (اضغط 1)" #nav/dashboard
+        link "الجدول (اضغط 2)" #nav/schedule
+        link "الواجبات (اضغط 3)" #nav/assignments
+        link "الفروض المنزلية (اضغط 4)" #nav/homework
+        link "التغييرات، 4 عالية الأهمية (اضغط 5)" #nav/changes
+        link "الغياب (اضغط 6)" #nav/absence
+        link "الدرجات (اضغط 7)" #nav/grades
+      group #sidebar/settings
+        button "الإعدادات" #settings
+      group "المزامنة والجلسة" #sidebar/footer
+        group #sync
+          status "تمت المزامنة 10:12" #sync/status [live-polite]
+          button "مزامنة الآن (R)" #sync/refresh
+        button "تسجيل الخروج من Lectica" #logout
+        button "طي الشريط الجانبي" #sidebar/toggle
+    banner #topbar
+      heading "لوحة المعلومات" #topbar/title level=1 [live-polite]
+      label "الأربعاء، 9 ديسمبر" #topbar/today
+    main "لوحة المعلومات"
+      region "لوحة المعلومات" #dashboard [clips]
+        group #dashboard/page
+          group #dashboard/grid
+            group "الآن والتالي" #dashboard/next
+              heading "الآن والتالي" #dashboard/next/heading level=2
+              link "فتح الجدول" #dashboard/next/open
+              button "الآن · حتى 11:35. Matematik A, الأربعاء، 10:05 إلى 11:35, القاعة 214, المعلم ABC, جار\u{64d} الآن, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-1
+              button "التالي. Fysik B, الأربعاء، 12:10 إلى 13:40, القاعة C04, المعلم DEF, تغي\u{651}رت القاعة من B12 إلى C04, تم تحديث الملاحظة, يوجد واجب منزلي" #lesson/demo-2-2
+            group "بقية اليوم" #dashboard/today
+              heading "بقية اليوم" #dashboard/today/heading level=2
+              link "فتح الجدول" #dashboard/today/open
+              list #dashboard/today/list
+                list-item
+                  button "Idræt C, الأربعاء، 13:55 إلى 15:25, القاعة Hal 1, المعلم PQR" #lesson/demo-2-3
+            group "المزامنة" #dashboard/sync
+              heading "المزامنة" #dashboard/sync/heading level=2
+              link "فتح الإعدادات" #dashboard/sync/open
+              group #dashboard/sync/state
+                label "تمت المزامنة 10:12"
+              group #dashboard/sync/session
+                label "تم تسجيل الدخول إلى Studica"
+              group #dashboard/sync/microsoft
+                label "حساب Microsoft المدرسي متصل"
+              button "مزامنة الآن" #dashboard/sync/now
+            group "مواعيد التسليم القادمة" #dashboard/deadlines
+              heading "مواعيد التسليم القادمة" #dashboard/deadlines/heading level=2
+              link "فتح الواجبات" #dashboard/deadlines/open
+              list #dashboard/deadlines/list
+                list-item
+                  button "Novelleanalyse: tema og virkemidler، Dansk A، موعد التسليم الاثنين 7 ديسمبر، 16:00, منذ يومين" #dashboard/deadline/demo-a-1
+                list-item
+                  button "Aflevering 4: differentialregning، Matematik A، موعد التسليم اليوم 14:00" #dashboard/deadline/demo-a-2
+                list-item
+                  button "Synopsis: den kolde krig, udkast، Historie B، موعد التسليم الثلاثاء 15 ديسمبر، 12:00, خلال 6 أيام" #dashboard/deadline/demo-a-4
+                list-item
+                  button "Læsereflektion: romanuddrag، Dansk A، موعد التسليم الخميس 17 ديسمبر، 23:59, خلال 8 أيام" #dashboard/deadline/demo-a-5
+            group "أحدث التغييرات" #dashboard/changes
+              heading "أحدث التغييرات" #dashboard/changes/heading level=2
+              link "فتح التغييرات" #dashboard/changes/open
+              list #dashboard/changes/list
+                list-item "Fysik B, تغي\u{651}رت القاعة. الأربعاء 12:10 إلى 13:40, تغي\u{651}رت القاعة من B12 إلى C04. جديد" #dashboard/change/0
+                list-item "Kemi C, ملغى. الخميس 10:05 إلى 11:35, Lab 2. جديد" #dashboard/change/1
+                list-item "Matematik A, أ\u{64f}ضيف درس. الخميس 13:55 إلى 15:25, 214. جديد" #dashboard/change/2
+                label "+1 آخر" #dashboard/changes/more
+            group "الاختبارات والامتحانات القادمة" #dashboard/exams
+              heading "الاختبارات والامتحانات القادمة" #dashboard/exams/heading level=2
+              link "فتح الدرجات" #dashboard/exams/open
+              list #dashboard/exams/list
+                list-item "Matematik A. امتحان. كتابي. الخميس 10 ديسمبر، 13:55 إلى 15:25. غد\u{64b}ا" #dashboard/exam/demo-exam-1
+                list-item "Engelsk B. اختبار داخلي. شفهي. الجمعة 11 ديسمبر، 10:00 إلى 10:30. خلال يومين" #dashboard/exam/demo-exam-2
+  status [live-polite]

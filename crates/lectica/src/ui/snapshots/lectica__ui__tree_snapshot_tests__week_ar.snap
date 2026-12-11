@@ -9,16 +9,21 @@ window
         label "L"
         label "Lectica"
       navigation "الأقسام الرئيسية"
+        link "لوحة المعلومات (اضغط 1)" #nav/dashboard
         link "الجدول (اضغط 2)" #nav/schedule
         link "الواجبات (اضغط 3)" #nav/assignments
-        link "التغييرات، 4 عالية الأهمية (اضغط 4)" #nav/changes
-        link "الغياب والدرجات (اضغط 5)" #nav/absence
-      status "تمت المزامنة 10:12" #sync/status [live-polite]
-      button "مزامنة الآن (R)" #sync/refresh
-      button "الإعدادات" #settings
-      button "الجلسة نشطة" #session
-        label "مسج\u{64e}\u{651}ل الدخول · الجلسة نشطة"
-      button "طي الشريط الجانبي" #sidebar/toggle
+        link "الفروض المنزلية (اضغط 4)" #nav/homework
+        link "التغييرات، 4 عالية الأهمية (اضغط 5)" #nav/changes
+        link "الغياب (اضغط 6)" #nav/absence
+        link "الدرجات (اضغط 7)" #nav/grades
+      group #sidebar/settings
+        button "الإعدادات" #settings
+      group "المزامنة والجلسة" #sidebar/footer
+        group #sync
+          status "تمت المزامنة 10:12" #sync/status [live-polite]
+          button "مزامنة الآن (R)" #sync/refresh
+        button "تسجيل الخروج من Lectica" #logout
+        button "طي الشريط الجانبي" #sidebar/toggle
     banner #topbar
       heading "الأسبوع 50 · ديسمبر 2026" #topbar/title level=1 [live-polite]
       radio-group "نطاق الجدول" #topbar/segmented

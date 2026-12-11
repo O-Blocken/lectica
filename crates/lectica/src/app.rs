@@ -14,7 +14,6 @@ use crate::platform::notify::NotificationDispatcher;
 use crate::platform::tray::TrayController;
 use crate::settings::{LanguagePref, Settings, ThemePref};
 use crate::timeline;
-use crate::ui::assignments::Filter;
 use crate::ui::date_picker::Picker;
 pub use crate::ui::login_flow::{Login, LoginStep};
 use crate::ui::ms_connect::{self, MsPanel, Phase};
@@ -34,53 +33,65 @@ pub enum Screen {
     Login,
 }
 
-/// Primary views in the sidebar. Shortcut numbers are fixed by DESIGN §6 (1 is reserved for
-/// the v1.1 Space view).
+/// Primary views in the sidebar, numbered `1`-`7` in sidebar order (DESIGN §6, §8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
+    /// The start view: the next lesson, today, deadlines, changes, exams and the sync state.
+    Dashboard,
     Schedule,
+    /// Hand-ins only.
     Assignments,
+    /// Homework only (mostly reading for a lesson), apart from the hand-ins.
+    Homework,
     Changes,
-    /// Absence, grades and upcoming exams (shortcut 5).
+    /// Absence figures, the absence chart and the absence "what if".
     Absence,
+    /// Grades, their trends, the grade "what if" and the upcoming tests and exams.
+    Grades,
     /// Reached from the sidebar's Settings button; has no shortcut number.
     Settings,
 }
 
 impl View {
-    /// The numbered primary views (Settings is reached from the utility strip).
-    pub const ALL: [View; 4] = [
+    /// The numbered primary views in sidebar order (Settings sits apart from them).
+    pub const ALL: [View; 7] = [
+        View::Dashboard,
         View::Schedule,
         View::Assignments,
+        View::Homework,
         View::Changes,
         View::Absence,
+        View::Grades,
     ];
 
     pub fn title_key(self) -> crate::i18n::Key {
         match self {
+            View::Dashboard => i18n::k::VIEW_DASHBOARD,
             View::Schedule => i18n::k::VIEW_SCHEDULE,
             View::Assignments => i18n::k::VIEW_ASSIGNMENTS,
+            View::Homework => i18n::k::VIEW_HOMEWORK,
             View::Changes => i18n::k::VIEW_CHANGES,
             View::Absence => i18n::k::VIEW_ABSENCE,
+            View::Grades => i18n::k::VIEW_GRADES,
             View::Settings => i18n::k::VIEW_SETTINGS,
         }
     }
 
-    /// The sidebar's visible label. Absence & grades is too long for the 200 px sidebar, so it
-    /// shows the short word; its accessible name and the page title stay in full.
+    /// The sidebar's and tab bar's visible label; every view's name is short enough to show
+    /// in full.
     pub fn nav_key(self) -> crate::i18n::Key {
-        match self {
-            View::Absence => i18n::k::VIEW_ABSENCE_SHORT,
-            other => other.title_key(),
-        }
+        self.title_key()
     }
 
     pub fn shortcut(self) -> Option<char> {
         match self {
+            View::Dashboard => Some('1'),
             View::Schedule => Some('2'),
             View::Assignments => Some('3'),
-            View::Changes => Some('4'),
-            View::Absence => Some('5'),
+            View::Homework => Some('4'),
+            View::Changes => Some('5'),
+            View::Absence => Some('6'),
+            View::Grades => Some('7'),
             View::Settings => None,
         }
     }
@@ -91,10 +102,13 @@ impl View {
 
     pub fn key(self) -> &'static str {
         match self {
+            View::Dashboard => "nav/dashboard",
             View::Schedule => "nav/schedule",
             View::Assignments => "nav/assignments",
+            View::Homework => "nav/homework",
             View::Changes => "nav/changes",
             View::Absence => "nav/absence",
+            View::Grades => "nav/grades",
             View::Settings => "settings",
         }
     }
@@ -278,12 +292,15 @@ pub struct App {
     pub microsoft_expired: bool,
     /// The "Connect your school Microsoft account" sheet (open state, copy feedback, countdown).
     pub ms: MsPanel,
-    /// Assignments view: which kinds of work the list shows.
-    pub assignment_filter: Filter,
-    /// Assignments view: finished work is left out.
+    /// Assignments and Homework views: finished work is left out (one switch for both lists).
     pub hide_done: bool,
-    /// Assignments view: the Done group lists every finished item, not just the newest few.
+    /// Assignments and Homework views: the Done group lists every finished item, not just the
+    /// newest few.
     pub assignments_done_expanded: bool,
+    /// The phone layout's "More" sheet (the views the tab bar has no room for) is open.
+    pub more_open: bool,
+    /// The sidebar's "Log out?" confirmation is open.
+    pub logout_confirm: bool,
     /// Absence view: the coming lessons the student marked as missed in the "what if"
     /// calculator. Purely local and never stored: any navigation away from the view clears it.
     pub whatif_missed: BTreeSet<LessonId>,
@@ -349,7 +366,8 @@ impl App {
         let data = demo::build(monday, now);
         App {
             screen: Screen::Main,
-            view: View::Schedule,
+            // The dashboard is the start view (DESIGN §6.0).
+            view: View::Dashboard,
             mode: Mode::Week,
             anchor,
             clock,
@@ -372,15 +390,16 @@ impl App {
             microsoft_expired: false,
             // Fixed-clock scenes render the same frame every time: no ticking countdown.
             ms: MsPanel::new(clock == Clock::System),
-            assignment_filter: Filter::All,
             hide_done: false,
             assignments_done_expanded: false,
+            more_open: false,
+            logout_confirm: false,
             whatif_missed: BTreeSet::new(),
             grade_whatif: GradeWhatIf::default(),
             login: Login::new(),
             settings: Settings::default(),
             i18n: i18n::translator(),
-            settings_from: View::Schedule,
+            settings_from: View::Dashboard,
             sync_status: SyncStatus::Idle,
             last_error: None,
             calendar_export: CalendarExport::Idle,
@@ -486,6 +505,32 @@ impl App {
         self.view = view;
         self.selected = None;
         self.picker.close();
+        self.more_open = false;
+    }
+
+    /// Opens or closes the phone's "More" sheet.
+    pub fn toggle_more(&mut self) {
+        self.more_open = !self.more_open;
+        if self.more_open {
+            self.picker.close();
+        }
+    }
+
+    /// Asks before logging out (the sidebar's Log out); Settings' Sign out does not ask.
+    pub fn ask_logout(&mut self) {
+        self.picker.close();
+        self.logout_confirm = true;
+    }
+
+    /// Cancels the "Log out?" confirmation.
+    pub fn cancel_logout(&mut self) {
+        self.logout_confirm = false;
+    }
+
+    /// Confirms it: the regular sign-out flow (credentials dropped, sign-in screen).
+    pub fn confirm_logout(&mut self) {
+        self.logout_confirm = false;
+        self.sign_out();
     }
 
     pub fn set_mode(&mut self, mode: Mode) {
@@ -509,6 +554,7 @@ impl App {
         self.clear_whatif();
         self.selected = None;
         self.picker.close();
+        self.more_open = false;
     }
 
     /// Forgets every "what if" input (marked lessons and hypothetical grades).
@@ -1274,7 +1320,7 @@ impl App {
 
     // --- Keyboard (DESIGN §8) ---------------------------------------------------------------
 
-    /// Window-level shortcuts: `2`/`3`/`4` views, `←`/`→` previous/next week or day, `T` today,
+    /// Window-level shortcuts: `1`-`7` views, `←`/`→` previous/next week or day, `T` today,
     /// `R` sync, `Esc` close the slide-over. Returns whether the key was consumed. Rune only
     /// offers keys here that no focused control (a text field, say) took first.
     pub fn handle_key(&mut self, ev: &KeyEvent) -> bool {
@@ -1309,6 +1355,22 @@ impl App {
             self.open_palette();
             return self.palette.open;
         }
+        // The "Log out?" confirmation is modal: Escape cancels it.
+        if self.logout_confirm {
+            if ev.key == Key::Escape {
+                self.cancel_logout();
+                return true;
+            }
+            return false;
+        }
+        // The phone's More sheet: Back (Escape) closes it like the other sheets.
+        if self.more_open {
+            if ev.key == Key::Escape {
+                self.more_open = false;
+                return true;
+            }
+            return false;
+        }
         // An open Microsoft sheet is modal: Escape closes it and no shortcut reaches the view
         // behind it.
         if self.ms.open {
@@ -1341,10 +1403,10 @@ impl App {
                     self.close_settings();
                     return true;
                 }
-                // Android's Back (which arrives as Escape) steps out of a tab to the schedule
-                // first, as tab bars there do, and only then leaves the app.
-                if self.phone && self.view != View::Schedule {
-                    self.set_view(View::Schedule);
+                // Android's Back (which arrives as Escape) steps out of a tab to the dashboard,
+                // the start view, first, as tab bars there do, and only then leaves the app.
+                if self.phone && self.view != View::Dashboard {
+                    self.set_view(View::Dashboard);
                     return true;
                 }
                 false
@@ -1509,25 +1571,69 @@ mod tests {
     }
 
     #[test]
-    fn number_keys_switch_views_and_reserved_numbers_do_nothing() {
+    fn number_keys_follow_the_sidebar_order_and_unused_numbers_do_nothing() {
         let mut app = App::fixed_demo();
-        assert!(app.handle_key(&text("4")));
-        assert_eq!(app.view, View::Changes);
-        assert!(app.handle_key(&text("3")));
-        assert_eq!(app.view, View::Assignments);
-        assert!(app.handle_key(&text("2")));
-        assert_eq!(app.view, View::Schedule);
-        assert!(!app.handle_key(&text("1")));
-        assert_eq!(app.view, View::Schedule);
-        assert!(app.handle_key(&text("5")));
-        assert_eq!(app.view, View::Absence);
-        assert!(!app.handle_key(&text("6")));
-        assert_eq!(app.view, View::Absence);
+        assert_eq!(app.view, View::Dashboard, "the dashboard is the start view");
+        let order = [
+            ("2", View::Schedule),
+            ("3", View::Assignments),
+            ("4", View::Homework),
+            ("5", View::Changes),
+            ("6", View::Absence),
+            ("7", View::Grades),
+            ("1", View::Dashboard),
+        ];
+        for (key, view) in order {
+            assert!(app.handle_key(&text(key)), "{key}");
+            assert_eq!(app.view, view, "{key}");
+        }
+        for unused in ["8", "9", "0"] {
+            assert!(!app.handle_key(&text(unused)));
+            assert_eq!(app.view, View::Dashboard);
+        }
+        let numbers: Vec<char> = View::ALL.iter().filter_map(|v| v.shortcut()).collect();
+        assert_eq!(numbers, ['1', '2', '3', '4', '5', '6', '7']);
+    }
+
+    #[test]
+    fn the_logout_confirmation_and_the_more_sheet_are_modal() {
+        let mut app = App::fixed_demo();
+        app.ask_logout();
+        assert!(!app.handle_key(&text("2")), "no shortcut behind the dialog");
+        assert_eq!(app.view, View::Dashboard);
+        assert!(app.handle_key(&key(Key::Escape)));
+        assert!(!app.logout_confirm);
+        assert_eq!(app.session, Session::Active, "cancel keeps the session");
+        app.ask_logout();
+        app.confirm_logout();
+        assert_eq!(app.session, Session::SignedOut);
+        assert_eq!(app.screen, Screen::Login);
+
+        let mut app = App::fixed_demo();
+        app.phone = true;
+        app.toggle_more();
+        assert!(!app.handle_key(&text("2")));
+        assert!(
+            app.handle_key(&key(Key::Escape)),
+            "Back closes the sheet first"
+        );
+        assert!(!app.more_open);
+        app.toggle_more();
+        app.set_view(View::Grades);
+        assert!(!app.more_open, "choosing a view closes the sheet");
+        assert!(app.handle_key(&key(Key::Escape)));
+        assert_eq!(
+            app.view,
+            View::Dashboard,
+            "Back from a view goes to the dashboard"
+        );
+        assert!(!app.handle_key(&key(Key::Escape)), "then leaves the app");
     }
 
     #[test]
     fn arrows_step_weeks_or_days_and_t_returns_to_today() {
         let mut app = App::fixed_demo();
+        app.set_view(View::Schedule);
         assert_eq!(timeline::iso_week(app.anchor), 50);
         assert!(app.handle_key(&key(Key::Right)));
         assert_eq!(timeline::iso_week(app.anchor), 51);
@@ -1873,6 +1979,7 @@ mod tests {
     #[test]
     fn an_open_calendar_is_modal_for_the_window_shortcuts() {
         let mut app = App::fixed_demo();
+        app.set_view(View::Schedule);
         app.toggle_picker();
         let before = app.anchor;
         assert!(!app.handle_key(&key(Key::Right)));
@@ -1927,7 +2034,7 @@ mod tests {
         let mut app = App::fixed_demo();
         app.open_login();
         assert!(!app.handle_key(&text("4")));
-        assert_eq!(app.view, View::Schedule);
+        assert_eq!(app.view, View::Dashboard);
     }
 
     #[test]

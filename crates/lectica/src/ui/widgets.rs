@@ -38,6 +38,14 @@ pub enum Glyph {
     ClipboardList,
     Search,
     Zap,
+    /// Four tiles: the dashboard.
+    Grid,
+    /// A pie with a slice out: the absence figures.
+    PieChart,
+    /// A door with an arrow leaving it: log out.
+    LogOut,
+    /// Three dots: the phone's "More" tab.
+    More,
 }
 
 impl Glyph {
@@ -57,6 +65,7 @@ impl Glyph {
             Glyph::ExternalLink => {
                 "M6 13v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-6 M9 3H3v6 M14 14L3 3"
             }
+            Glyph::LogOut => "M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4 M8 17l-5-5 5-5 M3 12h12",
             _ => return None,
         })
     }
@@ -121,6 +130,14 @@ impl Glyph {
             }
             Glyph::Search => "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35",
             Glyph::Zap => "M13 2L3 14h9l-1 8 10-12h-9z",
+            Glyph::Grid => {
+                "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"
+            }
+            Glyph::PieChart => "M21.21 15.89A10 10 0 1 1 8 2.83 M22 12A10 10 0 0 0 12 2v10z",
+            Glyph::LogOut => "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9",
+            Glyph::More => {
+                "M5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M12 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M19 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"
+            }
             Glyph::Phone => {
                 "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01"
             }

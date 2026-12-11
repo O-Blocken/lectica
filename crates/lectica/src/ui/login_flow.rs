@@ -650,8 +650,10 @@ impl App {
         self.ms.open = false;
         self.assignments.clear();
         self.homework.clear();
-        self.view = View::Schedule;
+        self.view = View::Dashboard;
         self.selected = None;
+        self.more_open = false;
+        self.logout_confirm = false;
         self.screen = Screen::Login;
     }
 
@@ -869,7 +871,7 @@ mod tests {
         app.sign_out();
         assert_eq!(app.screen, Screen::Login);
         assert_eq!(app.session, Session::SignedOut);
-        assert_eq!(app.view, View::Schedule);
+        assert_eq!(app.view, View::Dashboard);
         assert!(app.login.username.text.is_empty());
         app.login_poll(PollOutcome::Approved);
         assert_eq!(app.screen, Screen::Main);

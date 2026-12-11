@@ -3,7 +3,7 @@
 
 use super::schedule::{self, Metrics, Size};
 use super::view;
-use crate::app::{self, App, Mode};
+use crate::app::{self, App, Mode, View};
 use crate::backend::{BackendConnection, BackendEvent, WindowData, WindowState};
 use crate::scenes;
 use crate::settings::LanguagePref;
@@ -328,6 +328,8 @@ fn check_scene(
 #[test]
 fn navigating_beyond_the_scheduled_window_serves_each_week_from_its_own_window() {
     let mut app = App::fixed_demo();
+    // The app starts on the dashboard; these tests browse the schedule.
+    app.set_view(View::Schedule);
     let (connection, mut commands, events) = BackendConnection::test_connection();
     app.backend = Some(connection);
     let env = Env {
@@ -459,6 +461,8 @@ fn navigating_beyond_the_scheduled_window_serves_each_week_from_its_own_window()
 #[test]
 fn unavailable_browsed_week_offers_retry_instead_of_claiming_no_lessons() {
     let mut app = App::fixed_demo();
+    // The app starts on the dashboard; these tests browse the schedule.
+    app.set_view(View::Schedule);
     let (connection, mut commands, events) = BackendConnection::test_connection();
     app.backend = Some(connection);
     let env = Env {

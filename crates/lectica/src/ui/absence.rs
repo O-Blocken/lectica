@@ -1,27 +1,26 @@
-//! Absence & grades view (DESIGN §6.5, IDEA v1.0 "Absence & Grades Overview"), with the
-//! published exams that are coming up.
+//! The statistics views (DESIGN §6.5 and §6.6): **Absence** (this module's page) and **Grades**
+//! ([`grades`]), which share the formatting, the metrics, the cards and the empty states here.
 //!
-//! Three sections share one scrolling page:
-//!
-//! * **Upcoming exams** come from the Studica schedule, not from the Microsoft (Teams) surface,
-//!   so they show whether or not the Microsoft account is connected. They sit first because
-//!   they are the only part of the page with a clock running on it.
 //! * **Absence**: the total (large, with a bar and a neutral 10 % line), the registration
-//!   counts, and a per-subject table sorted by percentage, highest first.
-//! * **Grades**: per subject the latest grade large, then the earlier ones with kind, date and
-//!   comment, plus an optional simple average that says what it is.
+//!   counts, the per-subject chart and a per-subject table sorted by percentage, highest first,
+//!   then the "What if I miss lessons?" calculator.
+//! * **Grades** (`grades.rs`): the upcoming tests and exams, then per subject the latest grade
+//!   large with its trend and the earlier ones with kind, date and comment, an optional simple
+//!   average that says what it is, and the "What if I get…" calculator.
 //!
-//! Absence and grades need the Microsoft account. When there is nothing to show the view explains
-//! why (not connected, session expired, sign-in pending, waiting for the first sync) and offers
-//! the next step, exactly like Assignments. All wording comes from the message catalogs.
+//! Absence and grades need the Microsoft account; the tests and exams come from the Studica
+//! schedule and show without it. When there is nothing to show a view explains why (not
+//! connected, session expired, sign-in pending, waiting for the first sync) and offers the next
+//! step, exactly like Assignments. All wording comes from the message catalogs.
 
 mod charts;
+pub mod grades;
 mod grades_whatif;
 mod whatif;
 
 use super::schedule::Size;
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized, rule};
+use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized};
 use crate::app::{App, MicrosoftStatus};
 use crate::i18n::{self, I18n, k, p};
 use crate::timeline;
@@ -288,7 +287,7 @@ fn comment_of(grade: &Grade) -> Option<&str> {
 // --- exam data ------------------------------------------------------------------------------------
 
 /// The start of the first slot of `exam` that has not ended at `now`.
-fn next_slot(exam: &Exam, now: DateTime) -> Option<&TimeRange> {
+pub fn next_slot(exam: &Exam, now: DateTime) -> Option<&TimeRange> {
     exam.activities
         .iter()
         .map(|a| &a.time)
@@ -312,8 +311,8 @@ fn days_until(from: Date, to: Date) -> i32 {
 
 /// A slot as `Thu Dec 10, 13:55–15:25`. Always the date: an exam is planned well ahead, and the
 /// column on the right already says how far off it is.
-fn slot_text(tr: &I18n, slot: &TimeRange) -> String {
-    let time = timeline::clock_range(slot);
+pub fn slot_text(tr: &I18n, slot: &TimeRange) -> String {
+    let time = timeline::ltr(tr, timeline::clock_range(slot));
     let day = slot.start.date();
     i18n::fmt(
         tr,
@@ -328,7 +327,7 @@ fn slot_text(tr: &I18n, slot: &TimeRange) -> String {
 }
 
 /// How far off the next slot is: `Now`, `Today`, `Tomorrow`, `in 5 days`.
-fn relative_text(tr: &I18n, now: DateTime, slot: &TimeRange) -> String {
+pub fn relative_text(tr: &I18n, now: DateTime, slot: &TimeRange) -> String {
     if slot.start <= now {
         return i18n::t(tr, k::ABSENCE_EXAM_NOW);
     }
@@ -339,7 +338,7 @@ fn relative_text(tr: &I18n, now: DateTime, slot: &TimeRange) -> String {
     }
 }
 
-fn exam_subject(tr: &I18n, exam: &Exam) -> String {
+pub fn exam_subject(tr: &I18n, exam: &Exam) -> String {
     let subject = exam.subject.trim();
     if subject.is_empty() {
         i18n::t(tr, k::ABSENCE_EXAM_UNNAMED)
@@ -348,7 +347,7 @@ fn exam_subject(tr: &I18n, exam: &Exam) -> String {
     }
 }
 
-fn exam_type_label(tr: &I18n, exam: &Exam) -> Option<String> {
+pub fn exam_type_label(tr: &I18n, exam: &Exam) -> Option<String> {
     match exam.exam_type {
         ExamType::Exam => Some(i18n::t(tr, k::ABSENCE_EXAM_TYPE_EXAM)),
         ExamType::InternalTest => Some(i18n::t(tr, k::ABSENCE_EXAM_TYPE_TEST)),
@@ -356,7 +355,7 @@ fn exam_type_label(tr: &I18n, exam: &Exam) -> Option<String> {
     }
 }
 
-fn exam_form_label(tr: &I18n, exam: &Exam) -> Option<String> {
+pub fn exam_form_label(tr: &I18n, exam: &Exam) -> Option<String> {
     match exam.evaluation_form {
         EvaluationForm::Oral => Some(i18n::t(tr, k::ABSENCE_EXAM_FORM_ORAL)),
         EvaluationForm::Written => Some(i18n::t(tr, k::ABSENCE_EXAM_FORM_WRITTEN)),
@@ -429,6 +428,8 @@ struct Metrics {
     col_regs: f32,
     col_partial: f32,
     when_w: f32,
+    /// The room the page's content has (the page width less its margins).
+    content_w: f32,
     /// The page is too narrow for columns: each row stacks.
     narrow: bool,
     /// The phone layout: tighter margins, and an exam's countdown under its subject.
@@ -481,6 +482,7 @@ impl Metrics {
             col_regs: (104.0 * wide).round(),
             col_partial: (84.0 * wide).round(),
             when_w: (150.0 * wide).round(),
+            content_w: content,
             narrow: content < 680.0,
             phone,
         }
@@ -489,70 +491,56 @@ impl Metrics {
 
 // --- the page -------------------------------------------------------------------------------------
 
+/// The Absence view: the figures, chart and table, then the absence "what if".
 pub fn absence(s: &App, t: &Theme, window: (f32, f32), sidebar_w: f32, phone: bool) -> El {
     let tr = s.tr();
     let m = Metrics::of(window, sidebar_w, phone);
     let empty = empty_state(s);
 
-    let mut page = col()
-        .key("absence/page")
+    let mut page = page(&m, "absence/page");
+    if empty.is_none() && s.microsoft_expired && s.microsoft == MicrosoftStatus::SignedOut {
+        page = page.child(expired_banner(tr, t, "absence"));
+    }
+    page = match (empty, &s.absence) {
+        (Some(reason), _) => page.child(empty_view(s, t, reason, "absence")),
+        (None, Some(summary)) => {
+            let page = page.child(absence_section(s, t, &m, summary));
+            match whatif::whatif_section(s, t, &m, summary) {
+                Some(section) => page.child(section),
+                None => page,
+            }
+        }
+        // The statistics synced with grades but without absence figures.
+        (None, None) => page.child(missing_section(
+            t,
+            "absence/none",
+            &i18n::t(tr, k::ABSENCE_HEADING),
+            &i18n::t(tr, k::ABSENCE_NONE_TITLE),
+            &i18n::t(tr, k::ABSENCE_NONE_BODY),
+            &m,
+        )),
+    };
+    scroller(s, t, "absence", k::VIEW_ABSENCE, page)
+}
+
+/// The centred, width-capped column a statistics page lays its sections in.
+fn page(m: &Metrics, key: &str) -> El {
+    col()
+        .key(key)
         .w_full()
         .grow(1.0)
         .max_w(m.max_w)
         .px(m.pad_x)
         .py(space::S4)
-        .gap(space::S6);
+        .gap(space::S6)
+}
 
-    if empty.is_none() && s.microsoft_expired && s.microsoft == MicrosoftStatus::SignedOut {
-        page = page.child(expired_banner(tr, t));
-    }
-    let exams = upcoming(&s.snapshot.exams, s.now);
-    if !exams.is_empty() {
-        page = page.child(exams_section(s, t, &m, &exams));
-    }
-    page = match empty {
-        Some(reason) => page.child(empty_view(s, t, reason)),
-        None => {
-            page = match &s.absence {
-                Some(summary) => {
-                    page = page.child(absence_section(s, t, &m, summary));
-                    match whatif::whatif_section(s, t, &m, summary) {
-                        Some(section) => page.child(section),
-                        None => page,
-                    }
-                }
-                None => page.child(missing_section(
-                    t,
-                    "absence/none",
-                    &i18n::t(tr, k::ABSENCE_HEADING),
-                    &i18n::t(tr, k::ABSENCE_NONE_TITLE),
-                    &i18n::t(tr, k::ABSENCE_NONE_BODY),
-                    &m,
-                )),
-            };
-            if s.grades.is_empty() {
-                page.child(missing_section(
-                    t,
-                    "grades/none",
-                    &i18n::t(tr, k::ABSENCE_GRADES_HEADING),
-                    &i18n::t(tr, k::ABSENCE_GRADES_NONE_TITLE),
-                    &i18n::t(tr, k::ABSENCE_GRADES_NONE_BODY),
-                    &m,
-                ))
-            } else {
-                let page = page.child(grades_section(s, t, &m));
-                match grades_whatif::section(s, t, &m) {
-                    Some(section) => page.child(section),
-                    None => page,
-                }
-            }
-        }
-    };
-
+/// The scrolling region around a page, named after its view.
+fn scroller(s: &App, t: &Theme, key: &str, title: i18n::Key, page: El) -> El {
     col()
-        .key("absence")
+        .key(key)
         .role("region")
-        .label(i18n::t(tr, k::VIEW_ABSENCE))
+        .label(i18n::t(s.tr(), title))
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -571,9 +559,9 @@ fn section_heading(t: &Theme, m: &Metrics, key: &str, title: &str) -> El {
         .color(t.text_primary)
 }
 
-fn expired_banner(tr: &I18n, t: &Theme) -> El {
+fn expired_banner(tr: &I18n, t: &Theme, prefix: &str) -> El {
     row()
-        .key("absence/expired-banner")
+        .key(format!("{prefix}/expired-banner"))
         .w_full()
         .gap(space::S3)
         .center_y()
@@ -597,7 +585,7 @@ fn expired_banner(tr: &I18n, t: &Theme) -> El {
         .child(
             button(
                 t,
-                "absence/reconnect",
+                &format!("{prefix}/reconnect"),
                 &i18n::t(tr, k::ASSIGNMENTS_RECONNECT_BUTTON),
                 ButtonKind::Ghost,
             )
@@ -647,154 +635,6 @@ fn missing_section(
                         .wrap(),
                 ),
         ))
-}
-
-// --- exams ----------------------------------------------------------------------------------------
-
-fn exams_section(s: &App, t: &Theme, m: &Metrics, exams: &[&Exam]) -> El {
-    let tr = s.tr();
-    let mut list = col()
-        .key("absence/exams")
-        .role("list")
-        .label(i18n::t(tr, k::ABSENCE_EXAMS_LIST_LABEL))
-        .w_full()
-        .gap(space::S2);
-    for exam in exams {
-        list = list.child(exam_row(s, t, m, exam));
-    }
-    col()
-        .key("absence/exams-section")
-        .w_full()
-        .gap(space::S3)
-        .child(section_heading(
-            t,
-            m,
-            "absence/exams-heading",
-            &i18n::t(tr, k::ABSENCE_EXAMS_HEADING),
-        ))
-        .child(list)
-}
-
-fn exam_row(s: &App, t: &Theme, m: &Metrics, exam: &Exam) -> El {
-    let tr = s.tr();
-    let subject = exam_subject(tr, exam);
-    let slots: Vec<&TimeRange> = exam.activities.iter().map(|a| &a.time).collect();
-    let next = next_slot(exam, s.now);
-    let kind = exam_type_label(tr, exam);
-    let form = exam_form_label(tr, exam);
-    let rooms = (!exam.examination_rooms.is_empty()).then(|| {
-        i18n::fmt(
-            tr,
-            k::ABSENCE_EXAM_ROOM,
-            &[("rooms", &exam.examination_rooms.join(", "))],
-        )
-    });
-    let prep = (!exam.preparation_rooms.is_empty()).then(|| {
-        i18n::fmt(
-            tr,
-            k::ABSENCE_EXAM_PREP_ROOM,
-            &[("rooms", &exam.preparation_rooms.join(", "))],
-        )
-    });
-    let when = next.map(|slot| relative_text(tr, s.now, slot));
-    let slot_lines: Vec<String> = slots.iter().map(|slot| slot_text(tr, slot)).collect();
-
-    // Spoken: kind, subject, form, every slot, rooms.
-    let mut spoken = vec![format!(
-        "{}: {subject}",
-        kind.clone()
-            .unwrap_or_else(|| i18n::t(tr, k::ABSENCE_EXAM_UNNAMED))
-    )];
-    spoken.extend(form.clone());
-    spoken.extend(slot_lines.iter().map(|l| timeline::speakable(tr, l)));
-    spoken.extend(rooms.clone());
-    spoken.extend(prep.clone());
-
-    let tile = row()
-        .size(m.tile, m.tile)
-        .min_w(m.tile)
-        .center()
-        .radius(radius::LG - 2.0)
-        .fill(t.status_changed.alpha(0.16))
-        .a11y_hidden()
-        .child(glyph(Glyph::ClipboardList, m.glyph, t.status_changed_text));
-
-    let mut badges = row().gap(space::S2).center_y().flex_wrap();
-    if let Some(kind) = &kind {
-        badges = badges.child(muted_badge_sized(t, kind, m.chip_px));
-    }
-    if let Some(form) = &form {
-        badges = badges.child(muted_badge_sized(t, form, m.chip_px));
-    }
-    let when_text = |when: String| {
-        text(when)
-            .a11y_hidden()
-            .font(ty::sized(m.meta_px, 650.0))
-            .color(t.status_changed_text)
-    };
-    let mut body = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(space::S1)
-        .a11y_hidden()
-        .children(m.phone.then(|| when.clone().map(when_text)).flatten())
-        .child(
-            row()
-                .gap(space::S2)
-                .center_y()
-                .flex_wrap()
-                .child(dot(8.0, t.subject_hue(&subject)))
-                .child(
-                    text(subject.clone())
-                        .font(ty::sized(m.title_px, 650.0))
-                        .color(t.text_primary)
-                        .wrap(),
-                )
-                .child(badges),
-        );
-    for line in &slot_lines {
-        body = body.child(
-            text(line.clone())
-                .font(ty::sized(m.meta_px, 500.0))
-                .color(t.text_primary)
-                .wrap(),
-        );
-    }
-    let place: Vec<String> = rooms.iter().chain(prep.iter()).cloned().collect();
-    if !place.is_empty() {
-        body = body.child(
-            text(place.join(" · "))
-                .font(ty::sized(m.meta_px, 400.0))
-                .color(t.text_secondary)
-                .wrap(),
-        );
-    }
-
-    let mut r = surface(
-        t,
-        row()
-            .key(format!("absence/exam/{}", exam.id.0))
-            .role("listitem")
-            .label(spoken.join(". "))
-            .w_full()
-            .gap(space::S3)
-            .px(space::S4)
-            .py(m.row_py)
-            .center_y()
-            .radius(radius::LG - 2.0),
-    )
-    .child(tile)
-    .child(body);
-    if let Some(when) = when.filter(|_| !m.phone) {
-        r = r.child(
-            when_text(when)
-                .align(Align::End)
-                .w(m.when_w)
-                .min_w(m.when_w * 0.6)
-                .wrap(),
-        );
-    }
-    r
 }
 
 // --- absence --------------------------------------------------------------------------------------
@@ -1339,290 +1179,6 @@ fn accent_bar(color: rune::Color) -> El {
         .fill(color)
 }
 
-// --- grades ---------------------------------------------------------------------------------------
-
-/// One grade in words: the value, its kind, the date and the comment.
-fn grade_spoken(tr: &I18n, grade: &Grade, latest: bool) -> String {
-    let value = if grade.grade_label.trim().is_empty() {
-        i18n::t(tr, k::ABSENCE_GRADE_NONE)
-    } else {
-        grade_text(&grade.grade_label)
-    };
-    let mut parts = vec![if latest {
-        i18n::fmt(tr, k::ABSENCE_LATEST_SPOKEN, &[("grade", &value)])
-    } else {
-        value
-    }];
-    parts.push(kind_label(tr, grade));
-    parts.extend(grade_date(tr, grade));
-    if let Some(comment) = comment_of(grade) {
-        parts.push(i18n::fmt(
-            tr,
-            k::ABSENCE_COMMENT_SPOKEN,
-            &[("comment", &comment)],
-        ));
-    }
-    parts.join(". ")
-}
-
-fn grades_section(s: &App, t: &Theme, m: &Metrics) -> El {
-    let tr = s.tr();
-    let groups = by_subject(&s.grades);
-    let mut section = col()
-        .key("grades/section")
-        .w_full()
-        .gap(space::S3)
-        .child(section_heading(
-            t,
-            m,
-            "grades/heading",
-            &i18n::t(tr, k::ABSENCE_GRADES_HEADING),
-        ));
-    if let Some(mean) = average(&groups) {
-        section = section.child(average_card(s, t, m, mean));
-    }
-    let mut list = col()
-        .key("grades/list")
-        .role("list")
-        .label(i18n::t(tr, k::ABSENCE_GRADES_LIST_LABEL))
-        .w_full()
-        .gap(space::S3);
-    for (index, group) in groups.iter().enumerate() {
-        list = list.child(subject_card(s, t, m, index, group));
-    }
-    section.child(list)
-}
-
-fn average_card(s: &App, t: &Theme, m: &Metrics, mean: f64) -> El {
-    let tr = s.tr();
-    let value = number(tr, mean, 1);
-    let title = i18n::t(tr, k::ABSENCE_AVERAGE_TITLE);
-    let note = i18n::t(tr, k::ABSENCE_AVERAGE_NOTE);
-    surface(
-        t,
-        card()
-            .key("grades/average")
-            .role("group")
-            .label(i18n::fmt(
-                tr,
-                k::ABSENCE_AVERAGE_SPOKEN,
-                &[("value", &value), ("note", &note)],
-            ))
-            .py(space::S3)
-            .child(
-                row()
-                    .gap(space::S4)
-                    .center_y()
-                    .a11y_hidden()
-                    .child(
-                        text(value)
-                            .font(ty::sized(m.stat_px, 700.0))
-                            .color(t.text_primary),
-                    )
-                    .child(
-                        col()
-                            .gap(2.0)
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(
-                                text(title)
-                                    .font(ty::sized(m.meta_px, 650.0))
-                                    .color(t.text_primary),
-                            )
-                            .child(
-                                text(note)
-                                    .font(ty::sized(m.meta_px - 1.0, 400.0))
-                                    .color(t.text_secondary)
-                                    .wrap(),
-                            ),
-                    ),
-            ),
-    )
-}
-
-/// The grade's label in its disc; a long label (a pass/fail word) drops to a smaller size.
-fn grade_disc(t: &Theme, m: &Metrics, grade: &Grade, key: String) -> El {
-    let label = grade_text(&grade.grade_label);
-    let on_scale = grade_value(&grade.grade_label).is_some();
-    let px = if label.chars().count() <= 3 {
-        m.grade_px
-    } else {
-        (m.grade_px * 0.55).round()
-    };
-    let w = if on_scale || label == DASH {
-        m.disc
-    } else {
-        m.disc * 1.5
-    };
-    row()
-        .size(w, m.disc)
-        .min_w(w)
-        .center()
-        .radius(radius::LG)
-        .fill(t.bg_elevated)
-        .border(1.0, t.border_subtle)
-        .a11y_hidden()
-        .child(
-            text(label)
-                .key(key)
-                .font(ty::sized(px, 700.0))
-                .color(if on_scale {
-                    t.text_primary
-                } else {
-                    t.text_secondary
-                })
-                .align(Align::Center),
-        )
-}
-
-fn kind_and_date(t: &Theme, m: &Metrics, tr: &I18n, grade: &Grade) -> El {
-    let mut line = row()
-        .gap(space::S2)
-        .center_y()
-        .flex_wrap()
-        .child(muted_badge_sized(t, &kind_label(tr, grade), m.chip_px));
-    if let Some(date) = grade_date(tr, grade) {
-        line = line.child(
-            text(date)
-                .font(ty::sized(m.meta_px, 500.0))
-                .color(t.text_secondary),
-        );
-    }
-    line
-}
-
-fn subject_card(s: &App, t: &Theme, m: &Metrics, index: usize, group: &SubjectGrades<'_>) -> El {
-    let tr = s.tr();
-    let Some((latest, earlier)) = group.grades.split_first() else {
-        return el();
-    };
-    let latest_block = row()
-        .key(format!("grades/{index}/latest"))
-        .role("group")
-        .label(grade_spoken(tr, latest, true))
-        .w_full()
-        .gap(space::S4)
-        .items_start()
-        .child(
-            col()
-                .a11y_hidden()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(space::S2)
-                .child(
-                    row()
-                        .gap(space::S2)
-                        .center_y()
-                        .child(dot(8.0, t.subject_hue(group.subject)))
-                        .child(
-                            text(group.subject.to_owned())
-                                .font(ty::sized(m.title_px + 2.0, 650.0))
-                                .color(t.text_primary)
-                                .wrap()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        ),
-                )
-                .child(kind_and_date(t, m, tr, latest))
-                .children(comment_of(latest).map(|c| {
-                    text(c.to_owned())
-                        .font(ty::sized(m.meta_px, 400.0))
-                        .color(t.text_primary.mix(t.text_secondary, 0.35))
-                        .wrap()
-                })),
-        )
-        .child(
-            col()
-                .a11y_hidden()
-                .items_center()
-                .gap(2.0)
-                .child(grade_disc(
-                    t,
-                    m,
-                    latest,
-                    format!("grades/{index}/latest-disc"),
-                ))
-                .child(
-                    text(i18n::t(tr, k::ABSENCE_LATEST))
-                        .font(ty::xs(500.0))
-                        .color(t.text_secondary),
-                ),
-        );
-
-    let mut card_el = surface(
-        t,
-        col()
-            .key(format!("grades/{index}"))
-            .role("group")
-            .label(group.subject.to_owned())
-            .w_full()
-            .px(space::S4)
-            .py(space::S3)
-            .gap(space::S3)
-            .radius(radius::LG - 2.0),
-    )
-    .child(latest_block);
-
-    if let Some(chart) = charts::trend_chart(t, m, tr, group, format!("grades/{index}/trend")) {
-        card_el = card_el.child(chart);
-    }
-
-    if !earlier.is_empty() {
-        let mut history = col()
-            .key(format!("grades/{index}/history"))
-            .role("list")
-            .label(i18n::fmt(
-                tr,
-                k::ABSENCE_GRADES_HISTORY_LABEL,
-                &[("subject", &group.subject)],
-            ))
-            .w_full()
-            .gap(space::S2);
-        for (n, grade) in earlier.iter().enumerate() {
-            history = history.child(history_row(t, m, tr, index, n, grade));
-        }
-        card_el = card_el.child(rule(t)).child(history);
-    }
-    card_el
-}
-
-fn history_row(t: &Theme, m: &Metrics, tr: &I18n, index: usize, n: usize, grade: &Grade) -> El {
-    let label = grade_text(&grade.grade_label);
-    let on_scale = grade_value(&grade.grade_label).is_some();
-    let value = text(label)
-        .font(ty::sized(m.title_px + 2.0, 700.0))
-        .color(if on_scale {
-            t.text_primary
-        } else {
-            t.text_secondary
-        })
-        .align(Align::Center)
-        .w(m.disc * 0.7)
-        .min_w(m.disc * 0.7);
-    let mut body = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(kind_and_date(t, m, tr, grade));
-    if let Some(comment) = comment_of(grade) {
-        body = body.child(
-            text(comment.to_owned())
-                .font(ty::sized(m.meta_px, 400.0))
-                .color(t.text_secondary)
-                .wrap(),
-        );
-    }
-    row()
-        .key(format!("grades/{index}/history/{n}"))
-        .role("listitem")
-        .label(grade_spoken(tr, grade, false))
-        .w_full()
-        .gap(space::S3)
-        .items_start()
-        .child(row().a11y_hidden().child(value))
-        .child(body.a11y_hidden())
-}
-
 // --- empty states ---------------------------------------------------------------------------------
 
 /// Icon, title, body, optional hint and button (label and key) of an empty state.
@@ -1668,10 +1224,10 @@ fn empty_text(tr: &I18n, empty: Empty) -> EmptyText {
     }
 }
 
-fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
+fn empty_view(s: &App, t: &Theme, empty: Empty, prefix: &str) -> El {
     let text_of = empty_text(s.tr(), empty);
     let mut card_el = col()
-        .key("absence/empty")
+        .key(format!("{prefix}/empty"))
         .w_full()
         .max_w(520.0)
         .items_center()
@@ -1689,7 +1245,7 @@ fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
         )
         .child(
             text(text_of.title)
-                .key("absence/empty-title")
+                .key(format!("{prefix}/empty-title"))
                 .role("heading")
                 .level(2)
                 .font(ty::lg(650.0))
@@ -1708,7 +1264,8 @@ fn empty_view(s: &App, t: &Theme, empty: Empty) -> El {
                 .wrap(),
         );
     if let Some(label) = text_of.action {
-        let primary = button(t, "absence/connect", &label, ButtonKind::Primary).mt(space::S2);
+        let primary =
+            button(t, &format!("{prefix}/connect"), &label, ButtonKind::Primary).mt(space::S2);
         card_el = card_el.child(match empty {
             Empty::Pending => primary.on_press(|s: &mut App| s.show_microsoft_code()),
             _ => primary.on_press(|s: &mut App| s.connect_microsoft()),

@@ -1,0 +1,20 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::Arabic, scenes::phone_more, PHONE)"
+---
+window
+  group #root
+    group #more/overlay
+      dialog "عروض أخرى" #more [modal]
+        heading "عروض أخرى" #more/title level=2
+        button "إغلاق" #more/close
+        list #more/list
+          list-item
+            link "التغييرات، 4 عالية الأهمية" #more/nav/changes [focused]
+          list-item
+            link "الغياب" #more/nav/absence
+          list-item
+            link "الدرجات" #more/nav/grades
+          list-item
+            link "الإعدادات" #more/settings
+  status [live-polite]

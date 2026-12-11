@@ -9,16 +9,21 @@ window
         label "L"
         label "Lectica"
       navigation "الأقسام الرئيسية"
+        link "لوحة المعلومات (اضغط 1)" #nav/dashboard
         link "الجدول (اضغط 2)" #nav/schedule
         link "الواجبات (اضغط 3)" #nav/assignments
-        link "التغييرات (اضغط 4)" #nav/changes
-        link "الغياب والدرجات (اضغط 5)" #nav/absence
-      status "تمت المزامنة 10:12" #sync/status [live-polite]
-      button "مزامنة الآن (R)" #sync/refresh
-      button "الإعدادات" #settings
-      button "الجلسة نشطة" #session
-        label "مسج\u{64e}\u{651}ل الدخول · الجلسة نشطة"
-      button "طي الشريط الجانبي" #sidebar/toggle
+        link "الفروض المنزلية (اضغط 4)" #nav/homework
+        link "التغييرات (اضغط 5)" #nav/changes
+        link "الغياب (اضغط 6)" #nav/absence
+        link "الدرجات (اضغط 7)" #nav/grades
+      group #sidebar/settings
+        button "الإعدادات" #settings
+      group "المزامنة والجلسة" #sidebar/footer
+        group #sync
+          status "تمت المزامنة 10:12" #sync/status [live-polite]
+          button "مزامنة الآن (R)" #sync/refresh
+        button "تسجيل الخروج من Lectica" #logout
+        button "طي الشريط الجانبي" #sidebar/toggle
     banner #topbar
       heading "التغييرات" #topbar/title level=1 [live-polite]
       label "4 عالية الأهمية · 8 إجمال\u{64b}ا"
@@ -29,30 +34,30 @@ window
           list
             list-item
               button "Fysik B، تغي\u{651}رت القاعة، أهمية عالية. الأربعاء 12:10 إلى 13:40, تغي\u{651}رت القاعة من B12 إلى C04. ر\u{64f}صد اليوم 08:02" #change/0
-                label "الأربعاء 12:10–13:40 · B12 → C04"
+                label "الأربعاء \u{2066}12:10–13:40\u{2069} · B12 → C04"
             list-item
               button "Fysik B، تم تحديث الملاحظة، أهمية منخفضة. الأربعاء 12:10 إلى 13:40, Forsøg: pendul. Husk kittel. ر\u{64f}صد اليوم 08:02" #change/1
-                label "الأربعاء 12:10–13:40 · “Forsøg: pendul. Husk kittel.”"
+                label "الأربعاء \u{2066}12:10–13:40\u{2069} · “Forsøg: pendul. Husk kittel.”"
           heading "أمس" #changes/day/2026-12-08 level=2
           list
             list-item
               button "Kemi C، ملغى، أهمية عالية. الخميس 10:05 إلى 11:35, Lab 2. ر\u{64f}صد أمس 16:47" #change/2
-                label "الخميس 10:05–11:35 · Lab 2"
+                label "الخميس \u{2066}10:05–11:35\u{2069} · Lab 2"
             list-item
               button "Matematik A، أ\u{64f}ضيف درس، أهمية عالية. الخميس 13:55 إلى 15:25, 214. ر\u{64f}صد أمس 16:47" #change/3
-                label "الخميس 13:55–15:25 · 214"
+                label "الخميس \u{2066}13:55–15:25\u{2069} · 214"
             list-item
               button "Matematik A، تم تحديث الملاحظة، أهمية منخفضة. الأربعاء 10:05 إلى 11:35, Opgave 4.12 إلى 4.18. Medbring lommeregner. ر\u{64f}صد أمس 16:47" #change/4
-                label "الأربعاء 10:05–11:35 · “Opgave 4.12–4.18. Medbring lommeregner.”"
+                label "الأربعاء \u{2066}10:05–11:35\u{2069} · “Opgave 4.12–4.18. Medbring lommeregner.”"
           heading "الاثنين، 7 ديسمبر" #changes/day/2026-12-07 level=2
           list
             list-item
               button "Engelsk B، تغي\u{651}ر الوقت، أهمية عالية. الثلاثاء، كان 13:55 إلى 15:25، والآن 14:10 إلى 15:40. ر\u{64f}صد الاثنين 7 ديسمبر، 15:10" #change/5
-                label "الثلاثاء 14:10–15:40 · 13:55–15:25 → 14:10–15:40"
+                label "الثلاثاء \u{2066}14:10–15:40\u{2069} · \u{2066}13:55–15:25\u{2069} → \u{2066}14:10–15:40\u{2069}"
             list-item
               button "Historie B، تغي\u{651}ر المعلم، أهمية منخفضة. الجمعة 10:05 إلى 11:35, تغي\u{651}ر المعلم من MNO إلى STU. ر\u{64f}صد الاثنين 7 ديسمبر، 12:20" #change/6
-                label "الجمعة 10:05–11:35 · MNO → STU"
+                label "الجمعة \u{2066}10:05–11:35\u{2069} · MNO → STU"
             list-item
               button "Dansk A، تم تحديث الملاحظة، أهمية منخفضة. الاثنين 08:15 إلى 09:45, Medbring novellen udskrevet. ر\u{64f}صد الاثنين 7 ديسمبر، 08:05" #change/7
-                label "الاثنين 08:15–09:45 · “Medbring novellen udskrevet.”"
+                label "الاثنين \u{2066}08:15–09:45\u{2069} · “Medbring novellen udskrevet.”"
   status [live-polite]

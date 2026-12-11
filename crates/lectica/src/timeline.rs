@@ -163,13 +163,26 @@ pub fn clock_range(range: &TimeRange) -> String {
     format!("{}–{}", clock(range.start), clock(range.end))
 }
 
-/// `08:15–09:45`, prefixed with the short weekday (`Tue 08:15–09:45`) when the range falls on
-/// a different day than `other`: a cross-day shift must say which day it came from.
-pub fn clock_range_from(tr: &I18n, range: &TimeRange, other: &TimeRange) -> String {
-    if range.date() == other.date() {
-        clock_range(range)
+/// Times and ranges read left to right in every language. In a right-to-left interface, wraps
+/// `text` in a left-to-right isolate (U+2066 … U+2069) so the bidi algorithm does not turn
+/// `10:05–11:35` inside a right-to-left sentence into `11:35–10:05`; [`speakable`] drops it.
+pub fn ltr(tr: &I18n, text: String) -> String {
+    if i18n::is_rtl(tr) {
+        format!("\u{2066}{text}\u{2069}")
     } else {
-        format!("{} {}", short_weekday(tr, range.date()), clock_range(range))
+        text
+    }
+}
+
+/// `08:15–09:45`, prefixed with the short weekday (`Tue 08:15–09:45`) when the range falls on
+/// a different day than `other`: a cross-day shift must say which day it came from. The range
+/// is isolated left to right in right-to-left languages ([`ltr`]).
+pub fn clock_range_from(tr: &I18n, range: &TimeRange, other: &TimeRange) -> String {
+    let time = ltr(tr, clock_range(range));
+    if range.date() == other.date() {
+        time
+    } else {
+        format!("{} {time}", short_weekday(tr, range.date()))
     }
 }
 
@@ -456,7 +469,8 @@ impl Marks {
 /// becomes a comma, so no punctuation symbol is read out by name.
 pub fn speakable(tr: &I18n, text: &str) -> String {
     let to = format!(" {} ", i18n::t(tr, k::SPEAKABLE_TO));
-    text.replace(" → ", &to)
+    text.replace(['\u{2066}', '\u{2069}'], "")
+        .replace(" → ", &to)
         .replace(['→', '–'], &to)
         .replace(" · ", ", ")
         .replace('·', ",")
@@ -500,6 +514,19 @@ mod tests {
         let tr = i18n::translator();
         tr.set_locale(tr.find_locale("da").expect("da locale"));
         tr
+    }
+
+    #[test]
+    fn times_are_isolated_left_to_right_only_in_right_to_left_languages() {
+        let ar = i18n::translator();
+        ar.set_locale(ar.find_locale("ar").expect("ar locale"));
+        assert_eq!(ltr(&en(), "10:05–11:35".to_owned()), "10:05–11:35");
+        assert_eq!(
+            ltr(&ar, "10:05–11:35".to_owned()),
+            "\u{2066}10:05–11:35\u{2069}"
+        );
+        // Screen readers get the plain words.
+        assert!(!speakable(&ar, &ltr(&ar, "10:05–11:35".to_owned())).contains('\u{2066}'));
     }
 
     fn lesson(id: &str, start: DateTime, end: DateTime) -> Lesson {

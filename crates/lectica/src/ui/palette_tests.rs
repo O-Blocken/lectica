@@ -178,9 +178,20 @@ fn an_empty_query_lists_the_views_and_everyday_actions() {
     let mut rt = runtime(connected);
     open(&mut rt);
     let names = option_names(&rt);
-    assert_eq!(names.len(), 9, "{names:?}");
-    assert_eq!(names[0], "Schedule, View");
-    assert!(names.contains(&"Absence & grades, View".to_owned()));
+    assert_eq!(names.len(), 12, "{names:?}");
+    // The views in their number order first.
+    assert_eq!(
+        names[..7],
+        [
+            "Dashboard, View",
+            "Schedule, View",
+            "Assignments, View",
+            "Homework, View",
+            "Changes, View",
+            "Absence, View",
+            "Grades, View",
+        ]
+    );
     assert!(names.contains(&"Settings, View".to_owned()));
     assert!(names.contains(&"Sync now, Action".to_owned()));
     assert!(names.contains(&"Switch to day view, Action".to_owned()));
@@ -290,13 +301,13 @@ fn arrows_move_the_highlight_and_the_field_names_it_as_its_active_descendant() {
     // Up from the first wraps to the last, Down from the last to the first.
     rt.state.palette.active = 0;
     press(&mut rt, Key::Up);
-    assert_eq!(rt.state.palette.active, 8);
+    assert_eq!(rt.state.palette.active, 11);
     press(&mut rt, Key::Down);
     assert_eq!(rt.state.palette.active, 0);
     press(&mut rt, Key::PageDown);
     assert_eq!(rt.state.palette.active, 6);
     press(&mut rt, Key::PageDown);
-    assert_eq!(rt.state.palette.active, 8, "a page stops at the end");
+    assert_eq!(rt.state.palette.active, 11, "a page stops at the end");
     press(&mut rt, Key::PageUp);
     press(&mut rt, Key::PageUp);
     assert_eq!(rt.state.palette.active, 0);
@@ -375,7 +386,7 @@ fn enter_runs_the_highlighted_result() {
     open(&mut rt);
     press(&mut rt, Key::Down);
     press(&mut rt, Key::Enter);
-    assert_eq!(rt.state.view, View::Assignments, "the second view result");
+    assert_eq!(rt.state.view, View::Schedule, "the second view result");
     assert!(!rt.state.palette.open);
 }
 
@@ -477,13 +488,13 @@ fn homework_linked_to_a_lesson_opens_that_lesson() {
         .expect("the homework is listed under its class");
     rt.click(&option_key(at));
     settle(&mut rt);
-    assert_eq!(rt.state.view, View::Assignments);
+    assert_eq!(rt.state.view, View::Homework);
     assert_eq!(rt.state.selected, linked.lesson_id);
     assert!(has(&rt, "detail"));
 }
 
 #[test]
-fn grades_and_exams_open_absence_and_grades() {
+fn grades_and_exams_open_grades() {
     let mut rt = runtime(connected);
     let subject = rt.state.grades[0].subject.clone();
     open(&mut rt);
@@ -491,7 +502,7 @@ fn grades_and_exams_open_absence_and_grades() {
     let (entries, ranked) = results(&rt.state);
     let grade = ranked
         .iter()
-        .position(|&i| entries[i].target == Target::Absence)
+        .position(|&i| entries[i].target == Target::Grades)
         .expect("a grade result");
     assert!(
         entries[ranked[grade]].detail.starts_with("Latest grade")
@@ -501,7 +512,7 @@ fn grades_and_exams_open_absence_and_grades() {
     );
     rt.state.palette.active = grade;
     press(&mut rt, Key::Enter);
-    assert_eq!(rt.state.view, View::Absence);
+    assert_eq!(rt.state.view, View::Grades);
     assert!(!rt.state.palette.open);
 }
 

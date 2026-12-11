@@ -1,0 +1,20 @@
+---
+source: crates/lectica/src/ui/tree_snapshot_tests.rs
+expression: "tree(LanguagePref::English, scenes::phone_more, PHONE)"
+---
+window
+  group #root
+    group #more/overlay
+      dialog "More views" #more [modal]
+        heading "More views" #more/title level=2
+        button "Close" #more/close
+        list #more/list
+          list-item
+            link "Changes, 4 high priority" #more/nav/changes [focused]
+          list-item
+            link "Absence" #more/nav/absence
+          list-item
+            link "Grades" #more/nav/grades
+          list-item
+            link "Settings" #more/settings
+  status [live-polite]

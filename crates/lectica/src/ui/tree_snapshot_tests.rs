@@ -89,3 +89,28 @@ snapshot_scene!(
     PHONE
 );
 snapshot_scene!(phone_day_ar, LanguagePref::Arabic, scenes::phone_day, PHONE);
+snapshot_scene!(
+    dashboard_en,
+    LanguagePref::English,
+    scenes::dashboard,
+    DESKTOP
+);
+snapshot_scene!(
+    dashboard_ar,
+    LanguagePref::Arabic,
+    scenes::dashboard,
+    DESKTOP
+);
+snapshot_scene!(logout_en, LanguagePref::English, scenes::logout, DESKTOP);
+snapshot_scene!(
+    phone_more_en,
+    LanguagePref::English,
+    scenes::phone_more,
+    PHONE
+);
+snapshot_scene!(
+    phone_more_ar,
+    LanguagePref::Arabic,
+    scenes::phone_more,
+    PHONE
+);

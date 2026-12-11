@@ -322,6 +322,12 @@ fn landmarks_frame_every_view() {
             assert_eq!(count("main") + count("banner") + count("navigation"), 0);
             continue;
         }
+        if base.starts_with("logout") {
+            // The Log out confirmation is an alert dialog, modal the same way.
+            assert_eq!(count("alert-dialog"), 1, "{scene_name}");
+            assert_eq!(count("main") + count("banner") + count("navigation"), 0);
+            continue;
+        }
         assert_eq!(count("navigation"), 1, "{scene_name}");
         assert_eq!(count("banner"), 1, "{scene_name}");
         let main = all
@@ -334,7 +340,11 @@ fn landmarks_frame_every_view() {
             "{scene_name}"
         );
         let nav = all.iter().find(|n| role(n) == "navigation");
-        assert_eq!(nav.map(|n| name(n)), Some("Primary views"));
+        assert_eq!(
+            nav.map(|n| name(n).to_owned()),
+            Some(i18n::t(rt.state.tr(), crate::i18n::k::NAV_PRIMARY_VIEWS)),
+            "{scene_name}"
+        );
     }
 }
 
@@ -350,8 +360,9 @@ fn navigation_and_the_toggle_expose_which_one_is_selected() {
     assert_eq!(name(node(&t, "nav/schedule")), "Schedule (press 2)");
     assert_eq!(
         name(node(&t, "nav/changes")),
-        "Changes, 4 high priority (press 4)"
+        "Changes, 4 high priority (press 5)"
     );
+    assert_eq!(name(node(&t, "nav/dashboard")), "Dashboard (press 1)");
 
     let group = node(&t, "topbar/segmented");
     assert_eq!(role(group), "radio-group");
@@ -379,13 +390,16 @@ fn the_rail_names_every_icon_only_button() {
     let rt = runtime_for(scenes::week_rail);
     let t = rt.accessibility_json();
     let expected = [
+        ("nav/dashboard", "Dashboard (press 1)"),
         ("nav/schedule", "Schedule (press 2)"),
         ("nav/assignments", "Assignments (press 3)"),
-        ("nav/changes", "Changes, 4 high priority (press 4)"),
-        ("nav/absence", "Absence & grades (press 5)"),
-        ("sync/refresh", "Sync now (R)"),
+        ("nav/homework", "Homework (press 4)"),
+        ("nav/changes", "Changes, 4 high priority (press 5)"),
+        ("nav/absence", "Absence (press 6)"),
+        ("nav/grades", "Grades (press 7)"),
         ("settings", "Settings"),
-        ("session", "Session active"),
+        ("sync/refresh", "Sync now (R)"),
+        ("logout", "Log out of Lectica"),
         ("sidebar/toggle", "Expand sidebar"),
     ];
     let elements = rt.elements();
@@ -506,7 +520,7 @@ fn settings_switches_have_names_descriptions_and_state() {
     assert!(rt.state.settings.notifications_paused);
     // Enter and Space both flip a focused switch.
     let mut rt = runtime_for(scenes::settings);
-    let order = tab_order(&mut rt, 10);
+    let order = tab_order(&mut rt, 13);
     assert_eq!(
         order.last().map(String::as_str),
         Some("settings/pause-notifications")
@@ -564,13 +578,16 @@ fn the_slide_over_is_a_named_modal_dialog_and_hides_the_page() {
 fn tab_order_follows_the_visual_order_of_the_schedule() {
     let mut rt = runtime_for(scenes::week);
     let mut expected: Vec<String> = [
+        "nav/dashboard",
         "nav/schedule",
         "nav/assignments",
+        "nav/homework",
         "nav/changes",
         "nav/absence",
-        "sync/refresh",
+        "nav/grades",
         "settings",
-        "session",
+        "sync/refresh",
+        "logout",
         "sidebar/toggle",
         // The segmented control is one Tab stop (arrows choose Week or Day).
         "mode/week",
@@ -589,7 +606,7 @@ fn tab_order_follows_the_visual_order_of_the_schedule() {
     assert_eq!(order, expected);
     // The ring wraps rather than trapping, and Shift+Tab walks it backwards.
     tab(&mut rt);
-    assert_eq!(focused_key(&rt).as_deref(), Some("nav/schedule"));
+    assert_eq!(focused_key(&rt).as_deref(), Some("nav/dashboard"));
     shift_tab(&mut rt);
     assert_eq!(
         focused_key(&rt).as_deref(),
@@ -605,13 +622,16 @@ fn tab_order_follows_the_visual_order_of_the_schedule() {
 #[test]
 fn tab_order_in_the_other_views() {
     let shell = [
+        "nav/dashboard",
         "nav/schedule",
         "nav/assignments",
+        "nav/homework",
         "nav/changes",
         "nav/absence",
-        "sync/refresh",
+        "nav/grades",
         "settings",
-        "session",
+        "sync/refresh",
+        "logout",
         "sidebar/toggle",
     ];
     let mut rt = runtime_for(scenes::changes);
@@ -659,7 +679,7 @@ fn tab_order_in_the_other_views() {
 #[test]
 fn the_segmented_toggle_is_one_tab_stop_that_arrows_operate() {
     let mut rt = runtime_for(scenes::week);
-    let order = tab_order(&mut rt, 9);
+    let order = tab_order(&mut rt, 12);
     assert_eq!(order.last().map(String::as_str), Some("mode/week"));
     press(&mut rt, Key::Right);
     assert_eq!(rt.state.mode, Mode::Day, "Right selects Day");
@@ -693,7 +713,7 @@ fn a_click_on_the_toggle_leaves_left_and_right_stepping_the_period() {
 fn enter_and_space_open_a_lesson_and_focus_moves_in_then_back() {
     let mut rt = runtime_for(scenes::week);
     // Tab to the second lesson of Monday.
-    let order = tab_order(&mut rt, 15);
+    let order = tab_order(&mut rt, 18);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-1"));
     press(&mut rt, Key::Enter);
     assert_eq!(
@@ -732,7 +752,7 @@ fn enter_and_space_open_a_lesson_and_focus_moves_in_then_back() {
 #[test]
 fn focus_returns_to_the_change_entry_after_the_slide_over() {
     let mut rt = runtime_for(scenes::changes);
-    let order = tab_order(&mut rt, 10);
+    let order = tab_order(&mut rt, 13);
     assert_eq!(order.last().map(String::as_str), Some("change/1"));
     press(&mut rt, Key::Enter);
     assert!(rt.state.selected.is_some());
@@ -751,7 +771,7 @@ fn focus_returns_to_the_change_entry_after_the_slide_over() {
 fn keyboard_focus_scrolls_a_lesson_into_view() {
     // A short window: the afternoon lessons start below the fold.
     let mut rt = runtime_sized(scenes::week, (1100.0, 400.0));
-    let order = tab_order(&mut rt, 17);
+    let order = tab_order(&mut rt, 20);
     assert_eq!(order.last().map(String::as_str), Some("lesson/demo-0-3"));
     let f = focused(&rt).expect("a focused lesson");
     assert!(
@@ -1159,7 +1179,7 @@ fn the_selected_week_or_day_is_exposed_as_selection_and_today_as_the_current_dat
 fn opening_puts_focus_on_the_shown_day_and_escape_hands_it_back() {
     let mut rt = runtime_for(scenes::week);
     // Keyboard open: Tab to the calendar button and press it.
-    let order = tab_order(&mut rt, 13);
+    let order = tab_order(&mut rt, 16);
     assert_eq!(order.last().map(String::as_str), Some("period/calendar"));
     press(&mut rt, Key::Enter);
     assert!(rt.state.picker.open);
@@ -1475,7 +1495,7 @@ fn danish_lesson_and_day_names_are_localized() {
     assert_eq!(name(node(&t, "nav/schedule")), "Skema (tryk 2)");
     assert_eq!(
         name(node(&t, "nav/changes")),
-        "Ændringer, 4 med høj prioritet (tryk 4)"
+        "Ændringer, 4 med høj prioritet (tryk 5)"
     );
     assert_eq!(name(node(&t, "topbar/title")), "Uge 50 · dec. 2026");
 }

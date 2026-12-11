@@ -90,21 +90,22 @@ fn has(rt: &Runtime<App>, key: &str) -> bool {
 fn number_keys_switch_views() {
     let mut rt = runtime_for(scenes::week);
     assert!(has(&rt, "schedule"));
-    type_char(&mut rt, '4');
-    assert_eq!(rt.state.view, View::Changes);
-    assert!(has(&rt, "changes") && !has(&rt, "schedule"));
-    type_char(&mut rt, '3');
-    assert_eq!(rt.state.view, View::Assignments);
-    assert!(has(&rt, "assignments"));
-    type_char(&mut rt, '2');
+    for (digit, view, region) in [
+        ('5', View::Changes, "changes"),
+        ('3', View::Assignments, "assignments"),
+        ('4', View::Homework, "homework-view"),
+        ('1', View::Dashboard, "dashboard"),
+        ('6', View::Absence, "absence"),
+        ('7', View::Grades, "grades"),
+        ('2', View::Schedule, "schedule"),
+    ] {
+        type_char(&mut rt, digit);
+        assert_eq!(rt.state.view, view, "{digit}");
+        assert!(has(&rt, region), "{region}");
+    }
+    // Numbers past the last view do nothing.
+    type_char(&mut rt, '8');
     assert_eq!(rt.state.view, View::Schedule);
-    assert!(has(&rt, "schedule"));
-    type_char(&mut rt, '5');
-    assert_eq!(rt.state.view, View::Absence);
-    assert!(has(&rt, "absence") && !has(&rt, "schedule"));
-    // 1 is reserved for the v1.1 Space view.
-    type_char(&mut rt, '1');
-    assert_eq!(rt.state.view, View::Absence);
 }
 
 #[test]
@@ -692,13 +693,16 @@ fn rail_icons_keep_their_names_as_tooltips_and_stay_in_the_rail() {
         panic!("rail is laid out");
     };
     for key in [
+        "nav/dashboard",
         "nav/schedule",
         "nav/assignments",
+        "nav/homework",
         "nav/changes",
         "nav/absence",
-        "sync/refresh",
+        "nav/grades",
         "settings",
-        "session",
+        "sync/refresh",
+        "logout",
         "sidebar/toggle",
     ] {
         let Some(e) = element(&rt, key) else {
@@ -731,7 +735,7 @@ fn rail_icons_keep_their_names_as_tooltips_and_stay_in_the_rail() {
 fn the_rail_keeps_the_number_shortcuts_and_the_changes_alert() {
     let mut rt = runtime_for(scenes::week_rail);
     assert!(has(&rt, "nav/alert"), "unread high-priority dot");
-    type_char(&mut rt, '4');
+    type_char(&mut rt, '5');
     assert_eq!(rt.state.view, View::Changes);
 }
 

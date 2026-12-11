@@ -17,7 +17,7 @@ use crate::timeline::{self, Marks};
 use jiff::civil::Date;
 use rune::tok::TextStyle;
 use rune::{
-    Color, Current, Direction, Drag, El, Haptic, Phase, ScrollSpec, Tx, col, el, row, text,
+    Align, Color, Current, Direction, Drag, El, Haptic, Phase, ScrollSpec, Tx, col, el, row, text,
 };
 use studica_core::model::{Lesson, ScheduleEvent};
 
@@ -37,7 +37,22 @@ pub fn active(s: &App, win: (f32, f32)) -> bool {
 
 // --- tab bar -------------------------------------------------------------------------------
 
-/// The four primary views and Settings, as a bottom tab bar within thumb reach.
+/// The views with a tab of their own: the first four in sidebar order. The rest (and Settings)
+/// sit in the More sheet, so every view stays one or two taps away.
+pub const TABS: [View; 4] = [
+    View::Dashboard,
+    View::Schedule,
+    View::Assignments,
+    View::Homework,
+];
+
+/// The views the More sheet lists, in sidebar order, then Settings.
+pub const MORE: [View; 4] = [View::Changes, View::Absence, View::Grades, View::Settings];
+
+/// Key of the More tab (focus returns to it when the sheet closes).
+pub const MORE_KEY: &str = "tab/more";
+
+/// The first four views and More, as a bottom tab bar within thumb reach.
 pub fn tab_bar(s: &App, t: &Theme) -> El {
     let tr = s.tr();
     let mut bar = row()
@@ -49,42 +64,45 @@ pub fn tab_bar(s: &App, t: &Theme) -> El {
         .px(space::S1)
         .fill(t.bg_surface)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle);
-    for view in View::ALL.into_iter().chain([View::Settings]) {
+    for view in TABS {
         bar = bar.child(tab(s, t, view));
     }
-    bar
+    bar.child(more_tab(s, t))
 }
 
-fn tab(s: &App, t: &Theme, view: View) -> El {
+/// What a view's entry has to say beyond its name: unread high-priority changes on Changes, a
+/// session that needs signing in again on Settings. `None` when there is nothing.
+fn notice(s: &App, view: View) -> Option<String> {
     let tr = s.tr();
-    let active = s.view == view;
     let name = i18n::t(tr, view.title_key());
     let alerts = if view == View::Changes {
         s.unseen_high_priority_count()
     } else {
         0
     };
-    // Settings carries the session state the desktop shows in the sidebar's utility strip.
-    let session_issue = view == View::Settings && s.session != Session::Active;
-    let label = if alerts > 0 {
-        i18n::fmt(
+    if alerts > 0 {
+        return Some(i18n::fmt(
             tr,
             k::PHONE_TAB_ALERTS,
             &[("view", &name), ("count", &alerts)],
-        )
-    } else if session_issue {
+        ));
+    }
+    if view == View::Settings && s.session != Session::Active {
         let status = match s.session {
             Session::Expired => i18n::t(tr, k::SESSION_A11Y_EXPIRED),
             _ => i18n::t(tr, k::SESSION_A11Y_SIGNED_OUT),
         };
-        i18n::fmt(
+        return Some(i18n::fmt(
             tr,
             k::PHONE_TAB_STATUS,
             &[("view", &name), ("status", &status)],
-        )
-    } else {
-        name
-    };
+        ));
+    }
+    None
+}
+
+/// The pill with the icon of a tab, with an amber dot when `alert`.
+fn tab_icon(t: &Theme, g: Glyph, active: bool, alert: Option<String>) -> El {
     let ink = if active {
         t.accent_primary
     } else {
@@ -100,16 +118,22 @@ fn tab(s: &App, t: &Theme, view: View) -> El {
         } else {
             Color::TRANSPARENT
         })
-        .child(glyph(nav_glyph(view), 19.0, ink));
-    if alerts > 0 || session_issue {
-        icon = icon.child(
-            dot(7.0, t.status_changed)
-                .key(format!("{}/alert", view.key()))
-                .pin(None, Some(3.0), Some(12.0), None),
-        );
+        .child(glyph(g, 19.0, ink));
+    if let Some(key) = alert {
+        icon = icon.child(dot(7.0, t.status_changed).key(key).pin(
+            None,
+            Some(3.0),
+            Some(12.0),
+            None,
+        ));
     }
+    icon
+}
+
+/// A tab's column: icon over the (visual only) name.
+fn tab_shell(t: &Theme, key: String, label: String, name: String, active: bool, icon: El) -> El {
     let mut item = col()
-        .key(format!("tab/{}", view.key()))
+        .key(key)
         .role("link")
         .label(label)
         .focusable(true)
@@ -120,32 +144,211 @@ fn tab(s: &App, t: &Theme, view: View) -> El {
         .gap(3.0)
         .radius(radius::MD)
         .press_fill(t.bg_elevated)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
-            if s.view != view {
-                tx.haptic(Haptic::Selection);
-            }
-            if view == View::Settings {
-                s.open_settings();
-            } else {
-                s.set_view(view);
-            }
-        })
         .child(icon)
         .child(
-            text(i18n::t(tr, view.nav_key()))
+            text(name)
                 .font(ty::sized(11.0, if active { 650.0 } else { 500.0 }))
                 .color(if active {
                     t.text_primary
                 } else {
                     t.text_secondary
                 })
-                .truncate()
+                // Five tabs share a phone's width: a long name (Somali "Shaqada guriga") takes
+                // a second line rather than being cut.
+                .align(Align::Center)
+                .max_lines(2)
                 .a11y_hidden(),
         );
     if active {
         item = item.current(Current::Page);
     }
     item
+}
+
+fn tab(s: &App, t: &Theme, view: View) -> El {
+    let tr = s.tr();
+    let active = s.view == view;
+    let notice = notice(s, view);
+    let label = notice
+        .clone()
+        .unwrap_or_else(|| i18n::t(tr, view.title_key()));
+    let icon = tab_icon(
+        t,
+        nav_glyph(view),
+        active,
+        notice.map(|_| format!("{}/alert", view.key())),
+    );
+    tab_shell(
+        t,
+        format!("tab/{}", view.key()),
+        label,
+        i18n::t(tr, view.nav_key()),
+        active,
+        icon,
+    )
+    .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+        if s.view != view {
+            tx.haptic(Haptic::Selection);
+        }
+        s.set_view(view);
+    })
+}
+
+/// More: opens the sheet with the remaining views. It reads as the current tab while one of
+/// them is shown, and carries their alert dot (unread changes, a session to renew).
+fn more_tab(s: &App, t: &Theme) -> El {
+    let tr = s.tr();
+    let active = MORE.contains(&s.view);
+    let notices: Vec<String> = MORE.iter().filter_map(|v| notice(s, *v)).collect();
+    let more = i18n::t(tr, k::PHONE_MORE);
+    let mut label = if notices.is_empty() {
+        i18n::t(tr, k::PHONE_MORE_A11Y)
+    } else {
+        i18n::fmt(tr, k::PHONE_MORE_NOTICE, &[("notice", &notices.join(", "))])
+    };
+    if active {
+        // The current view is behind More: say which one.
+        label = i18n::fmt(
+            tr,
+            k::PHONE_MORE_CURRENT,
+            &[("more", &label), ("view", &i18n::t(tr, s.view.title_key()))],
+        );
+    }
+    let icon = tab_icon(
+        t,
+        Glyph::More,
+        active || s.more_open,
+        (!notices.is_empty()).then(|| "tab/more/alert".to_owned()),
+    );
+    tab_shell(t, MORE_KEY.to_owned(), label, more, active, icon)
+        .expanded(s.more_open)
+        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+            tx.haptic(Haptic::Selection);
+            s.toggle_more();
+        })
+}
+
+/// The More sheet: a bottom sheet over a scrim with one 52 pt row per remaining view. Back,
+/// Escape and a tap on the scrim close it, and focus returns to the More tab.
+pub fn more_sheet(s: &App, t: &Theme) -> Option<El> {
+    if !s.more_open {
+        return None;
+    }
+    let tr = s.tr();
+    let mut list = col().key("more/list").role("list").w_full().gap(2.0);
+    for (index, view) in MORE.into_iter().enumerate() {
+        let active = s.view == view;
+        let notice = notice(s, view);
+        let name = i18n::t(tr, view.title_key());
+        let mut item = row()
+            .key(format!("more/{}", view.key()))
+            .role("link")
+            .label(notice.clone().unwrap_or_else(|| name.clone()))
+            .focusable(true)
+            .w_full()
+            .h(52.0)
+            .px(space::S3)
+            .gap(space::S3)
+            .center_y()
+            .radius(radius::MD)
+            .fill(if active {
+                t.accent_primary.alpha(0.12)
+            } else {
+                Color::TRANSPARENT
+            })
+            .press_fill(t.border_subtle)
+            .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+                tx.haptic(Haptic::Selection);
+                if view == View::Settings {
+                    s.open_settings();
+                } else {
+                    s.set_view(view);
+                }
+            })
+            .child(glyph(
+                nav_glyph(view),
+                20.0,
+                if active {
+                    t.accent_primary
+                } else {
+                    t.text_secondary
+                },
+            ))
+            .child(
+                text(name)
+                    .a11y_hidden()
+                    .font(ty::base(if active { 650.0 } else { 500.0 }))
+                    .color(t.text_primary)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .wrap(),
+            );
+        if notice.is_some() {
+            item = item.child(dot(8.0, t.status_changed).key(format!("more/{}/alert", view.key())));
+        }
+        if active {
+            item = item.current(Current::Page);
+        }
+        if index == 0 {
+            item = item.autofocus();
+        }
+        list = list.child(col().role("listitem").w_full().child(item));
+    }
+    let header = row()
+        .w_full()
+        .center_y()
+        .gap(space::S2)
+        .child(
+            text(i18n::t(tr, k::PHONE_MORE_TITLE))
+                .key("more/title")
+                .role("heading")
+                .level(2)
+                .font(ty::lg(650.0))
+                .color(t.text_primary)
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(
+            row()
+                .key("more/close")
+                .role("button")
+                .label(i18n::t(tr, k::PHONE_MORE_CLOSE))
+                .focusable(true)
+                .size(44.0, 44.0)
+                .center()
+                .radius(22.0)
+                .press_fill(t.bg_elevated)
+                .on_press(|s: &mut App| s.more_open = false)
+                .child(glyph(Glyph::Close, 20.0, t.text_secondary)),
+        );
+    let sheet = col()
+        .key("more")
+        .role("dialog")
+        .label(i18n::t(tr, k::PHONE_MORE_TITLE))
+        .focus_return(MORE_KEY)
+        .modal(true, |s: &mut App| s.more_open = false)
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .w_full()
+        .px(space::S4)
+        .pt(space::S3)
+        .pb(space::S4)
+        .gap(space::S2)
+        .radius(radius::LG)
+        .fill(t.bg_elevated)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
+        .shadow(0.0, -8.0, rune::Color::BLACK.alpha(0.45))
+        .child(header)
+        .child(list);
+    Some(
+        el().key("more/overlay")
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .child(
+                el().key("more/scrim")
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .fill(t.scrim),
+            )
+            .child(sheet),
+    )
 }
 
 // --- agenda --------------------------------------------------------------------------------
