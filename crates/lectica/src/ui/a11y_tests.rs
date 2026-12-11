@@ -624,6 +624,10 @@ fn tab_order_in_the_other_views() {
             [
                 "settings/back",
                 "settings/pause-notifications",
+                "settings/notify-deadlines",
+                "settings/notify-grades",
+                "settings/notify-grade-values",
+                "settings/notify-weekly",
                 "settings/start-with-os",
                 // The language radio group is one Tab stop (on the selected option).
                 "settings/language/system",

@@ -70,8 +70,15 @@ pub fn background_sync() -> i32 {
     tr.set_locale(i18n::locale_for(settings.language, &tr));
     let mut dispatcher = NotificationDispatcher::default();
     dispatcher.schedule(&tr, &outcome.notifications, settings.notifications_paused);
+    dispatcher.alerts(
+        &tr,
+        &outcome.alerts,
+        settings.notifications_paused,
+        settings.notify_grade_values,
+    );
     tracing::info!(
         notifications = outcome.notifications.len(),
+        alerts = outcome.alerts.len(),
         expired = outcome.session_expired,
         inactive = outcome.inactive,
         "background sync finished"

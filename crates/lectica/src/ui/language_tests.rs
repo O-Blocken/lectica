@@ -108,7 +108,8 @@ fn time_runs_with_the_reading_direction() {
 
 #[test]
 fn the_picker_offers_every_language_and_switches_at_once() {
-    let mut rt = runtime(LanguagePref::English, scenes::settings, DESKTOP);
+    // Tall enough that every language option is on screen.
+    let mut rt = runtime(LanguagePref::English, scenes::settings, (1100.0, 1800.0));
     for language in LanguagePref::LANGUAGES {
         let id = language.id().unwrap_or_default();
         rt.click(&format!("settings/language/{id}"));
