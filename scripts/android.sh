@@ -57,7 +57,7 @@ case "$CMD" in
     export CARGO_PROFILE_RELEASE_STRIP="${CARGO_PROFILE_RELEASE_STRIP:-true}"
     export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}"
     ;;
-  *) sed -n '2,18p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac
 if [ -z "$ABI" ]; then
   if [ "$CMD" = "release" ]; then ABI="arm64-v8a"; else ABI="x86_64"; fi
@@ -75,7 +75,7 @@ if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
   exit 1
 fi
 NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
-if [ -z "$NDK" ] && [ -d "$SDK/ndk" ]; then
+if [ ! -d "$NDK" ] && [ -d "$SDK/ndk" ]; then
   NDK="$(ls -1d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
 fi
 if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then

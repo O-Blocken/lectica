@@ -86,7 +86,10 @@ pub fn background_sync() -> i32 {
     if outcome.session_expired {
         // One expiry notification, then the job stops until the person signs in again.
         dispatcher.session_expired(&tr);
-        return STOP;
     }
-    if outcome.inactive { STOP } else { DONE }
+    if outcome.should_stop_job() {
+        STOP
+    } else {
+        DONE
+    }
 }

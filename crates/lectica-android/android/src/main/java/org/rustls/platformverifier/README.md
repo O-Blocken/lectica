@@ -14,10 +14,10 @@ It carries one local change, marked `Lectica patch` in the file. Upstream treats
 end-entity revocation check as `Revoked`. Android fails that check with "Certificate does not
 specify OCSP responder" for every certificate without an OCSP URL, which since 2025 includes every
 Let's Encrypt certificate (`app.studica.dk`'s among them), so no connection to such a server could
-succeed. The patch returns `Revoked` only when Android reports
-`CertPathValidatorException.BasicReason.REVOKED`; an undetermined status is logged and the
-connection goes on. This matches the soft-fail, best-effort revocation policy upstream's comments
-describe. Chain building, trust anchors, validity and hostname checks are unchanged.
+succeed. The patch logs a warning and continues only for
+`CertPathValidatorException.BasicReason.UNDETERMINED_REVOCATION_STATUS`. It returns `Revoked`
+for `BasicReason.REVOKED` and `UnknownCert` for every other `CertPathValidatorException`
+reason. Chain building, trust anchors, validity and hostname checks are unchanged.
 
 When `Cargo.lock` moves `rustls-platform-verifier` to a new version, copy the file from the
 matching tag again.

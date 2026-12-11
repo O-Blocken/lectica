@@ -10,24 +10,20 @@
 //! snapshot reads, since the cache itself does not record an expiry.
 
 use std::fs;
-use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::civil::DateTime;
 use jni::objects::JValue;
 use jni::{jni_sig, jni_str};
 use serde_json::{Value, json};
-use studica_core::Cache;
 
-use crate::backend::{self, AppPaths, BackendEvent};
+use crate::android_widget_cache::{expired_marker, read_cache};
+use crate::backend::{self, AppPaths, BackendEvent, WindowData, WindowState};
 use crate::widget::{self, Account};
 use crate::{i18n, settings};
 
-/// The marker the backend leaves while the saved session is expired (an empty file in the app's
-/// private files directory).
-const EXPIRED_MARKER: &str = "session-expired";
-
-/// How many change-log rows are matched against today's lessons.
-const CHANGE_LOG_ROWS: usize = 200;
+/// Keep the widget private in this process even when saving the setting fails.
+static BIOMETRIC_LOCK_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// The widget's content as JSON: the fields of [`crate::widget::Model`] plus `next_update_ms`
 /// (epoch milliseconds, absent when nothing is due). Never fails: unreadable storage yields the
@@ -43,8 +39,10 @@ pub fn snapshot_json() -> String {
     let tr = i18n::translator();
     tr.set_locale(i18n::locale_for(settings.language, &tr));
     let now = backend::local_now().ok();
+    let biometric_lock = settings.biometric_lock || BIOMETRIC_LOCK_ENABLED.load(Ordering::SeqCst);
     let (account, lessons, events) = match (&paths, now) {
-        (Ok(paths), Some(now)) => read_cache(paths, demo, now),
+        (Ok(paths), Some(now)) => read_cache(paths, demo, now, biometric_lock),
+        _ if biometric_lock => (Account::Locked, Vec::new(), Vec::new()),
         _ => (Account::NoData, Vec::new(), Vec::new()),
     };
     let now = now.unwrap_or_default();
@@ -66,59 +64,6 @@ pub fn snapshot_json() -> String {
     value.to_string()
 }
 
-fn read_cache(
-    paths: &AppPaths,
-    demo: bool,
-    now: DateTime,
-) -> (
-    Account,
-    Vec<studica_core::model::Lesson>,
-    Vec<studica_core::model::ScheduleEvent>,
-) {
-    let none = |account| (account, Vec::new(), Vec::new());
-    let cache_path = paths.cache_path(demo);
-    if !demo && paths.signed_out_marker.exists() {
-        return none(Account::SignedOut);
-    }
-    if !backend::cache_file_existed(cache_path) {
-        return none(Account::SignedOut);
-    }
-    if !demo && expired_marker(&paths.signed_out_marker).exists() {
-        return none(Account::Expired);
-    }
-    let cache = match Cache::open(cache_path) {
-        Ok(cache) => cache,
-        Err(error) => {
-            tracing::warn!(%error, "widget: cache could not be opened");
-            return none(Account::NoData);
-        }
-    };
-    let day = now.date();
-    let loaded = (|| {
-        let synced = cache.last_successful_sync()?.is_some();
-        let snapshot = cache.load_snapshot(day, day)?;
-        let events = cache.recent_events(CHANGE_LOG_ROWS)?;
-        Ok::<_, studica_core::cache::CoreError>((synced, snapshot.lessons, events))
-    })();
-    match loaded {
-        Ok((true, lessons, events)) => (
-            Account::Ready,
-            lessons,
-            events.into_iter().map(|entry| entry.event).collect(),
-        ),
-        Ok((false, ..)) => none(Account::NoData),
-        Err(error) => {
-            tracing::warn!(%error, "widget: cache could not be read");
-            none(Account::NoData)
-        }
-    }
-}
-
-/// The expiry marker sits next to the signed-out marker, in the app's files directory.
-fn expired_marker(signed_out_marker: &Path) -> std::path::PathBuf {
-    signed_out_marker.with_file_name(EXPIRED_MARKER)
-}
-
 fn epoch_ms(moment: DateTime) -> Option<i64> {
     let zoned = moment.in_tz("Europe/Copenhagen").ok()?;
     Some(zoned.timestamp().as_millisecond())
@@ -127,23 +72,29 @@ fn epoch_ms(moment: DateTime) -> Option<i64> {
 /// Keeps the expiry marker in step with the backend and asks the widget to redraw. Called from
 /// the backend's event channel, on whichever thread emits.
 pub(crate) fn on_backend_event(event: &BackendEvent) {
-    let marker = AppPaths::discover()
-        .ok()
-        .map(|paths| expired_marker(&paths.signed_out_marker));
+    let marker = || {
+        AppPaths::discover()
+            .ok()
+            .map(|paths| expired_marker(&paths.signed_out_marker))
+    };
     match event {
         BackendEvent::SessionExpired => {
-            if let Some(marker) = &marker
+            if let Some(marker) = marker()
                 && let Err(error) = fs::write(marker, b"")
             {
                 tracing::warn!(kind = ?error.kind(), "widget: expiry marker could not be written");
             }
         }
         BackendEvent::Snapshot(_) | BackendEvent::SignedOut => {
-            if let Some(marker) = &marker {
+            if let Some(marker) = marker() {
                 let _ = fs::remove_file(marker);
             }
         }
-        BackendEvent::SettingsApplied(_) => {}
+        BackendEvent::SettingsApplied(settings) => {
+            BIOMETRIC_LOCK_ENABLED.store(settings.biometric_lock, Ordering::SeqCst);
+        }
+        // A fetch can save one missing range before a later range fails.
+        BackendEvent::Window(WindowData { state, .. }) if *state != WindowState::Loading => {}
         _ => return,
     }
     request_update();

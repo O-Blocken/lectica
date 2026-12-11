@@ -15,7 +15,8 @@ use jni::objects::{Global, JClass, JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::android_foreground::{Foreground, ForegroundGuard};
 
 /// The objects the Kotlin side hands over in `LecticaNative.initialize`.
 pub struct Host {
@@ -32,7 +33,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 
 /// Set when the UI's backend thread runs in this process, so the background job stays out of its
 /// way (both would otherwise sync the same SQLite cache and session).
-static FOREGROUND: AtomicBool = AtomicBool::new(false);
+static FOREGROUND: Foreground = Foreground::new();
 
 /// Stores the host objects. The first call wins; later calls (a recreated activity, the sync job
 /// in a process that already has a UI) keep the original objects and return `false`.
@@ -57,12 +58,15 @@ pub fn run() {
         tracing::error!("android host objects missing; LecticaNative.initialize did not run");
         return;
     }
-    FOREGROUND.store(true, Ordering::SeqCst);
     crate::run_native();
 }
 
+pub(crate) fn foreground_backend_guard() -> ForegroundGuard<'static> {
+    FOREGROUND.enter()
+}
+
 pub(crate) fn foreground_running() -> bool {
-    FOREGROUND.load(Ordering::SeqCst)
+    FOREGROUND.running()
 }
 
 /// Runs `f` with a JNI environment on the current thread (attaching it if needed), the

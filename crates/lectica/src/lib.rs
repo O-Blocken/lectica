@@ -5,6 +5,14 @@
 
 #[cfg(target_os = "android")]
 pub mod android;
+#[cfg(any(target_os = "android", test))]
+#[path = "android/foreground.rs"]
+mod android_foreground;
+#[cfg(test)]
+mod android_review_tests;
+#[cfg(any(target_os = "android", test))]
+#[path = "android/widget_cache.rs"]
+mod android_widget_cache;
 mod app;
 mod backend;
 mod demo;
@@ -51,7 +59,11 @@ pub fn desktop_main() {
 fn spec() -> AppSpec<App> {
     AppSpec::<App> {
         scenes: scenes::ALL,
-        min_size: Some((900.0, 600.0)),
+        min_size: if cfg!(target_os = "android") {
+            None
+        } else {
+            Some((900.0, 600.0))
+        },
         poll: Some(app::poll),
         on_key: Some(app::on_key),
         ..AppSpec::new("Lectica", (1100.0, 720.0), App::live_demo, ui::view)

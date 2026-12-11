@@ -112,7 +112,7 @@ impl AppPaths {
         }
     }
 
-    fn in_dir(data_dir: &Path, config_dir: &Path) -> Self {
+    pub(crate) fn in_dir(data_dir: &Path, config_dir: &Path) -> Self {
         Self {
             cache_db: data_dir.join("cache.db"),
             demo_cache_db: data_dir.join("cache-demo.db"),
@@ -533,9 +533,15 @@ where
         let worker = self.worker;
         let startup_events = worker.event_sender.clone();
         let startup_wake = wake.clone();
+        // Rune returns from app.run() as soon as it installs the Android UI. Its teardown drops
+        // the connection or requests shutdown. Hold the guard until the worker actually exits.
+        #[cfg(target_os = "android")]
+        let foreground = crate::android::foreground_backend_guard();
         std::thread::Builder::new()
             .name("lectica-backend".to_owned())
             .spawn(move || {
+                #[cfg(target_os = "android")]
+                let _foreground = foreground;
                 let runtime = match tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
@@ -568,6 +574,14 @@ pub struct SyncOnce {
     pub session_expired: bool,
     /// There is nothing to sync: signed out, already expired, or no school chosen yet.
     pub inactive: bool,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl SyncOnce {
+    /// A periodic job should stop when another sign-in or school selection is needed.
+    pub(crate) fn should_stop_job(&self) -> bool {
+        self.session_expired || self.inactive
+    }
 }
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -1670,6 +1684,58 @@ mod tests {
         fn requested(&self) -> Vec<(Date, Date)> {
             self.windows.lock().unwrap().clone()
         }
+    }
+
+    #[test]
+    fn sync_once_on_the_demo_backend_stops_when_signed_out_and_keeps_notifications_when_active() {
+        let (from, to) = window();
+        let baseline = ScheduleSnapshot {
+            from,
+            to,
+            lessons: Vec::new(),
+            calendar_events: Vec::new(),
+            exams: Vec::new(),
+        };
+        for session in [Session::SignedOut, Session::Active] {
+            let cache = Cache::open_in_memory().unwrap();
+            cache.save_snapshot(&baseline).unwrap();
+            let (mut pending, connection, _) = PendingBackend::new(
+                DemoSource::new(false),
+                cache,
+                Settings::default(),
+                None,
+                TokenStore::in_memory(),
+                None,
+            )
+            .unwrap();
+            pending.startup_session = session;
+            let outcome = pending.sync_once(connection).unwrap();
+            let signed_out = session == Session::SignedOut;
+            assert_eq!(outcome.inactive, signed_out);
+            assert_eq!(outcome.should_stop_job(), signed_out);
+            assert!(!outcome.session_expired);
+            assert_eq!(outcome.notifications.is_empty(), signed_out);
+        }
+    }
+
+    #[test]
+    fn sync_once_stops_when_an_active_session_expires() {
+        let source = WindowSource::default();
+        *source.fail.lock().unwrap() = Some(SourceError::Unauthorized);
+        let (pending, connection, _) = PendingBackend::new(
+            source,
+            Cache::open_in_memory().unwrap(),
+            Settings::default(),
+            None,
+            TokenStore::in_memory(),
+            None,
+        )
+        .unwrap();
+        let outcome = pending.sync_once(connection).unwrap();
+        assert!(outcome.session_expired);
+        assert!(!outcome.inactive);
+        assert!(outcome.should_stop_job());
+        assert!(outcome.notifications.is_empty());
     }
 
     impl ScheduleSource for WindowSource {
