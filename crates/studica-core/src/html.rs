@@ -14,6 +14,8 @@
 
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 
+const MAX_HOMEWORK_HTML_BYTES: usize = 256 * 1024;
+
 /// Element types whose text content is never shown to the reader.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dropped {
@@ -22,7 +24,9 @@ enum Dropped {
 }
 
 /// Converts an HTML fragment into the plain text the domain model stores.
+/// For oversized descriptions, converts the longest UTF-8 prefix within the byte limit.
 pub fn to_plain_text(html: &str) -> String {
+    let html = &html[..html.floor_char_boundary(MAX_HOMEWORK_HTML_BYTES)];
     let mut out = Writer::new(html.len());
     let mut emitter = DefaultEmitter::default();
     // Switch to script/raw-text states so their contents arrive as strings we can discard rather
