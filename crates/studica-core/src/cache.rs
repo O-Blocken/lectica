@@ -114,6 +114,8 @@ pub enum CoreError {
     UnsupportedSchemaVersion { found: i32, supported: i32 },
     #[error("change-log limit does not fit SQLite's integer type")]
     InvalidLimit,
+    #[error("the cache was cleared, but a database reader prevented journal cleanup")]
+    CleanupCheckpointBusy,
 }
 
 /// A typed change-log row stored in SQLite.
@@ -558,9 +560,7 @@ impl Cache {
         }
         transaction.execute("DELETE FROM sqlite_sequence", [])?;
         transaction.commit()?;
-        self.connection
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum")?;
-        Ok(())
+        self.finish_sign_out_cleanup()
     }
 
     /// Delete every Teams-derived row — assignments, homework, the absence summary and grades —
@@ -572,6 +572,7 @@ impl Cache {
     /// disconnected account's markers can neither persist nor come back. Values are
     /// personal-ish and never logged.
     pub fn clear_work(&self) -> Result<(), CoreError> {
+        self.connection.execute_batch("PRAGMA secure_delete = ON")?;
         let transaction = write_transaction(&self.connection)?;
         drop_snapshot_digests(&transaction)?;
         for table in ["assignments", "homeworks", "absence_summary", "grades"] {
@@ -609,6 +610,19 @@ impl Cache {
             }
         }
         transaction.commit()?;
+        self.finish_sign_out_cleanup()
+    }
+
+    fn finish_sign_out_cleanup(&self) -> Result<(), CoreError> {
+        self.connection.execute_batch("PRAGMA incremental_vacuum")?;
+        let busy = self
+            .connection
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                row.get::<_, i64>(0)
+            })?;
+        if busy != 0 {
+            return Err(CoreError::CleanupCheckpointBusy);
+        }
         Ok(())
     }
 

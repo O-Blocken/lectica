@@ -5,6 +5,7 @@
 //! refresh token is persisted through `TokenStore` under its own credential name (see
 //! `platform::keyring`). Nothing here logs or prints tokens or the functions key.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,8 +22,11 @@ use studica_core::{SourceError, TeamsSource, WorkUpdate};
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
 
 use crate::backend::BackendEvent;
-use crate::platform::keyring::{SessionToken, TokenStore, TokenStoreError};
-use crate::real::LoginSink;
+use crate::platform::keyring::{SessionToken, TokenStore};
+use crate::real::{
+    LoginSink, RealError, clear_signed_out_marker, signed_out_marker_is_set,
+    write_signed_out_marker,
+};
 
 /// Refresh the access token this long before it expires.
 const ACCESS_TOKEN_REFRESH_SKEW: Duration = Duration::from_secs(60);
@@ -120,6 +124,7 @@ pub struct MicrosoftControl {
     auth: Arc<TeamsAuthClient>,
     endpoints: MicrosoftEndpoints,
     token_store: TokenStore,
+    sign_out_marker: Option<PathBuf>,
     settings: crate::settings::SharedSettings,
     startup_signed_in: bool,
 }
@@ -131,9 +136,18 @@ impl MicrosoftControl {
         endpoints: MicrosoftEndpoints,
         settings: crate::settings::SharedSettings,
         token_store: TokenStore,
+        sign_out_marker: Option<PathBuf>,
     ) -> Result<Self, MicrosoftSignInError> {
         let auth = TeamsAuthClient::new(endpoints.auth.clone()).map_err(sign_in_error)?;
-        let stored_refresh = match token_store.load() {
+        let stored_refresh = match signed_out_marker_is_set(sign_out_marker.as_deref()) {
+            Ok(false) => token_store.load(),
+            Ok(true) => Ok(None),
+            Err(error) => {
+                tracing::warn!(diagnostic = %error.diagnostic(), "microsoft sign-out state could not be read");
+                Ok(None)
+            }
+        };
+        let stored_refresh = match stored_refresh {
             Ok(token) => token,
             Err(error) => {
                 tracing::warn!(
@@ -153,6 +167,7 @@ impl MicrosoftControl {
             auth: Arc::new(auth),
             endpoints,
             token_store,
+            sign_out_marker,
             settings,
             startup_signed_in,
         })
@@ -181,24 +196,26 @@ impl MicrosoftControl {
             .filter(|token| !token.is_empty())
             .map(SessionToken::new)
             .ok_or(MicrosoftSignInError::Unexpected)?;
+        let mut state = self.inner.lock().await;
         self.token_store
             .save(&refresh)
             .map_err(|_| MicrosoftSignInError::TokenSave)?;
-        let mut state = self.inner.lock().await;
+        clear_signed_out_marker(self.sign_out_marker.as_deref())
+            .map_err(|_| MicrosoftSignInError::TokenSave)?;
         state.stored_refresh = Some(refresh);
         state.tokens = Some((tokens, Instant::now()));
         Ok(())
     }
 
     /// Clears both the in-memory tokens, the persisted credential and the reused Teams client.
-    pub async fn sign_out(&self) -> Result<(), TokenStoreError> {
-        {
-            let mut state = self.inner.lock().await;
-            state.tokens = None;
-            state.stored_refresh = None;
-            state.teams = None;
-        }
-        self.token_store.delete()
+    pub async fn sign_out(&self) -> Result<(), RealError> {
+        let mut state = self.inner.lock().await;
+        let marker_result = write_signed_out_marker(self.sign_out_marker.as_deref());
+        let delete_result = self.token_store.delete().map_err(RealError::from);
+        state.tokens = None;
+        state.stored_refresh = None;
+        state.teams = None;
+        marker_result.and(delete_result)
     }
 
     /// Fetches assignments and homework via [`TeamsSource`], refreshing the Entra access token
@@ -483,6 +500,7 @@ mod tests {
             endpoints(&server),
             shared(Settings::default()),
             store.clone(),
+            None,
         )
         .expect("control");
         assert!(!control.startup_signed_in());
@@ -520,6 +538,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stored_session_stays_signed_out_when_credential_deletion_fails() {
+        let server = MockServer::start().await;
+        let directory = tempfile::tempdir().unwrap();
+        let marker = directory.path().join("microsoft-signed-out");
+        let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
+        store
+            .save(&SessionToken::new("previous-refresh-token"))
+            .unwrap();
+        let settings = shared(Settings::default());
+        let restart = || {
+            MicrosoftControl::new(
+                endpoints(&server),
+                settings.clone(),
+                store.clone(),
+                Some(marker.clone()),
+            )
+            .unwrap()
+        };
+        let control = restart();
+        assert!(control.startup_signed_in());
+        store.fail_deletes();
+        assert!(control.sign_out().await.is_err());
+        assert!(!control.is_signed_in().await);
+
+        let reopened = restart();
+        assert!(!reopened.startup_signed_in());
+        assert!(!reopened.is_signed_in().await);
+        mock_sign_in(&server, RotatingTokens::new(3600)).await;
+        sign_in(&reopened).await;
+        assert!(restart().startup_signed_in());
+    }
+
+    #[tokio::test]
     async fn a_cancelled_sign_in_reports_its_category() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -534,8 +585,9 @@ mod tests {
             .mount(&server)
             .await;
         let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
-        let control = MicrosoftControl::new(endpoints(&server), shared(Settings::default()), store)
-            .expect("control");
+        let control =
+            MicrosoftControl::new(endpoints(&server), shared(Settings::default()), store, None)
+                .expect("control");
         let (events, _receiver) = mpsc::channel(8);
         let (cancel, mut cancel_rx) = mpsc::channel(8);
         let sink = LoginSink {
@@ -689,9 +741,13 @@ mod tests {
         // A long-lived access token: no refresh happens during the two syncs.
         mock_sign_in(&server, RotatingTokens::new(8284)).await;
         let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
-        let control =
-            MicrosoftControl::new(endpoints(&server), shared(work_settings("school-a")), store)
-                .expect("control");
+        let control = MicrosoftControl::new(
+            endpoints(&server),
+            shared(work_settings("school-a")),
+            store,
+            None,
+        )
+        .expect("control");
         sign_in(&control).await;
 
         let (from, to) = work_window();
@@ -718,8 +774,8 @@ mod tests {
         mock_sign_in(&server, RotatingTokens::new(8284)).await;
         let store = TokenStore::in_memory_for(TokenNamespace::Microsoft);
         let settings = shared(work_settings("school-a"));
-        let control =
-            MicrosoftControl::new(endpoints(&server), settings.clone(), store).expect("control");
+        let control = MicrosoftControl::new(endpoints(&server), settings.clone(), store, None)
+            .expect("control");
         sign_in(&control).await;
 
         let (from, to) = work_window();
@@ -755,6 +811,7 @@ mod tests {
             endpoints(&server),
             shared(work_settings("school-a")),
             store.clone(),
+            None,
         )
         .expect("control");
         sign_in(&control).await;
@@ -784,6 +841,7 @@ mod tests {
             endpoints(&server),
             shared(work_settings("school-a")),
             store.clone(),
+            None,
         )
         .expect("control");
         sign_in(&control).await;

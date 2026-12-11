@@ -1545,6 +1545,7 @@ pub fn real(
 ) -> Result<(PendingBackend<AppSource>, BackendConnection, SnapshotData), BackendError> {
     let settings = settings::shared(settings);
     let token_store = TokenStore::system();
+    let microsoft_sign_out_marker = signed_out_marker.with_file_name("microsoft-signed-out");
     let (control, startup_session) = RealControl::new(
         RealEndpoints::production()?,
         settings.clone(),
@@ -1562,6 +1563,7 @@ pub fn real(
                 endpoints,
                 settings.clone(),
                 microsoft_store,
+                Some(microsoft_sign_out_marker),
             ) {
                 Ok(microsoft) => Some(microsoft),
                 Err(error) => {

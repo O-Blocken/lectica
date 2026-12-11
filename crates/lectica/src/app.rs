@@ -989,29 +989,22 @@ impl App {
             })
             .collect();
         self.last_sync = data.last_sync;
-        // The demo source keeps serving its work after a Disconnect; the lists and the
-        // statistics only show it while the demo is "connected".
-        let demo_disconnected = self.demo_mode && self.microsoft != MicrosoftStatus::SignedIn;
-        self.assignments = if demo_disconnected {
-            Vec::new()
+        // A queued or stale snapshot cannot restore a disconnected account's private data.
+        // An expired session still belongs to the student and can show its offline cache.
+        if self.microsoft == MicrosoftStatus::SignedIn || self.microsoft_expired {
+            self.assignments = data.assignments;
+            self.homework = data.homework;
+            self.absence = data.absence;
+            self.grades = data.grades;
         } else {
-            data.assignments
-        };
-        self.homework = if demo_disconnected {
-            Vec::new()
-        } else {
-            data.homework
-        };
-        self.absence = if demo_disconnected {
-            None
-        } else {
-            data.absence
-        };
-        self.grades = if demo_disconnected {
-            Vec::new()
-        } else {
-            data.grades
-        };
+            self.assignments.clear();
+            self.homework.clear();
+            self.absence = None;
+            self.grades.clear();
+            for lesson in &mut self.snapshot.lessons {
+                lesson.has_homework = false;
+            }
+        }
         // A queued pre-sign-out snapshot must not undo the user's explicit transition.
         if self.session != Session::SignedOut {
             self.session = Session::Active;
@@ -2220,46 +2213,48 @@ mod tests {
     #[test]
     fn snapshot_delivers_work_and_statistics_to_the_app_state() {
         let (mut app, _commands, events) = real_app_with_backend();
+        app.microsoft = MicrosoftStatus::SignedIn;
         let now = demo::fixed_now();
+        let snapshot = SnapshotData {
+            snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
+            changes: Vec::new(),
+            last_sync: Some(now),
+            assignments: vec![studica_core::model::Assignment {
+                id: studica_core::model::AssignmentId("a-1".to_owned()),
+                class_name: "Matematik A".to_owned(),
+                title: "Opgave 1".to_owned(),
+                due: now,
+                status: studica_core::model::AssignmentStatus::NotHandedIn,
+                grade: None,
+                has_attachments: false,
+            }],
+            homework: vec![studica_core::model::Homework {
+                id: studica_core::model::HomeworkId("h-1".to_owned()),
+                class_name: "Matematik A".to_owned(),
+                text: "Læs kapitel 3".to_owned(),
+                completed: false,
+                lesson_id: None,
+                due: None,
+            }],
+            absence: Some(studica_core::model::AbsenceSummary {
+                overall_percent: Some(5.5),
+                overall_hours: None,
+                overall_registrations: 12,
+                overall_partial_registrations: 3,
+                per_subject: Vec::new(),
+            }),
+            grades: vec![studica_core::model::Grade {
+                class_name: "Matematik A".to_owned(),
+                subject: "Matematik".to_owned(),
+                grade_label: "12".to_owned(),
+                kind: studica_core::model::GradeKind::Exam,
+                exam_type: Some("EKS".to_owned()),
+                given_at: Some(now),
+                comment: None,
+            }],
+        };
         events
-            .try_send(BackendEvent::Snapshot(SnapshotData {
-                snapshot: demo::build(timeline::week_start(now.date()), now).snapshot,
-                changes: Vec::new(),
-                last_sync: Some(now),
-                assignments: vec![studica_core::model::Assignment {
-                    id: studica_core::model::AssignmentId("a-1".to_owned()),
-                    class_name: "Matematik A".to_owned(),
-                    title: "Opgave 1".to_owned(),
-                    due: now,
-                    status: studica_core::model::AssignmentStatus::NotHandedIn,
-                    grade: None,
-                    has_attachments: false,
-                }],
-                homework: vec![studica_core::model::Homework {
-                    id: studica_core::model::HomeworkId("h-1".to_owned()),
-                    class_name: "Matematik A".to_owned(),
-                    text: "Læs kapitel 3".to_owned(),
-                    completed: false,
-                    lesson_id: None,
-                    due: None,
-                }],
-                absence: Some(studica_core::model::AbsenceSummary {
-                    overall_percent: Some(5.5),
-                    overall_hours: None,
-                    overall_registrations: 12,
-                    overall_partial_registrations: 3,
-                    per_subject: Vec::new(),
-                }),
-                grades: vec![studica_core::model::Grade {
-                    class_name: "Matematik A".to_owned(),
-                    subject: "Matematik".to_owned(),
-                    grade_label: "12".to_owned(),
-                    kind: studica_core::model::GradeKind::Exam,
-                    exam_type: Some("EKS".to_owned()),
-                    given_at: Some(now),
-                    comment: None,
-                }],
-            }))
+            .try_send(BackendEvent::Snapshot(snapshot.clone()))
             .unwrap();
         app.drain_backend();
         assert_eq!(app.assignments.len(), 1);
@@ -2270,6 +2265,14 @@ mod tests {
         assert_eq!(absence.overall_percent, Some(5.5));
         assert_eq!(app.grades.len(), 1);
         assert_eq!(app.grades[0].grade_label, "12");
+
+        app.disconnect_microsoft();
+        events.try_send(BackendEvent::Snapshot(snapshot)).unwrap();
+        app.drain_backend();
+        assert!(app.assignments.is_empty());
+        assert!(app.homework.is_empty());
+        assert!(app.absence.is_none());
+        assert!(app.grades.is_empty());
     }
 
     #[test]
