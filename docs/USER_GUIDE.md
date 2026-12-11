@@ -60,6 +60,10 @@ To delete all app data, first sign out and quit the app. Remove its data folder 
 
 Turn **Pause notifications** on in Settings, or choose **Pause Notifications** from the tray menu. Changes continue to be recorded in the Changes view. Turn the setting off to resume desktop alerts. Enable **Start Lectica when I log in** in Settings if you want the app to start with your computer. Autostart is off by default.
 
+### Command palette (Ctrl+K)
+
+Press **Ctrl+K** (**Cmd+K** on a Mac) anywhere in the app to search. Start typing and the list narrows: views (Schedule, Assignments, Changes, Absence & grades, Settings), lessons from your cached schedule (find one by subject, room or teacher code), assignments and homework, the subjects of your grades and exams, and actions such as **Sync now**, **Go to today**, switching between the Week and Day views, opening the calendar or switching language. Capitals and accents do not matter: `idraet` finds Idræt and `ovelse` finds Øvelse. Use the arrow keys to choose, **Enter** to open or run the highlighted result, and **Escape** to close. A lesson opens on its day with its details. Clicking or tapping a result works too. On a phone, the search button in the top bar opens the same search.
+
 ### Language
 
 The interface is available in English, Danish, Arabic, Ukrainian, Turkish, Polish, Somali, Urdu and Persian. Under **Language** in Settings, choose **System** to follow your device language, or pick a language (each is listed in its own name) to fix it. Arabic, Urdu and Persian lay the app out right to left. The change applies immediately. The MitID sign-in screens are English only for now.
@@ -130,6 +134,10 @@ Hvis alle appdata skal slettes, så log først ud og luk appen. Slet derefter da
 ### Notifikationer og autostart
 
 Slå **Sæt notifikationer på pause** til i Indstillinger, eller vælg **Sæt notifikationer på pause** i menuen ved proceslinjeikonet. Skemaændringer står fortsat under Ændringer. Slå indstillingen fra igen for at få notifikationer. Aktivér **Start Lectica, når jeg logger ind** i Indstillinger, hvis appen skal åbne sammen med computeren. Autostart er slået fra som standard.
+
+### Kommandopalet (Ctrl+K)
+
+Tryk på **Ctrl+K** (**Cmd+K** på en Mac) hvor som helst i appen for at søge. Skriv, så smalles listen ind: visninger, lektioner fra dit gemte skema (find dem på fag, lokale eller lærerkode), afleveringer og lektier, fagene bag dine karakterer og eksamener samt handlinger som **Synkroniser nu**, **Gå til i dag**, skift mellem uge- og dagsvisning, åbn kalenderen eller skift sprog. Store bogstaver og accenter er ligegyldige: `idraet` finder Idræt og `ovelse` finder Øvelse. Brug piletasterne til at vælge, **Enter** til at åbne eller udføre det markerede resultat og **Escape** til at lukke. En lektion åbner på sin dag med detaljerne. Det virker også at klikke eller trykke på et resultat. På en telefon åbner søgeknappen i topbaren den samme søgning.
 
 ### Sprog
 

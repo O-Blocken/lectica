@@ -68,7 +68,7 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
   - Local simulator: toggle upcoming blocks to see the exact impact on total and per-subject absence.
 - **Calendar Sync (`.ics` Export):**
   - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
-- **Command Palette (`Ctrl+K`):**
+- **Command Palette (`Ctrl+K`):** *(shipped)*
   - Instant keyboard jump to any class, room, assignment, or grade.
 - **Theming & Density:**
   - Clean dark/light modes and adjustable schedule density (Lectio-inspired compact mode vs. spacious mode). v1.0 ships Dark Mode on the same semantic theme tokens.
