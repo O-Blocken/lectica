@@ -757,6 +757,10 @@ impl App {
         self.applied_settings = self.settings.clone();
         if let Some(backend) = &self.backend {
             backend.send(BackendCommand::SetNotificationsPaused(paused));
+            if !paused {
+                // Deliver the reminders that came due while paused now, not at the next poll.
+                backend.send(BackendCommand::SyncNow);
+            }
         }
     }
 

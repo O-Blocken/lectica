@@ -1106,13 +1106,6 @@ where
         self.emit(BackendEvent::Snapshot(data)).await;
     }
 
-    /// Serves one navigated-to window: the cached days at once, then whatever no earlier fetch
-    /// covered. The scheduled poll, its baseline, its change log and its notifications are not
-    /// involved; a 401 still pauses polling and signals the expiry once.
-    ///
-    /// A fetch in flight is dropped when the user asks for another window meanwhile (its answer
-    /// would be stale anyway), so a slow network never delays the next window's cached days. Any
-    /// other command that arrives in the meantime waits in `stash` and runs afterwards.
     /// Render the cached schedule (lessons, exams and school events) to an `.ics` file. Nothing
     /// is fetched and nothing is logged.
     async fn export_calendar(
@@ -1141,6 +1134,13 @@ where
         Ok(count)
     }
 
+    /// Serves one navigated-to window: the cached days at once, then whatever no earlier fetch
+    /// covered. The scheduled poll, its baseline, its change log and its notifications are not
+    /// involved; a 401 still pauses polling and signals the expiry once.
+    ///
+    /// A fetch in flight is dropped when the user asks for another window meanwhile (its answer
+    /// would be stale anyway), so a slow network never delays the next window's cached days. Any
+    /// other command that arrives in the meantime waits in `stash` and runs afterwards.
     async fn load_window(&mut self, from: Date, to: Date) {
         let Some(from_to) = checked_window(from, to) else {
             tracing::debug!("window request outside the supported span ignored");
@@ -1438,11 +1438,16 @@ impl DemoSource {
             inner.calls = 0;
             inner.mutations = 0;
         }
+        // Mutation targets are picked against the start of the demo week, not the real clock:
+        // late on a Friday of the demo week itself only one lesson is still ahead, and cancelling
+        // it would leave the room change with nothing to act on (a wall-clock-dependent test).
+        let monday_start = monday.at(0, 0, 0, 0).unwrap_or(now);
+        let mutation_now = if now < monday_start { now } else { monday_start };
         inner.calls = inner.calls.wrapping_add(1);
         if self.changes_enabled && inner.calls >= 3 && inner.calls % 2 == 1 {
             let mutation = inner.mutations;
             if let Some(snapshot) = inner.snapshot.as_mut() {
-                mutate(snapshot, now, mutation);
+                mutate(snapshot, mutation_now, mutation);
             }
             inner.mutations = inner.mutations.wrapping_add(1);
         }

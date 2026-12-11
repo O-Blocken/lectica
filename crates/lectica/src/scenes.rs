@@ -279,7 +279,7 @@ pub fn absence(s: &mut App) {
 /// current figures.
 pub fn absence_whatif(s: &mut App) {
     absence(s);
-    let marks = [(2, 1), (3, 0), (3, 2), (4, 0)];
+    let marks = [(2, 2), (2, 3), (3, 0), (4, 0)];
     for (day, slot) in marks {
         s.toggle_whatif(demo::lesson_id(day, slot));
     }
