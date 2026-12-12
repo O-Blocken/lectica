@@ -588,7 +588,9 @@
   "settings.calendar_save": ".ics فائل محفوظ کریں",
   "settings.calendar_saved.one": "{{count}} ایونٹ محفوظ ہو گیا",
   "settings.calendar_saved.other": "{{count}} ایونٹس محفوظ ہو گئے",
-  "settings.calendar_empty": "ابھی برآمد کرنے کے لیے کچھ نہیں ہے۔ پہلے شیڈول سنک کریں۔",
+  "settings.calendar_deadlines": "آخری تاریخیں محفوظ کریں",
+  "settings.calendar_deadlines_desc": "اس ہفتے یا اگلے سات ہفتوں میں واجب الادا نامکمل اسائنمنٹس اور ہوم ورک ایک الگ ‎.ics فائل میں محفوظ کریں۔ اس میں کلاسوں کے نام، عنوانات اور ہوم ورک کا متن شامل ہیں۔",
+  "settings.calendar_empty": "اس مدت میں برآمد کرنے کے لیے کوئی واقعہ نہیں ہے۔",
   "settings.calendar_failed": "کیلنڈر فائل محفوظ نہیں ہو سکی۔",
   "settings.calendar_file_type": "iCalendar فائل"
 }

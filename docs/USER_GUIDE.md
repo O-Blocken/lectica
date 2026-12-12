@@ -74,7 +74,9 @@ Turn **Pause notifications** on in Settings, or choose **Pause Notifications** f
 
 ### Export to a calendar app
 
-On the desktop, **Settings → Calendar → Save .ics file** writes your schedule to a file that Apple Calendar, Google Calendar, Proton Calendar, Thunderbird and most other calendar apps can import. The file covers this week and the next seven, as far as the app has them in its local cache (it keeps lessons up to 56 days ahead), and holds lessons, exams and school events. Cancelled lessons are included and marked as cancelled. Times use Danish time and follow daylight saving. Each event has a stable id, so importing a newer export into the same calendar updates the events instead of adding them twice; The file contains subject, room, teacher initials and notes, and no name or other personal identifier. The app shows whether the file was saved and how many events it holds. The Android app has no export yet.
+On the desktop, **Settings → Calendar → Save .ics file** writes your schedule to a file that Apple Calendar, Google Calendar, Proton Calendar, Thunderbird and most other calendar apps can import. The file covers this week and the next seven, as far as the app has them in its local cache (it keeps lessons up to 56 days ahead), and holds lessons, exams and school events. Cancelled lessons are included and marked as cancelled. Times use Danish time and follow daylight saving. Each event has a stable id, so importing a newer export into the same calendar updates the events instead of adding them twice. The file contains subject, room, teacher initials and notes, and no name or other personal identifier. The app shows whether the file was saved and how many events it holds. The Android app has no export yet.
+
+Choose **Save deadlines** for a separate file of unfinished assignments and homework due in the same eight weeks. It includes overdue work from this week. Items without a due date are skipped. The events appear at their due time and leave your calendar free. The file contains class names, titles and homework text, so choose a private calendar. This is a snapshot. Completing an item later does not remove a previously imported event.
 
 ### Appearance
 
@@ -186,6 +188,8 @@ Grænsefladen findes på dansk, engelsk, arabisk, ukrainsk, tyrkisk, polsk, soma
 ### Eksport til kalenderapp
 
 På computeren gemmer **Indstillinger → Kalender → Gem .ics-fil** dit skema i en fil, som Apple Kalender, Google Kalender, Proton Calendar, Thunderbird og de fleste andre kalenderapps kan importere. Filen dækker denne uge og de næste syv, så langt appen har dem i sin lokale cache (lektioner gemmes op til 56 dage frem), og indeholder lektioner, prøver og skolebegivenheder. Aflyste lektioner er med og markeret som aflyst. Tiderne er dansk tid og følger sommertid. Hver begivenhed har et fast id, så en nyere eksport, der importeres i samme kalender, opdaterer begivenhederne i stedet for at tilføje dem to gange. Filen indeholder fag, lokale, læreres initialer og noter, men intet navn eller andet personligt id. Appen viser, om filen blev gemt, og hvor mange begivenheder den indeholder. Android-appen har endnu ikke eksport.
+
+Vælg **Gem frister** for at gemme ufærdige afleveringer og lektier med frist i de samme otte uger i en separat fil. Overskredne frister fra denne uge er med. Poster uden frist springes over. Begivenhederne vises på fristtidspunktet og blokerer ikke din kalender. Filen indeholder holdnavne, titler og lektietekst, så vælg en privat kalender. Når du senere afslutter en opgave, fjernes en allerede importeret begivenhed ikke automatisk.
 
 ### Fejlfinding
 

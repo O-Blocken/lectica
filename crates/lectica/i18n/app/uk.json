@@ -642,7 +642,9 @@
   "settings.calendar_saved.few": "Збережено {{count}} події",
   "settings.calendar_saved.many": "Збережено {{count}} подій",
   "settings.calendar_saved.other": "Збережено {{count}} події",
-  "settings.calendar_empty": "Поки що нічого експортувати. Спершу синхронізуйте розклад.",
+  "settings.calendar_deadlines": "Зберегти терміни",
+  "settings.calendar_deadlines_desc": "Збережіть незавершені завдання й домашні роботи на цей і наступні сім тижнів в окремому файлі .ics. Він містить назви класів, заголовки й текст домашніх робіт.",
+  "settings.calendar_empty": "Немає подій для експорту за цей період.",
   "settings.calendar_failed": "Не вдалося зберегти файл календаря.",
   "settings.calendar_file_type": "Файл iCalendar"
 }

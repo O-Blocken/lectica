@@ -642,7 +642,9 @@
   "settings.calendar_saved.few": "Zapisano {{count}} wydarzenia",
   "settings.calendar_saved.many": "Zapisano {{count}} wydarzeń",
   "settings.calendar_saved.other": "Zapisano {{count}} wydarzenia",
-  "settings.calendar_empty": "Nie ma jeszcze nic do wyeksportowania. Najpierw zsynchronizuj plan.",
+  "settings.calendar_deadlines": "Zapisz terminy",
+  "settings.calendar_deadlines_desc": "Zapisz nieukończone zadania i prace domowe na ten tydzień i siedem kolejnych w osobnym pliku .ics. Plik zawiera nazwy zajęć, tytuły i treść prac domowych.",
+  "settings.calendar_empty": "Brak wydarzeń do wyeksportowania w tym okresie.",
   "settings.calendar_failed": "Nie udało się zapisać pliku kalendarza.",
   "settings.calendar_file_type": "Plik iCalendar"
 }

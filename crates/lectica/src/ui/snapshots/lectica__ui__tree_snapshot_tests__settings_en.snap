@@ -87,6 +87,8 @@ window
             label "Export to calendar"
             label "Save the next eight weeks of your schedule, starting with this week and as far as Lectica has synced them, as an .ics file for any calendar app. Lessons, exams and school events are included, and cancelled lessons are marked as cancelled. Importing a newer file again updates the events instead of adding them twice."
             button "Save .ics file" #settings/calendar-export
+            label "Save unfinished assignments and homework due this week or in the next seven weeks to a separate .ics file. Includes class names, titles and homework text."
+            button "Save deadlines" #settings/calendar-deadlines
           heading "About" level=2
           group "About" #settings/section/about
             group #settings/version

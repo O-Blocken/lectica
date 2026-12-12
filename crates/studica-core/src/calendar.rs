@@ -1,9 +1,12 @@
 use std::collections::HashSet;
 
-use jiff::Timestamp;
+use jiff::{Timestamp, civil::Date};
 use sha2::{Digest, Sha256};
 
-use crate::model::{CalendarEvent, Exam, Lesson, ScheduleEvent, ScheduleSnapshot};
+use crate::model::{
+    Assignment, AssignmentStatus, CalendarEvent, Exam, Homework, Lesson, ScheduleEvent,
+    ScheduleSnapshot,
+};
 
 const TZID: &str = "Europe/Copenhagen";
 
@@ -23,9 +26,7 @@ pub fn to_ical(
     changes: &[ScheduleEvent],
     dtstamp: Timestamp,
 ) -> String {
-    let mut output = String::from(
-        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Lectica//Calendar Export//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Copenhagen\r\nBEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nTZNAME:CEST\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n",
-    );
+    let mut output = calendar_header();
     let stamp = dtstamp.strftime("%Y%m%dT%H%M%SZ").to_string();
     let sequence = (dtstamp.as_second() / 60).max(0);
     let mut emitted_lessons: HashSet<&str> = HashSet::new();
@@ -46,6 +47,84 @@ pub fn to_ical(
     }
     for exam in &snapshot.exams {
         append_exam(&mut output, exam, &stamp, sequence);
+    }
+    output.push_str("END:VCALENDAR\r\n");
+    output
+}
+
+fn calendar_header() -> String {
+    String::from(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Lectica//Calendar Export//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Copenhagen\r\nBEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nTZNAME:CEST\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n",
+    )
+}
+
+/// Count only complete component boundaries. Escaped text and folded continuations
+/// cannot begin a new content line.
+pub fn event_count(calendar: &str) -> usize {
+    calendar
+        .lines()
+        .filter(|line| *line == "BEGIN:VEVENT")
+        .count()
+}
+
+/// Export outstanding work due in the inclusive Danish date range as instantaneous,
+/// non-blocking events. A separate calendar keeps work text out of schedule exports.
+pub fn deadlines_to_ical(
+    assignments: &[Assignment],
+    homework: &[Homework],
+    from: Date,
+    to: Date,
+    dtstamp: Timestamp,
+) -> String {
+    let mut output = calendar_header();
+    let stamp = dtstamp.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let sequence = (dtstamp.as_second() / 60).max(0);
+    let mut seen = HashSet::new();
+    let mut append =
+        |kind: &str, id: &str, due: jiff::civil::DateTime, class: &str, title: &str| {
+            if !(from..=to).contains(&due.date()) {
+                return;
+            }
+            let key = uid(kind, id);
+            if !seen.insert(key.clone()) {
+                return;
+            }
+            output.push_str("BEGIN:VEVENT\r\n");
+            push_line(&mut output, &format!("UID:{key}"));
+            push_line(&mut output, &format!("DTSTAMP:{stamp}"));
+            push_line(&mut output, &format!("SEQUENCE:{sequence}"));
+            push_line(
+                &mut output,
+                &format!("DTSTART;TZID={TZID}:{}", due.strftime("%Y%m%dT%H%M%S")),
+            );
+            push_line(&mut output, &format!("CATEGORIES:{kind}"));
+            let summary = [class.trim(), title.trim()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" — ");
+            push_line(&mut output, &format!("SUMMARY:{}", escape(&summary)));
+            push_line(&mut output, "CLASS:PRIVATE");
+            push_line(&mut output, "TRANSP:TRANSPARENT");
+            output.push_str("END:VEVENT\r\n");
+        };
+    for item in assignments {
+        if item.status == AssignmentStatus::NotHandedIn {
+            append(
+                "ASSIGNMENT",
+                &item.id.0,
+                item.due,
+                &item.class_name,
+                &item.title,
+            );
+        }
+    }
+    for item in homework {
+        if !item.completed
+            && let Some(due) = item.due
+        {
+            append("HOMEWORK", &item.id.0, due, &item.class_name, &item.text);
+        }
     }
     output.push_str("END:VCALENDAR\r\n");
     output
@@ -479,5 +558,64 @@ mod tests {
         let output = to_ical(&current, &[], Timestamp::UNIX_EPOCH);
         assert!(output.contains("DTSTART;VALUE=DATE:20260330\r\n"));
         assert!(output.contains("DTEND;VALUE=DATE:20260331\r\n"));
+    }
+
+    #[test]
+    fn deadlines_are_private_deduplicated_and_bounded_by_local_date() {
+        use crate::model::{AssignmentId, HomeworkId};
+        let from = date(2026, 3, 23);
+        let to = date(2026, 3, 29);
+        let mut task = Assignment {
+            id: AssignmentId("opaque-private-id".into()),
+            class_name: "Dansk".into(),
+            title: "Læs, skriv;\r\nBEGIN:VEVENT".into(),
+            due: from.at(0, 0, 0, 0),
+            status: AssignmentStatus::NotHandedIn,
+            grade: None,
+            has_attachments: false,
+        };
+        let mut reading = Homework {
+            id: HomeworkId(task.id.0.clone()),
+            class_name: "Fysik".into(),
+            text: "Læs øvelsen".into(),
+            lesson_id: Some(LessonId("private-lesson".into())),
+            due: Some(to.at(23, 59, 0, 0)),
+            completed: false,
+        };
+        let export = |a: &Assignment, h: &Homework| {
+            deadlines_to_ical(
+                &[a.clone(), a.clone()],
+                &[h.clone(), h.clone()],
+                from,
+                to,
+                Timestamp::UNIX_EPOCH,
+            )
+        };
+        let first = export(&task, &reading);
+        assert_eq!(event_count(&first), 2);
+        assert_eq!(first.matches("CLASS:PRIVATE\r\n").count(), 2);
+        assert_eq!(first.matches("TRANSP:TRANSPARENT\r\n").count(), 2);
+        assert!(first.contains("DTSTART;TZID=Europe/Copenhagen:20260329T235900"));
+        assert!(first.contains("SUMMARY:Dansk — Læs\\, skriv\\;\\nBEGIN:VEVENT"));
+        assert!(!first.contains("private-"));
+        assert_ne!(uids(&first)[0], uids(&first)[1]);
+        task.due = to.at(12, 0, 0, 0);
+        assert_eq!(uids(&first), uids(&export(&task, &reading)));
+        task.due = date(2026, 3, 22).at(23, 59, 0, 0);
+        reading.due = Some(date(2026, 3, 30).at(0, 0, 0, 0));
+        assert_eq!(event_count(&export(&task, &reading)), 0);
+        task.due = from.at(9, 0, 0, 0);
+        reading.due = None;
+        assert_eq!(event_count(&export(&task, &reading)), 1);
+        reading.due = Some(task.due);
+        reading.completed = true;
+        for status in [
+            AssignmentStatus::HandedIn,
+            AssignmentStatus::Late,
+            AssignmentStatus::Graded,
+        ] {
+            task.status = status;
+            assert_eq!(event_count(&export(&task, &reading)), 0);
+        }
     }
 }

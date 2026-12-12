@@ -3,8 +3,8 @@
 //! tested directly.
 
 use crate::backend::{
-    BackendCommand, BackendConnection, BackendEvent, CalendarExportError, SnapshotData, WindowData,
-    WindowState,
+    BackendCommand, BackendConnection, BackendEvent, CalendarExportError, CalendarKind,
+    SnapshotData, WindowData, WindowState,
 };
 use crate::demo;
 use crate::i18n::{self, I18n};
@@ -900,45 +900,51 @@ impl App {
     /// The outcome of the previous export is cleared as the dialog opens: the status line under
     /// the button never shows a stale "Saved N events" while the dialog is up, and a cancelled
     /// dialog leaves it cleared instead of repeating the old result.
-    pub fn export_calendar(&mut self, tx: &mut Tx) {
+    pub fn export_calendar(&mut self, tx: &mut Tx, kind: CalendarKind) {
         self.calendar_export = CalendarExport::Idle;
         let mut options = rune::FileDialogOptions::new().filter(
             i18n::t(&self.i18n, i18n::k::SETTINGS_CALENDAR_FILE_TYPE),
             &["ics"],
         );
-        options.title = i18n::t(&self.i18n, i18n::k::SETTINGS_CALENDAR_EXPORT);
-        options.file_name = Some("lectica-schedule.ics".to_owned());
-        tx.save_file(options, |s: &mut App, result, _| match result {
-            Ok(Some(path)) => s.write_calendar(path),
+        let (title, filename) = match kind {
+            CalendarKind::Schedule => (i18n::k::SETTINGS_CALENDAR_EXPORT, "lectica-schedule.ics"),
+            CalendarKind::Deadlines => (
+                i18n::k::SETTINGS_CALENDAR_DEADLINES,
+                "lectica-deadlines.ics",
+            ),
+        };
+        options.title = i18n::t(&self.i18n, title);
+        options.file_name = Some(filename.to_owned());
+        tx.save_file(options, move |s: &mut App, result, _| match result {
+            Ok(Some(path)) => s.write_calendar(path, kind),
             Ok(None) => s.calendar_export = CalendarExport::Idle,
             Err(_) => s.calendar_export = CalendarExport::Failed,
         });
     }
 
-    pub(crate) fn write_calendar(&mut self, path: std::path::PathBuf) {
+    pub(crate) fn write_calendar(&mut self, path: std::path::PathBuf, kind: CalendarKind) {
         let from = timeline::week_start(self.now.date());
         if let Some(backend) = &self.backend {
-            if !backend.send(BackendCommand::ExportCalendar { path, from }) {
+            if !backend.send(BackendCommand::ExportCalendar { kind, path, from }) {
                 self.calendar_export = CalendarExport::Failed;
             }
             return;
         }
-        let events = self.snapshot.lessons.len()
-            + self.snapshot.calendar_events.len()
-            + self
-                .snapshot
-                .exams
-                .iter()
-                .map(|exam| exam.activities.len())
-                .sum::<usize>();
-        self.calendar_export = if events == 0 {
-            CalendarExport::Empty
-        } else {
-            let text = studica_core::to_ical(&self.snapshot, &[], jiff::Timestamp::now());
-            match std::fs::write(path, text) {
-                Ok(()) => CalendarExport::Saved(events),
-                Err(_) => CalendarExport::Failed,
-            }
+        let now = jiff::Timestamp::now();
+        let text = match kind {
+            CalendarKind::Schedule => studica_core::to_ical(&self.snapshot, &[], now),
+            CalendarKind::Deadlines => studica_core::calendar::deadlines_to_ical(
+                &self.assignments,
+                &self.homework,
+                from,
+                timeline::add_days(from, crate::backend::EXPORT_WEEKS * 7 - 1),
+                now,
+            ),
+        };
+        self.calendar_export = match crate::backend::save_calendar(&path, &text) {
+            Ok(count) => CalendarExport::Saved(count),
+            Err(CalendarExportError::Empty) => CalendarExport::Empty,
+            Err(CalendarExportError::Failed) => CalendarExport::Failed,
         };
     }
 
@@ -2465,7 +2471,7 @@ mod tests {
     #[test]
     fn exporting_with_a_backend_asks_it_for_the_week_start_and_applies_the_answer() {
         let (mut app, mut commands, events) = windowed_app();
-        app.write_calendar("export.ics".into());
+        app.write_calendar("export.ics".into(), CalendarKind::Schedule);
         match commands.try_recv() {
             Ok(BackendCommand::ExportCalendar { from, .. }) => {
                 assert_eq!(from, timeline::week_start(demo::fixed_now().date()));
@@ -2487,11 +2493,47 @@ mod tests {
     }
 
     #[test]
+    fn deadline_export_uses_only_open_work_and_preserves_a_file_on_empty() {
+        let mut app = App::fixed_demo();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("deadlines.ics");
+        app.homework.clear();
+        app.assignments.clear();
+        app.homework.push(studica_core::Homework {
+            id: studica_core::HomeworkId("demo-id".into()),
+            class_name: "Dansk".into(),
+            text: "Læs kapitel 2".into(),
+            completed: false,
+            lesson_id: None,
+            due: Some(app.now),
+        });
+        app.open_settings();
+        let env = rune::Env {
+            system_dark: true,
+            scale: 1.0,
+        };
+        let mut rt = rune::Runtime::new(app, crate::ui::view, (1100.0, 1800.0), env);
+        rt.frame(0.0);
+        rt.click("settings/calendar-deadlines");
+        rt.resolve_file_dialog(Some(path.clone())).unwrap();
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.calendar_export, CalendarExport::Saved(1));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("CATEGORIES:HOMEWORK"));
+        rt.state.homework[0].completed = true;
+        rt.state
+            .write_calendar(path.clone(), CalendarKind::Deadlines);
+        assert_eq!(rt.state.calendar_export, CalendarExport::Empty);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+    }
+
+    #[test]
     fn exporting_without_a_backend_writes_the_schedule_on_screen() {
         let mut app = App::fixed_demo();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("demo.ics");
-        app.write_calendar(path.clone());
+        app.snapshot.lessons.push(app.snapshot.lessons[0].clone());
+        app.write_calendar(path.clone(), CalendarKind::Schedule);
         let CalendarExport::Saved(count) = app.calendar_export else {
             panic!("expected a saved export, got {:?}", app.calendar_export);
         };
@@ -2503,7 +2545,7 @@ mod tests {
         app.snapshot.lessons.clear();
         app.snapshot.calendar_events.clear();
         app.snapshot.exams.clear();
-        app.write_calendar(directory.path().join("none.ics"));
+        app.write_calendar(directory.path().join("none.ics"), CalendarKind::Schedule);
         assert_eq!(app.calendar_export, CalendarExport::Empty);
         app.snapshot.lessons = demo::build(
             timeline::week_start(demo::fixed_now().date()),
@@ -2511,7 +2553,10 @@ mod tests {
         )
         .snapshot
         .lessons;
-        app.write_calendar(directory.path().join("missing").join("x.ics"));
+        app.write_calendar(
+            directory.path().join("missing").join("x.ics"),
+            CalendarKind::Schedule,
+        );
         assert_eq!(app.calendar_export, CalendarExport::Failed);
     }
 
