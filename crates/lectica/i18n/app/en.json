@@ -588,7 +588,9 @@
   "settings.calendar_save": "Save .ics file",
   "settings.calendar_saved.one": "Saved {{count}} event",
   "settings.calendar_saved.other": "Saved {{count}} events",
-  "settings.calendar_empty": "There is nothing to export yet. Sync the schedule first.",
+  "settings.calendar_deadlines": "Save deadlines",
+  "settings.calendar_deadlines_desc": "Save unfinished assignments and homework due this week or in the next seven weeks to a separate .ics file. Includes class names, titles and homework text.",
+  "settings.calendar_empty": "No events to export in this period.",
   "settings.calendar_failed": "The calendar file could not be saved.",
   "settings.calendar_file_type": "iCalendar file"
 }

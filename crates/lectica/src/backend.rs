@@ -208,10 +208,11 @@ pub enum BackendCommand {
     /// artefact (assignments, homework, absence, grades, lesson homework markers) go; the
     /// schedule keeps syncing.
     MicrosoftSignOut,
-    /// Write the cached schedule from `from` for [`EXPORT_WEEKS`] weeks to `path` as an
+    /// Write the selected cached calendar from `from` for [`EXPORT_WEEKS`] weeks to `path` as an
     /// iCalendar file; answered with [`BackendEvent::CalendarExported`].
     #[cfg_attr(target_os = "android", allow(dead_code))] // desktop file dialog only
     ExportCalendar {
+        kind: CalendarKind,
         path: PathBuf,
         from: Date,
     },
@@ -345,6 +346,21 @@ pub enum BackendEvent {
     /// The answer to [`BackendCommand::ExportCalendar`]: how many events the file holds.
     CalendarExported(Result<usize, CalendarExportError>),
     Error(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarKind {
+    Schedule,
+    Deadlines,
+}
+
+pub(crate) fn save_calendar(path: &Path, text: &str) -> Result<usize, CalendarExportError> {
+    let count = studica_core::calendar::event_count(text);
+    if count == 0 {
+        return Err(CalendarExportError::Empty);
+    }
+    std::fs::write(path, text).map_err(|_| CalendarExportError::Failed)?;
+    Ok(count)
 }
 
 /// Why a calendar export wrote no file.
@@ -696,8 +712,8 @@ where
                 WakeReason::Command(Some(BackendCommand::LoadWindow { from, to })) => {
                     self.load_window(from, to).await;
                 }
-                WakeReason::Command(Some(BackendCommand::ExportCalendar { path, from })) => {
-                    let result = self.export_calendar(&path, from).await;
+                WakeReason::Command(Some(BackendCommand::ExportCalendar { kind, path, from })) => {
+                    let result = self.export_calendar(&path, from, kind);
                     self.emit(BackendEvent::CalendarExported(result)).await;
                 }
                 WakeReason::Command(Some(BackendCommand::StartLogin { attempt, username })) => {
@@ -1106,32 +1122,35 @@ where
         self.emit(BackendEvent::Snapshot(data)).await;
     }
 
-    /// Render the cached schedule (lessons, exams and school events) to an `.ics` file. Nothing
+    /// Render the cached schedule or outstanding deadlines to an `.ics` file. Nothing
     /// is fetched and nothing is logged.
-    async fn export_calendar(
+    fn export_calendar(
         &mut self,
         path: &Path,
         from: Date,
+        kind: CalendarKind,
     ) -> Result<usize, CalendarExportError> {
         let to = timeline::add_days(from, EXPORT_WEEKS * 7 - 1);
-        let snapshot = self
-            .poller
-            .cache()
-            .load_snapshot(from, to)
-            .map_err(|_| CalendarExportError::Failed)?;
-        let count = snapshot.lessons.len()
-            + snapshot.calendar_events.len()
-            + snapshot
-                .exams
-                .iter()
-                .map(|exam| exam.activities.len())
-                .sum::<usize>();
-        if count == 0 {
-            return Err(CalendarExportError::Empty);
-        }
-        let text = studica_core::to_ical(&snapshot, &[], jiff::Timestamp::now());
-        std::fs::write(path, text).map_err(|_| CalendarExportError::Failed)?;
-        Ok(count)
+        let cache = self.poller.cache();
+        let now = jiff::Timestamp::now();
+        let text = match kind {
+            CalendarKind::Schedule => {
+                let snapshot = cache
+                    .load_snapshot(from, to)
+                    .map_err(|_| CalendarExportError::Failed)?;
+                studica_core::to_ical(&snapshot, &[], now)
+            }
+            CalendarKind::Deadlines => {
+                let assignments = cache
+                    .load_assignments()
+                    .map_err(|_| CalendarExportError::Failed)?;
+                let homework = cache
+                    .load_homeworks()
+                    .map_err(|_| CalendarExportError::Failed)?;
+                studica_core::calendar::deadlines_to_ical(&assignments, &homework, from, to, now)
+            }
+        };
+        save_calendar(path, &text)
     }
 
     /// Serves one navigated-to window: the cached days at once, then whatever no earlier fetch
@@ -1883,6 +1902,7 @@ mod tests {
                 _ => unreachable!(),
             };
             connection.send(BackendCommand::ExportCalendar {
+                kind: CalendarKind::Schedule,
                 path: export_path,
                 from,
             });
@@ -1892,7 +1912,21 @@ mod tests {
             .await;
             assert!(matches!(result(saved), Ok(count) if count >= 1));
 
+            // The same window has lessons but no work. A deadline export must never
+            // substitute the schedule, even if a schedule export just succeeded.
             connection.send(BackendCommand::ExportCalendar {
+                kind: CalendarKind::Deadlines,
+                path: directory.path().join("deadlines.ics"),
+                from,
+            });
+            let deadlines = next_matching(&mut connection.events, |event| {
+                matches!(event, BackendEvent::CalendarExported(_))
+            })
+            .await;
+            assert_eq!(result(deadlines), Err(CalendarExportError::Empty));
+
+            connection.send(BackendCommand::ExportCalendar {
+                kind: CalendarKind::Schedule,
                 path: blocked,
                 from,
             });
@@ -1903,6 +1937,7 @@ mod tests {
             assert_eq!(result(failed), Err(CalendarExportError::Failed));
 
             connection.send(BackendCommand::ExportCalendar {
+                kind: CalendarKind::Schedule,
                 path: directory.path().join("empty.ics"),
                 from: empty_from,
             });
@@ -1929,6 +1964,7 @@ mod tests {
     #[test]
     fn the_export_command_never_prints_its_path() {
         let command = BackendCommand::ExportCalendar {
+            kind: CalendarKind::Schedule,
             path: PathBuf::from("/home/someone/secret-name.ics"),
             from: jiff::civil::date(2026, 12, 7),
         };

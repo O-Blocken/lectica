@@ -588,7 +588,9 @@
   "settings.calendar_save": "Gem .ics-fil",
   "settings.calendar_saved.one": "Gemte {{count}} begivenhed",
   "settings.calendar_saved.other": "Gemte {{count}} begivenheder",
-  "settings.calendar_empty": "Der er intet at eksportere endnu. Synkronisér skemaet først.",
+  "settings.calendar_deadlines": "Gem frister",
+  "settings.calendar_deadlines_desc": "Gem ufærdige afleveringer og lektier med frist i denne uge eller de næste syv uger i en separat .ics-fil. Indeholder holdnavne, titler og lektietekst.",
+  "settings.calendar_empty": "Der er ingen begivenheder at eksportere i perioden.",
   "settings.calendar_failed": "Kalenderfilen kunne ikke gemmes.",
   "settings.calendar_file_type": "iCalendar-fil"
 }

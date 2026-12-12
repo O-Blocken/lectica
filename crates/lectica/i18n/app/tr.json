@@ -588,7 +588,9 @@
   "settings.calendar_save": ".ics dosyasını kaydet",
   "settings.calendar_saved.one": "{{count}} etkinlik kaydedildi",
   "settings.calendar_saved.other": "{{count}} etkinlik kaydedildi",
-  "settings.calendar_empty": "Henüz dışa aktarılacak bir şey yok. Önce programı eşitleyin.",
+  "settings.calendar_deadlines": "Son tarihleri kaydet",
+  "settings.calendar_deadlines_desc": "Bu hafta veya izleyen yedi hafta içinde teslim edilecek tamamlanmamış görevleri ve ev ödevlerini ayrı bir .ics dosyasına kaydedin. Sınıf adlarını, başlıkları ve ev ödevi metnini içerir.",
+  "settings.calendar_empty": "Bu dönemde dışa aktarılacak etkinlik yok.",
   "settings.calendar_failed": "Takvim dosyası kaydedilemedi.",
   "settings.calendar_file_type": "iCalendar dosyası"
 }

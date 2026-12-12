@@ -9,6 +9,7 @@ use super::widgets::{
     toggle_row,
 };
 use crate::app::{App, CalendarExport, MicrosoftStatus, Mode, Session};
+use crate::backend::CalendarKind;
 use crate::i18n::{self, I18n, k, p};
 use crate::settings::{LanguagePref, ThemePref};
 use rune::{Direction, El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
@@ -232,8 +233,7 @@ fn language_row(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
         )
 }
 
-/// Export of the cached schedule as an `.ics` file: what is included, the button that opens
-/// the save dialog and, once there is one, the outcome in a polite live region.
+/// Separate schedule and deadline exports share a polite status region.
 fn calendar_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
     let info = col()
         .grow(1.0)
@@ -258,8 +258,26 @@ fn calendar_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
         Glyph::Calendar,
     )
     .border(1.0, t.border_subtle)
-    .on_press_tx(|s: &mut App, tx: &mut Tx| s.export_calendar(tx));
+    .on_press_tx(|s: &mut App, tx: &mut Tx| s.export_calendar(tx, CalendarKind::Schedule));
     let mut rows = vec![action_row(narrow, info, action)];
+    let description = text(i18n::t(tr, k::SETTINGS_CALENDAR_DEADLINES_DESC))
+        .font(ty::sm(400.0))
+        .color(t.text_secondary)
+        .wrap();
+    let action = button_icon(
+        t,
+        "settings/calendar-deadlines",
+        &i18n::t(tr, k::SETTINGS_CALENDAR_DEADLINES),
+        ButtonKind::Ghost,
+        Glyph::Calendar,
+    )
+    .border(1.0, t.border_subtle)
+    .on_press_tx(|s: &mut App, tx: &mut Tx| s.export_calendar(tx, CalendarKind::Deadlines));
+    rows.push(action_row(
+        narrow,
+        col().grow(1.0).min_w(0.0).child(description),
+        action,
+    ));
     let outcome = match s.calendar_export {
         CalendarExport::Idle => None,
         CalendarExport::Saved(n) => Some((

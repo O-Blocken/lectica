@@ -588,7 +588,9 @@
   "settings.calendar_save": "ذخیرهٔ فایل .ics",
   "settings.calendar_saved.one": "{{count}} رویداد ذخیره شد",
   "settings.calendar_saved.other": "{{count}} رویداد ذخیره شد",
-  "settings.calendar_empty": "هنوز چیزی برای برون‌بری نیست. ابتدا برنامه را همگام‌سازی کنید.",
+  "settings.calendar_deadlines": "ذخیرهٔ مهلت‌ها",
+  "settings.calendar_deadlines_desc": "تکالیف و تمرین‌های ناتمام با مهلت این هفته یا هفت هفتهٔ بعد را در فایل ‎.ics جداگانه ذخیره کنید. نام کلاس‌ها، عنوان‌ها و متن تمرین‌ها در فایل می‌آیند.",
+  "settings.calendar_empty": "در این بازه رویدادی برای صدور وجود ندارد.",
   "settings.calendar_failed": "ذخیرهٔ فایل تقویم ممکن نشد.",
   "settings.calendar_file_type": "پروندهٔ iCalendar"
 }
