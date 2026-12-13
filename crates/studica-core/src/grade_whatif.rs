@@ -391,6 +391,14 @@ mod tests {
                 step: 4
             }
         );
+        // (12 + x) / 2 >= 5.5 needs x >= -1: below 00 but above -3, so a -3 would miss it.
+        assert_eq!(
+            needed(&[e("A", 12)], 5.5, 1, 1.0),
+            Need::Needed {
+                exact: -1.0,
+                step: 0
+            }
+        );
     }
 
     #[test]

@@ -626,3 +626,148 @@ async fn homework_descriptions_are_mapped_to_readable_plain_text() {
         );
     }
 }
+
+/// The Teams surface with synthetic assignment and homework bodies and empty statistics.
+async fn mount_teams_with(server: &MockServer, assignments: serde_json::Value, calendars: &str) {
+    Mock::given(method("GET"))
+        .and(path("/index.html"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(INDEX_HTML.to_owned()))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/main.db5b86ee53be1cdbd897.bundle.js"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(BUNDLE_JS.to_owned()))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentOperation"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(STUDENT_OPERATION.to_owned()))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentAssignments"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(assignments))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/CalandersFunction"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(calendars.to_owned()))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/StudentStatisticalAnalytics"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(statistics_with_absences(serde_json::json!([]))),
+        )
+        .mount(server)
+        .await;
+}
+
+/// One assignment due 2026-12-10 12:00 UTC whose only group is the signed-in student's.
+fn own_assignment(id: &str, group: serde_json::Value) -> serde_json::Value {
+    let mut group = group;
+    group["students"] = serde_json::json!([{"id": "student-1"}]);
+    serde_json::json!({
+        "id": id, "title": format!("Synthetic {id}"), "dueDate": "2026-12-10T12:00:00Z",
+        "groups": [group]
+    })
+}
+
+#[tokio::test]
+async fn hand_ins_after_the_deadline_are_late_and_on_time_ones_are_handed_in() {
+    let server = MockServer::start().await;
+    let mut with_attachment = own_assignment("with-attachment", serde_json::json!({}));
+    with_attachment["attachments"] =
+        serde_json::json!([{"id": "file-1", "fileName": "opgave.pdf"}]);
+    let handin = |at: &str| serde_json::json!({"studentHandin": {"dateTime": at}});
+    let assignments = serde_json::json!({"Classwithassignments": [{
+        "id": "class-1", "displayName": "Synthetic class", "Assignment": [
+            own_assignment("early", handin("2026-12-09T12:00:00Z")),
+            own_assignment("on-the-dot", handin("2026-12-10T12:00:00Z")),
+            own_assignment("late", handin("2026-12-10T12:00:01Z")),
+            own_assignment("undated", serde_json::json!({"studentHandin": {}})),
+            own_assignment("graded", serde_json::json!({
+                "gradeAssigned": {"grade": 10},
+                "studentHandin": {"dateTime": "2026-12-11T12:00:00Z"}
+            })),
+            with_attachment,
+        ]
+    }]});
+    mount_teams_with(&server, assignments, &calendars_with_descriptions(&[])).await;
+    let update = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect("work update");
+
+    let statuses: Vec<(&str, AssignmentStatus, bool)> = update
+        .assignments
+        .iter()
+        .map(|a| (a.id.0.as_str(), a.status, a.has_attachments))
+        .collect();
+    assert_eq!(
+        statuses,
+        [
+            ("early", AssignmentStatus::HandedIn, false),
+            ("on-the-dot", AssignmentStatus::HandedIn, false),
+            ("late", AssignmentStatus::Late, false),
+            ("undated", AssignmentStatus::HandedIn, false),
+            ("graded", AssignmentStatus::Graded, false),
+            ("with-attachment", AssignmentStatus::NotHandedIn, true),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn homework_ids_prefer_the_wire_id_then_the_lesson_then_the_class_position() {
+    let server = MockServer::start().await;
+    let calendars = serde_json::json!({
+        "ClassesWithHomeWorks": [{
+            "id": "class-1",
+            "displayName": "Synthetic class",
+            "HomeWorks": [
+                {"id": "homework-a", "LessonEventId": "lesson-a", "description": "a"},
+                {"id": "", "LessonEventId": "lesson-b", "description": "b"},
+                {"LessonEventId": "", "description": "c"},
+            ]
+        }],
+        "EventCount": []
+    })
+    .to_string();
+    mount_teams_with(&server, empty_assignment_response(), &calendars).await;
+    let update = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect("work update");
+
+    let ids: Vec<&str> = update.homework.iter().map(|h| h.id.0.as_str()).collect();
+    assert_eq!(ids, ["homework-a", "lesson-b", "homework:class-1:2"]);
+}
+
+#[tokio::test]
+async fn absence_durations_with_out_of_range_parts_are_not_guessed() {
+    for (duration, expected) in [
+        ("0:59", Some(59.0 / 60.0)),
+        ("1:60", None),
+        ("1:75", None),
+        ("-1:30", None),
+        ("inf:00", None),
+        ("1:NaN", None),
+    ] {
+        let server = MockServer::start().await;
+        mount_custom_statistics(
+            &server,
+            empty_assignment_response(),
+            statistics_with_absences(serde_json::json!([
+                {"studentId": "student-1", "absenceInPercent": "5", "absenceInHours": duration}
+            ])),
+        )
+        .await;
+        let update = source(&server)
+            .fetch_work(date("2026-12-07"), date("2026-12-20"))
+            .await
+            .expect("work update");
+        let absence = &update.statistics.expect("statistics").absence.per_subject[0];
+        assert_eq!(absence.hours, expected, "duration {duration:?}");
+    }
+}

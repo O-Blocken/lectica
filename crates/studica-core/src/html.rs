@@ -264,6 +264,11 @@ mod tests {
             "Skriv navn og dato."
         );
         assert_eq!(
+            to_plain_text("<b>Læs</b> <i>kapitel 3</i>"),
+            "Læs kapitel 3",
+            "a space between two inline elements still separates the words"
+        );
+        assert_eq!(
             to_plain_text("<P CLASS=\"x\">STORT</P>"),
             "STORT",
             "tag names are case-insensitive"
