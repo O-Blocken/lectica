@@ -219,6 +219,21 @@ fn duplicate_ids_choose_the_canonical_lesson_regardless_of_input_order() {
 }
 
 #[test]
+fn duplicate_ids_differing_only_in_status_prefer_the_normal_copy_in_any_order() {
+    let normal = lesson("dup", START, END);
+    let mut cancelled = normal.clone();
+    cancelled.status = LessonStatus::Cancelled;
+    let previous = snapshot(MON, MON, vec![normal.clone()]);
+
+    for current in [
+        vec![normal.clone(), cancelled.clone()],
+        vec![cancelled.clone(), normal.clone()],
+    ] {
+        assert_eq!(diff(&previous, &snapshot(MON, MON, current)), vec![]);
+    }
+}
+
+#[test]
 fn output_is_sorted_by_start_then_id_then_fixed_variant_order() {
     let mut late = lesson("z-late", "2026-12-07T10:05:00", "2026-12-07T11:35:00");
     late.rooms = vec!["215".to_owned()];

@@ -618,4 +618,54 @@ mod tests {
             assert_eq!(event_count(&export(&task, &reading)), 0);
         }
     }
+
+    #[test]
+    fn a_single_deadline_is_exported_with_a_minute_sequence() {
+        use crate::model::AssignmentId;
+        let day = date(2026, 3, 23);
+        let task = Assignment {
+            id: AssignmentId("a".into()),
+            class_name: "Dansk".into(),
+            title: "Essay".into(),
+            due: day.at(12, 0, 0, 0),
+            status: AssignmentStatus::NotHandedIn,
+            grade: None,
+            has_attachments: false,
+        };
+        let output = deadlines_to_ical(
+            &[task],
+            &[],
+            day,
+            day,
+            Timestamp::from_second(7200).unwrap(),
+        );
+        assert_eq!(event_count(&output), 1);
+        assert!(output.contains("SEQUENCE:120\r\n"));
+    }
+
+    #[test]
+    fn a_note_without_teachers_is_the_whole_description() {
+        let mut lone = lesson(
+            29,
+            LessonStatus::Normal,
+            Some("Medbring lommeregner".into()),
+        );
+        lone.teachers.clear();
+        let output = to_ical(&snapshot(vec![lone]), &[], Timestamp::UNIX_EPOCH);
+        assert!(output.contains("DESCRIPTION:Medbring lommeregner\r\n"));
+    }
+
+    #[test]
+    fn ascii_lines_fold_after_exactly_75_octets() {
+        let summary = |subject: String| {
+            let mut long = lesson(29, LessonStatus::Normal, None);
+            long.subject = subject;
+            to_ical(&snapshot(vec![long]), &[], Timestamp::UNIX_EPOCH)
+        };
+        // "SUMMARY:" is 8 octets, so 67 more fill the line exactly.
+        let fits = summary("x".repeat(67));
+        assert!(fits.contains(&format!("SUMMARY:{}\r\n", "x".repeat(67))));
+        let folds = summary("x".repeat(68));
+        assert!(folds.contains(&format!("SUMMARY:{}\r\n x\r\n", "x".repeat(67))));
+    }
 }

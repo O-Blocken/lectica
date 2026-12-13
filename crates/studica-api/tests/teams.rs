@@ -295,6 +295,24 @@ async fn refresh_exchanges_the_stored_token() {
     assert_eq!(tokens.refresh_token(), Some("SENTINEL-ROTATED"));
 }
 
+#[tokio::test]
+async fn refresh_accepts_a_token_response_of_realistic_jwt_size() {
+    // Entra access tokens are JWTs of several kilobytes; the body cap must leave room for them.
+    let access = format!("SENTINEL-ACCESS-{}", "x".repeat(8 * 1024));
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/organizations/oauth2/v2.0/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": access,
+            "expires_in": 3600
+        })))
+        .mount(&server)
+        .await;
+    let client = TeamsAuthClient::new(auth_config(&server)).expect("auth client");
+    let tokens = client.refresh("SENTINEL-STORED").await.expect("refresh");
+    assert_eq!(tokens.access_token(), access);
+}
+
 // --- function-key discovery -------------------------------------------------------
 
 #[tokio::test]
@@ -352,6 +370,8 @@ async fn student_assignments_parses_the_fixture() {
         .and(header("origin", server.uri().as_str()))
         .and(body_string_contains("name=\"params\""))
         .and(body_string_contains("name=\"file\""))
+        // The web app wraps every class id in literal single quotes.
+        .and(body_string_contains(r#""classIds":["'class-1'"]"#))
         .respond_with(ResponseTemplate::new(200).set_body_string(STUDENT_ASSIGNMENTS.to_owned()))
         .mount(&server)
         .await;
@@ -393,10 +413,20 @@ async fn every_teams_fixture_decodes_into_its_dto() {
         .sum();
     assert!(total_homework > 0);
     let topics: TopicResponse = serde_json::from_str(TOPICS).expect("topics fixture");
-    assert!(matches!(topics, TopicResponse::Detail(_)));
+    let TopicResponse::Detail(detail) = &topics else {
+        panic!("expected the detail shape");
+    };
+    assert_eq!(
+        topics.bundles(),
+        vec![detail.topic_assignments_and_homeworks.clone()]
+    );
     let topics_list: TopicResponse =
         serde_json::from_str(TOPICS_LIST).expect("topics list fixture");
-    assert!(matches!(topics_list, TopicResponse::List(_)));
+    let TopicResponse::List(list) = &topics_list else {
+        panic!("expected the list shape");
+    };
+    assert!(!list.is_empty());
+    assert_eq!(&topics_list.bundles(), list);
     let operation: StudentOperationResponse =
         serde_json::from_str(STUDENT_OPERATION).expect("student operation fixture");
     assert_eq!(operation.classes_and_students.len(), 7);
