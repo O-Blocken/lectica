@@ -279,3 +279,26 @@ ENVIRONMENT VARIABLES:
   MITID_PP_START_URL          (optional) pp.mitid.dk URL to GET before /mitid-administrative-idp/v1/initialize"
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_args;
+
+    fn args(values: &[&str]) -> impl Iterator<Item = String> {
+        values
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    #[test]
+    fn timeout_must_be_a_positive_number_of_seconds() {
+        let options = parse_args(args(&["--timeout", "5", "--json"])).unwrap();
+        assert_eq!(options.timeout_secs, 5);
+        assert!(options.json);
+        assert!(parse_args(args(&["--timeout", "0"])).is_err());
+        assert!(parse_args(args(&["--timeout", "soon"])).is_err());
+        assert!(parse_args(args(&["--timeout"])).is_err());
+    }
+}

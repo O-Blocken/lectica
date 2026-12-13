@@ -763,3 +763,151 @@ fn parse_authorization_response(url: &Url) -> Result<AuthorizationResponse, MitI
 #[cfg(test)]
 #[path = "../tests/support/wire_properties.rs"]
 mod wire_properties;
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+
+    fn url(value: &str) -> Url {
+        Url::parse(value).expect("synthetic URL")
+    }
+
+    const AUTHORIZE: &str = "https://identity.kmd.dk/adfs/oauth2/authorize/?client_id=synthetic";
+    const PREFIX: &str = "https://app.studica.dk/";
+
+    #[test]
+    fn validate_inputs_rejects_each_unexpected_authorize_url_part() {
+        assert!(validate_inputs(&url(AUTHORIZE), &url(PREFIX)).is_ok());
+        for authorize in [
+            "http://identity.kmd.dk/adfs/oauth2/authorize/",
+            "https://other.kmd.dk/adfs/oauth2/authorize/",
+            "https://identity.kmd.dk:8443/adfs/oauth2/authorize/",
+            "https://identity.kmd.dk/adfs/oauth2/other/",
+            "https://user@identity.kmd.dk/adfs/oauth2/authorize/",
+            "https://:secret@identity.kmd.dk/adfs/oauth2/authorize/",
+            "https://identity.kmd.dk/adfs/oauth2/authorize/#fragment",
+        ] {
+            assert!(
+                matches!(
+                    validate_inputs(&url(authorize), &url(PREFIX)),
+                    Err(MitIdError::InvalidAuthorizeUrl)
+                ),
+                "{authorize} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_inputs_rejects_each_unexpected_redirect_prefix_part() {
+        for prefix in [
+            "http://app.studica.dk/",
+            "https://other.studica.dk/",
+            "https://app.studica.dk:8443/",
+            "https://app.studica.dk/callback",
+            "https://app.studica.dk/?query=1",
+            "https://app.studica.dk/#fragment",
+            "https://user@app.studica.dk/",
+            "https://:secret@app.studica.dk/",
+        ] {
+            assert!(
+                matches!(
+                    validate_inputs(&url(AUTHORIZE), &url(prefix)),
+                    Err(MitIdError::InvalidRedirectPrefix)
+                ),
+                "{prefix} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_is_limited_to_default_https_on_known_hosts() {
+        for allowed in [
+            "https://identity.kmd.dk/a",
+            "https://idpproxy.identity.kmd.dk/a",
+            "https://broker.unilogin.dk/a",
+            "https://login.nemlog-in.dk/a",
+            "https://nemlog-in.mitid.dk/a",
+        ] {
+            assert!(validate_navigation_url(&url(allowed), "step").is_ok());
+        }
+        for rejected in [
+            "http://broker.unilogin.dk/a",
+            "https://broker.unilogin.dk:8443/a",
+            "https://user@broker.unilogin.dk/a",
+            "https://:secret@broker.unilogin.dk/a",
+            "https://example.invalid/a",
+        ] {
+            assert!(
+                matches!(
+                    validate_navigation_url(&url(rejected), "step"),
+                    Err(MitIdError::UnexpectedPage { step: "step" })
+                ),
+                "{rejected} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn return_step_names_the_host_being_returned_through() {
+        assert_eq!(
+            return_step(&url("https://nemlog-in.mitid.dk/x")),
+            STEP_NEMLOGIN_RETURN
+        );
+        assert_eq!(
+            return_step(&url("https://broker.unilogin.dk/x")),
+            STEP_BROKER_RETURN
+        );
+        assert_eq!(
+            return_step(&url("https://idpproxy.identity.kmd.dk/x")),
+            STEP_IDPPROXY_RETURN
+        );
+        assert_eq!(
+            return_step(&url("https://identity.kmd.dk/x")),
+            STEP_OAUTH_RETURN
+        );
+    }
+
+    fn nemlogin_forms(cancelled: &str, core_error: &str) -> Vec<HtmlForm> {
+        parse_forms(&format!(
+            r#"<form method="post">
+                <input type="hidden" name="MitIDAuthenticationCancelled" value="{cancelled}">
+                <input type="hidden" name="MitIDCoreClientError" value="{core_error}">
+            </form>"#
+        ))
+    }
+
+    #[test]
+    fn nemlogin_hidden_error_fields_become_typed_errors() {
+        assert!(detect_nemlogin_error(&nemlogin_forms("", ""), "step").is_ok());
+        assert!(detect_nemlogin_error(&nemlogin_forms("False", ""), "step").is_ok());
+        assert!(matches!(
+            detect_nemlogin_error(&nemlogin_forms("true", ""), "step"),
+            Err(MitIdError::UserCancelled { step: "step" })
+        ));
+        assert!(matches!(
+            detect_nemlogin_error(&nemlogin_forms("", "synthetic-error"), "step"),
+            Err(MitIdError::NemLoginFailed { step: "step" })
+        ));
+    }
+
+    #[test]
+    fn authorization_response_requires_non_empty_code_and_state() {
+        let parsed = parse_authorization_response(&url("https://app.studica.dk/?code=c&state=s"))
+            .expect("valid response");
+        assert_eq!(parsed.into_parts(), ("c".to_owned(), "s".to_owned()));
+        assert!(matches!(
+            parse_authorization_response(&url("https://app.studica.dk/?code=&state=s")),
+            Err(MitIdError::UnexpectedPage { .. })
+        ));
+        assert!(matches!(
+            parse_authorization_response(&url("https://app.studica.dk/?code=c&state=")),
+            Err(MitIdError::UnexpectedPage { .. })
+        ));
+        assert!(matches!(
+            parse_authorization_response(&url("https://app.studica.dk/?code=c")),
+            Err(MitIdError::MissingField { field: "state", .. })
+        ));
+    }
+}

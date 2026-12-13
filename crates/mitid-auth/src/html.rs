@@ -221,4 +221,63 @@ mod tests {
         );
         assert_eq!(extract_js_string_assignment(script, "missing"), None);
     }
+
+    #[test]
+    fn button_value_requires_matching_name_and_value() {
+        let forms = parse_forms(
+            r#"<form action="/login" method="post">
+                <button name="selectedIdp" value="unilogin">Unilogin</button>
+                <button name="other" value="nemlogin3">Other</button>
+            </form>"#,
+        );
+        let form = &forms[0];
+        assert_eq!(form.buttons.len(), 2);
+        assert!(form.button_value("selectedIdp", "unilogin"));
+        assert!(!form.button_value("selectedIdp", "nemlogin3"));
+        assert!(!form.button_value("missing", "unilogin"));
+    }
+
+    #[test]
+    fn inputs_after_a_closed_form_are_not_attributed_to_it() {
+        let forms = parse_forms(
+            r#"<form action="/first"><input type="hidden" name="inside" value="1"></form>
+               <input type="hidden" name="outside" value="2">
+               <button name="selectedIdp" value="nemlogin3">Stray</button>"#,
+        );
+        assert_eq!(forms.len(), 1);
+        assert_eq!(forms[0].hidden_value("inside"), Some("1"));
+        assert_eq!(forms[0].hidden_value("outside"), None);
+        assert!(forms[0].buttons.is_empty());
+    }
+
+    #[test]
+    fn inline_assignments_respect_identifier_boundaries() {
+        let script = r#"<script>
+            outlet uuid = 'prefixed-keyword';
+            let uuidSuffix = 'longer-name';
+            let_ uuid = 'suffixed-keyword';
+            let uuid = 'real';
+        </script>"#;
+        assert_eq!(
+            extract_js_string_assignment(script, "uuid").as_deref(),
+            Some("real")
+        );
+    }
+
+    #[test]
+    fn inline_assignments_decode_escapes_and_reject_unknown_ones() {
+        let script = r#"let challenge = "a\nb\rc\td\\e\'f\"g\/h";"#;
+        assert_eq!(
+            extract_js_string_assignment(script, "challenge").as_deref(),
+            Some("a\nb\rc\td\\e'f\"g/h")
+        );
+        assert_eq!(
+            extract_js_string_assignment(r#"let challenge = "bad\x41";"#, "challenge"),
+            None
+        );
+        assert_eq!(
+            extract_js_string_assignment(r#"let challenge = "unterminated"#, "challenge"),
+            None
+        );
+    }
 }

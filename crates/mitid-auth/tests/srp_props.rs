@@ -95,6 +95,66 @@ proptest! {
     }
 }
 
+/// Runs the client against an independent server-side SRP-6a computation using
+/// MitID's decimal/padded encodings and checks that both agree on K and M2.
+/// Returns whether `B` was smaller than `k * g^x mod N`, i.e. whether the
+/// client had to wrap its base around the modulus.
+fn agree_with_reference_server(
+    a_bytes: [u8; 32],
+    b_bytes: [u8; 32],
+    salt: &str,
+    password: &str,
+    session_id: &str,
+) -> Result<bool, TestCaseError> {
+    let n = modulus();
+    let g = BigUint::from(2u8);
+
+    let client = SrpClient::from_random_bytes(a_bytes).expect("valid client key");
+    let big_a = BigUint::parse_bytes(client.public_key_hex().as_bytes(), 16).expect("hex A");
+
+    let x = BigUint::from_bytes_be(&Sha256::digest(format!("{salt}{password}").as_bytes()));
+    let verifier = g.modpow(&x, &n);
+
+    let mut k_hash = Sha256::new();
+    k_hash.update(n.to_str_radix(10).as_bytes());
+    k_hash.update(pad_to_modulus(&g, &n));
+    let k = BigUint::from_bytes_be(&k_hash.finalize());
+
+    let b = BigUint::from_bytes_be(&b_bytes);
+    let k_times_verifier = (&k * &verifier) % &n;
+    let big_b = (&k_times_verifier + g.modpow(&b, &n)) % &n;
+    prop_assume!(big_b > BigUint::from(0u8));
+
+    let mut u_hash = Sha256::new();
+    u_hash.update(pad_to_modulus(&big_a, &n));
+    u_hash.update(pad_to_modulus(&big_b, &n));
+    let u = BigUint::from_bytes_be(&u_hash.finalize()) % &n;
+
+    let server_premaster = ((&big_a * verifier.modpow(&u, &n)) % &n).modpow(&b, &n);
+    let server_key: [u8; 32] = Sha256::digest(server_premaster.to_str_radix(10).as_bytes()).into();
+
+    let session = client
+        .derive_session(salt, &big_b.to_str_radix(16), password, session_id)
+        .expect("client derives session");
+
+    prop_assert_eq!(session.session_key_bytes(), &server_key);
+    prop_assert_eq!(session.server_public_key_decimal(), big_b.to_str_radix(10));
+
+    let m1_bytes = hex::decode(session.client_proof_hex()).expect("M1 hex");
+    let mut m2_hash = Sha256::new();
+    m2_hash.update(big_a.to_str_radix(10).as_bytes());
+    m2_hash.update(
+        BigUint::from_bytes_be(&m1_bytes)
+            .to_str_radix(10)
+            .as_bytes(),
+    );
+    m2_hash.update(hex::encode(server_key).as_bytes());
+    let server_m2_hex = hex::encode(m2_hash.finalize());
+
+    prop_assert!(session.verify_server_proof(&server_m2_hex));
+    Ok(big_b < k_times_verifier)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(6))]
 
@@ -106,48 +166,18 @@ proptest! {
         password in arb_ascii_token(),
         session_id in arb_ascii_token(),
     ) {
-        let n = modulus();
-        let g = BigUint::from(2u8);
-
-        let client = SrpClient::from_random_bytes(a_bytes).expect("valid client key");
-        let big_a = BigUint::parse_bytes(client.public_key_hex().as_bytes(), 16).expect("hex A");
-
-        // Independent server-side SRP-6a computation using MitID's decimal/padded encodings.
-        let x = BigUint::from_bytes_be(&Sha256::digest(format!("{salt}{password}").as_bytes()));
-        let verifier = g.modpow(&x, &n);
-
-        let mut k_hash = Sha256::new();
-        k_hash.update(n.to_str_radix(10).as_bytes());
-        k_hash.update(pad_to_modulus(&g, &n));
-        let k = BigUint::from_bytes_be(&k_hash.finalize());
-
-        let b = BigUint::from_bytes_be(&b_bytes);
-        let big_b = ((&k * &verifier) + g.modpow(&b, &n)) % &n;
-        prop_assume!(big_b > BigUint::from(0u8));
-
-        let mut u_hash = Sha256::new();
-        u_hash.update(pad_to_modulus(&big_a, &n));
-        u_hash.update(pad_to_modulus(&big_b, &n));
-        let u = BigUint::from_bytes_be(&u_hash.finalize()) % &n;
-
-        let server_premaster = ((&big_a * verifier.modpow(&u, &n)) % &n).modpow(&b, &n);
-        let server_key: [u8; 32] =
-            Sha256::digest(server_premaster.to_str_radix(10).as_bytes()).into();
-
-        let session = client
-            .derive_session(&salt, &big_b.to_str_radix(16), &password, &session_id)
-            .expect("client derives session");
-
-        prop_assert_eq!(session.session_key_bytes(), &server_key);
-        prop_assert_eq!(session.server_public_key_decimal(), big_b.to_str_radix(10));
-
-        let m1_bytes = hex::decode(session.client_proof_hex()).expect("M1 hex");
-        let mut m2_hash = Sha256::new();
-        m2_hash.update(big_a.to_str_radix(10).as_bytes());
-        m2_hash.update(BigUint::from_bytes_be(&m1_bytes).to_str_radix(10).as_bytes());
-        m2_hash.update(hex::encode(server_key).as_bytes());
-        let server_m2_hex = hex::encode(m2_hash.finalize());
-
-        prop_assert!(session.verify_server_proof(&server_m2_hex));
+        agree_with_reference_server(a_bytes, b_bytes, &salt, &password, &session_id)?;
     }
+}
+
+#[test]
+fn client_agrees_with_the_server_whether_or_not_the_base_wraps_the_modulus() {
+    let mut seen = [false, false];
+    for seed in 1..=16u8 {
+        let wrapped =
+            agree_with_reference_server([7; 32], [seed; 32], "salt", "password", "session")
+                .expect("client and server agree");
+        seen[usize::from(wrapped)] = true;
+    }
+    assert_eq!(seen, [true, true], "both base branches must be exercised");
 }

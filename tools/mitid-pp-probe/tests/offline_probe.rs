@@ -756,5 +756,77 @@ async fn handles_app_rejection_outcome() {
     let transport = ReqwestTransport::new().unwrap();
     let failure = run_probe(transport, config).await.unwrap_err();
     assert!(matches!(failure.error, ProbeError::Rejected));
+    let methods: Vec<&str> = failure
+        .steps
+        .iter()
+        .map(|step| step.method.as_str())
+        .collect();
+    assert_eq!(methods, ["GET", "PUT", "POST", "POST", "POST"]);
+}
+
+#[tokio::test]
+async fn polling_stops_at_the_poll_budget_before_the_deadline() {
+    let server = MockServer::start().await;
+    let base_uri = server.uri();
+    mount_begin_mocks(
+        &server,
+        &format!("{base_uri}/mitid-code-app-state-notifier/poll"),
+    )
+    .await;
+
+    Mock::given(method("POST"))
+        .and(path("/mitid-code-app-state-notifier/poll"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "timeout"})))
+        .mount(&server)
+        .await;
+
+    let config = ProbeConfig {
+        base_origin: Url::parse(&base_uri).unwrap(),
+        policy: HostPolicy::LoopbackOnly,
+        user_id: SYNTH_USER_ID.to_owned(),
+        bootstrap: BootstrapMode::AuxBase64(synth_aux_b64(&base_uri)),
+        simulator: None,
+        poll_timeout: Duration::from_secs(3),
+        max_polls: 1,
+    };
+
+    let transport = ReqwestTransport::new().unwrap();
+    let failure = run_probe(transport, config).await.unwrap_err();
+    assert!(matches!(failure.error, ProbeError::PollTimeout));
+    // Four begin requests and exactly one poll.
     assert_eq!(failure.steps.len(), 5);
+}
+
+#[tokio::test]
+async fn a_failing_start_url_stops_the_direct_bootstrap() {
+    let server = MockServer::start().await;
+    let base_uri = server.uri();
+
+    Mock::given(method("GET"))
+        .and(path("/administration/start"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+
+    let base_origin = Url::parse(&base_uri).unwrap();
+    let config = ProbeConfig {
+        base_origin: base_origin.clone(),
+        policy: HostPolicy::LoopbackOnly,
+        user_id: SYNTH_USER_ID.to_owned(),
+        bootstrap: BootstrapMode::DirectAdministrativeIdp {
+            start_url: Some(base_origin.join("/administration/start").unwrap()),
+        },
+        simulator: None,
+        poll_timeout: Duration::from_secs(1),
+        max_polls: 1,
+    };
+
+    let transport = ReqwestTransport::new().unwrap();
+    let failure = run_probe(transport, config).await.unwrap_err();
+    assert!(matches!(
+        failure.error,
+        ProbeError::BootstrapHttp { status: 404, .. }
+    ));
+    assert_eq!(failure.steps.len(), 1);
+    assert_eq!(failure.steps[0].path_template, "/administration/start");
 }

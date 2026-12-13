@@ -69,6 +69,22 @@ fn rejects_zero_and_modulus_server_public_values() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn accepts_leading_zero_padding_on_b_up_to_1040_hex_digits()
+-> Result<(), Box<dyn std::error::Error>> {
+    let padded = format!("{}{RANDOM_B}", "0".repeat(1040 - RANDOM_B.len()));
+    let session = client()?.derive_session(SALT, &padded, PASSWORD, SESSION_ID)?;
+    assert_eq!(session.client_proof_hex(), EXPECTED_M1);
+
+    let overlong = format!("0{padded}");
+    assert!(
+        client()?
+            .derive_session(SALT, &overlong, PASSWORD, SESSION_ID)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn rejects_a_zero_private_key() {
     assert!(SrpClient::from_private_key(BigUint::from(0u8)).is_err());
     assert!(SrpClient::from_random_bytes([0; 32]).is_err());

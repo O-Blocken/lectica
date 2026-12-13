@@ -463,3 +463,138 @@ async fn nemlogin_error_is_typed_and_does_not_echo_error_or_code_values() {
     assert!(!rendered.contains("synthetic-core-error"));
     assert!(!rendered.contains("synthetic-mitid-authorization-code"));
 }
+
+async fn start_error(responses: Vec<HttpResponse>) -> MitIdError {
+    StudicaLogin::start_with_random_source(
+        MockTransport::new(responses),
+        Url::parse(AUTHORIZE).unwrap(),
+        Url::parse(REDIRECT_PREFIX).unwrap(),
+        deterministic_random(),
+    )
+    .await
+    .unwrap_err()
+}
+
+#[tokio::test]
+async fn idp_selection_page_must_be_the_broker_saml_endpoint() {
+    let mut responses = start_responses(&core());
+    responses[2] = redirect(
+        302,
+        "https://broker.unilogin.dk/auth/realms/broker/protocol/other?SAMLRequest=synthetic-request",
+    );
+    assert!(matches!(
+        start_error(responses).await,
+        MitIdError::UnexpectedPage {
+            step: "selecting NemLog-in at the Unilogin broker"
+        }
+    ));
+}
+
+#[tokio::test]
+async fn nemlogin_bootstrap_page_must_be_the_mitid_login_path() {
+    let mut responses = start_responses(&core());
+    responses[7] = redirect(302, "/login/other");
+    assert!(matches!(
+        start_error(responses).await,
+        MitIdError::UnexpectedPage {
+            step: "initializing the NemLog-in MitID client"
+        }
+    ));
+}
+
+#[tokio::test]
+async fn temporary_redirect_after_a_form_post_is_not_downgraded_to_get() {
+    let mut responses = start_responses(&core());
+    responses[4] = redirect(
+        307,
+        "https://broker.unilogin.dk/auth/realms/broker/broker/nemlogin3/login?session_code=synthetic-session",
+    );
+    assert!(matches!(
+        start_error(responses).await,
+        MitIdError::UnexpectedPage {
+            step: "selecting NemLog-in at the Unilogin broker"
+        }
+    ));
+}
+
+#[tokio::test]
+async fn bot_challenge_final_url_is_detected() {
+    let responses = vec![
+        html(include_bytes!("fixtures/broker_select.html"))
+            .with_final_url(Url::parse("https://security-check.stil.dk/challenge").unwrap()),
+    ];
+    assert!(matches!(
+        start_error(responses).await,
+        MitIdError::BotChallenge
+    ));
+}
+
+#[tokio::test]
+async fn service_provider_is_available_after_submitting_the_username() {
+    let core = core();
+    let mut responses = start_responses(&core);
+    responses.extend(begin_responses(&core));
+    let (mut login, _) = start_with(responses).await;
+    assert!(login.service_provider().is_none());
+    login.submit_username("synthetic-user").await.unwrap();
+    assert_eq!(
+        login.service_provider().map(|provider| provider.name()),
+        Some("Synthetic service")
+    );
+}
+
+async fn finish_error(return_chain: Vec<HttpResponse>) -> MitIdError {
+    let core = core();
+    let proof = expected_proof();
+    let mut responses = start_responses(&core);
+    responses.extend(begin_responses(&core));
+    responses.push(core_response(&core, "pollApproved"));
+    responses.extend(finish_responses(&core, &proof.m2));
+    responses.extend(return_chain);
+    let (mut login, _) = start_with(responses).await;
+    login.submit_username("synthetic-user").await.unwrap();
+    assert!(matches!(login.poll().await.unwrap(), PollOutcome::Approved));
+    let error = login.finish().await.unwrap_err();
+    assert_eq!(login.state(), StudicaLoginState::Failed);
+    error
+}
+
+#[tokio::test]
+async fn nemlogin_cancellation_on_return_is_a_user_cancellation() {
+    let error = finish_error(vec![html(
+        br#"<form action="/login/mitid" method="post">
+            <input name="MitIDAuthenticationCancelled" type="hidden" value="true">
+        </form>"#,
+    )])
+    .await;
+    assert!(matches!(
+        error,
+        MitIdError::UserCancelled {
+            step: "returning the MitID code to NemLog-in"
+        }
+    ));
+}
+
+#[tokio::test]
+async fn nemlogin_return_page_without_saml_response_fails_typed() {
+    let error = finish_error(vec![html(b"<p>no form</p>")]).await;
+    assert!(matches!(
+        error,
+        MitIdError::NemLoginFailed {
+            step: "returning the MitID code to NemLog-in"
+        }
+    ));
+}
+
+#[tokio::test]
+async fn broker_form_without_saml_is_only_posted_from_post_broker_login() {
+    let mut chain = return_responses(html(include_bytes!("fixtures/saml_nemlogin.html")));
+    chain[4] = html(include_bytes!("fixtures/broker_post_login.html"));
+    let error = finish_error(chain).await;
+    assert!(matches!(
+        error,
+        MitIdError::UnexpectedPage {
+            step: "returning the SAML response through Unilogin"
+        }
+    ));
+}

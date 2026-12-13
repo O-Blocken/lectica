@@ -72,6 +72,19 @@ fn rejects_empty_and_non_ascii_channel_bindings() {
 }
 
 #[test]
+fn long_bindings_use_larger_qr_versions_until_capacity_runs_out()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Each 1500-byte half needs a high QR version; byte data this long does not
+    // fit the small versions' length field, so the encoder must keep searching.
+    let frames = QrFrames::new(&"a".repeat(3000), 0)?;
+    assert!(frames.frame(0).matrix().width() > 100);
+    assert!(frames.frame(1).payload().contains(&"a".repeat(1500)));
+
+    assert!(QrFrames::new(&"a".repeat(2 * 2331 + 1), 0).is_err());
+    Ok(())
+}
+
+#[test]
 fn qr_debug_does_not_disclose_the_channel_binding() -> Result<(), Box<dyn std::error::Error>> {
     let frames = QrFrames::new("sensitive-binding", 9)?;
     let debug = format!("{frames:?}");
