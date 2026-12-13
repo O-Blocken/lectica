@@ -201,6 +201,45 @@ mod tests {
     }
 
     #[test]
+    fn cookie_accessors_return_inserted_values() {
+        let mut session = Session::new();
+        session.insert_cookie("theme", "dark");
+        session.insert_cookie("session", "abc");
+        session.insert_cookie("theme", "light");
+        assert!(!session.is_empty());
+        assert_eq!(session.cookie("theme"), Some("light"));
+        assert_eq!(session.cookie("session"), Some("abc"));
+        assert_eq!(session.cookie("missing"), None);
+        assert_eq!(
+            session.cookie_names().collect::<Vec<_>>(),
+            ["session", "theme"]
+        );
+    }
+
+    #[test]
+    fn bearer_only_session_is_not_empty() {
+        let session = Session::with_bearer("token");
+        assert!(!session.is_empty());
+        assert_eq!(session.bearer(), Some("token"));
+        assert_eq!(session.cookie_names().count(), 0);
+    }
+
+    #[test]
+    fn sha256_hex_matches_the_standard_vector() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn scrub_bytes_zeroes_the_buffer() {
+        let mut buffer = *b"SENTINEL";
+        scrub_bytes(&mut buffer);
+        assert_eq!(buffer, [0; 8]);
+    }
+
+    #[test]
     fn owned_secret_debug_is_redacted() {
         let secret = SecretString::new("SENTINEL-REFRESH");
         assert_eq!(secret.expose_secret(), "SENTINEL-REFRESH");

@@ -351,6 +351,50 @@ mod tests {
             ),
             None
         );
+        // Both constants must be long: a long default key next to a short one is another module.
+        assert_eq!(
+            extract_key(
+                r#"const a="0123456789abcdef0123456789AB",l="short",s=250,d=Z("CopyTopic")"#
+            ),
+            None
+        );
+        // A wrong separator is not the key module either.
+        assert_eq!(
+            extract_key(
+                r#"const a="0123456789abcdef0123456789AB";l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#
+            ),
+            None
+        );
+        // An empty identifier is not a declaration.
+        assert_eq!(
+            extract_key(
+                r#"const ="0123456789abcdef0123456789AB",l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn extract_key_tolerates_whitespace_and_js_identifier_characters() {
+        assert_eq!(
+            extract_key(
+                "const $a = \"0123456789abcdef0123456789AB\" ,\n\tl_2=\"secondkey0123456789cd\", s = 250 , d = Z ( \"CopyTopic\" )"
+            )
+            .as_deref(),
+            Some("0123456789abcdef0123456789AB")
+        );
+    }
+
+    #[test]
+    fn extract_key_returns_none_for_bundles_truncated_mid_module() {
+        let module = r#"const a="0123456789abcdef0123456789AB",l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#;
+        for cut in [
+            "const a".len(),
+            module.find("s=2").expect("s=2") + "s=2".len(),
+            module.len() - 1,
+        ] {
+            assert_eq!(extract_key(&module[..cut]), None, "cut at {cut}");
+        }
     }
 
     #[test]
@@ -368,6 +412,18 @@ mod tests {
         );
         let none = r#"<script src=runtime.51ef8e8cb1edbb102e75.bundle.js></script>"#;
         assert_eq!(find_main_bundle(none), None);
+    }
+
+    #[test]
+    fn find_main_bundle_handles_src_at_the_end_of_the_page() {
+        assert_eq!(
+            find_main_bundle("<script src=main.abc.bundle.js").as_deref(),
+            Some("main.abc.bundle.js")
+        );
+        assert_eq!(
+            find_main_bundle("<script src=\"main.abc.bundle.js").as_deref(),
+            Some("main.abc.bundle.js")
+        );
     }
 
     #[test]

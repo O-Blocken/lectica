@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-use jiff::civil::Date;
+use jiff::civil::{Date, time};
 use studica_api::models::administration::{
     CalendarEvent, CalendarEventsPlanQuery, EmployeeName, RoomDesignation, SchoolHourEntryTime,
 };
@@ -46,7 +46,8 @@ fn captured_fixtures_deserialize_with_typed_dates_times_and_defaults() {
     assert_eq!(plan.sessions.len(), 3);
     assert!(plan.sessions[0].start_time.is_none());
     assert!(plan.sessions[0].school_hour_entry_id.is_some());
-    assert!(plan.sessions[1].start_time.is_some());
+    assert_eq!(plan.sessions[1].start_time, Some(time(8, 0, 0, 0)));
+    assert_eq!(plan.sessions[1].end_time, Some(time(16, 0, 0, 0)));
     assert!(plan.sessions[1].school_hour_entry_id.is_none());
     assert!(plan.sessions[2].is_cancelled);
     assert_eq!(plan.subject_courses.len(), 2);
@@ -76,7 +77,10 @@ fn captured_fixtures_deserialize_with_typed_dates_times_and_defaults() {
     assert_eq!(employees.len(), 2);
     assert_eq!(rooms.len(), 1);
     assert_eq!(hours.len(), 2);
-    assert!(hours.iter().all(|entry| entry.start_time.hour() < 24));
+    assert_eq!(
+        (hours[0].start_time, hours[0].end_time),
+        (time(13, 30, 0, 0), time(14, 15, 0, 0))
+    );
 
     let claims: AuthorizationClaims = serde_json::from_str(AUTHORIZATION_CLAIMS).expect("claims");
     assert_eq!(claims.school_code, "<school-code>");
@@ -98,6 +102,13 @@ fn volatile_fields_default_but_required_session_identity_is_enforced() {
     assert!(session.teacher_ids.is_empty());
     assert!(!session.is_cancelled);
     assert_eq!(session.start_time, None);
+
+    // A full `HH:MM:SS` time is accepted as well as the observed `HH:MM`.
+    let plan: SessionPlan = serde_json::from_str(
+        r#"{"sessions":[{"sessionId":"session-1","date":"2026-11-16","startTime":"08:15:30"}]}"#,
+    )
+    .expect("seconds-precision time");
+    assert_eq!(plan.sessions[0].start_time, Some(time(8, 15, 30, 0)));
 
     let error = serde_json::from_str::<SessionPlan>(r#"{"sessions":[{"date":"2026-11-16"}]}"#)
         .expect_err("sessionId is required");

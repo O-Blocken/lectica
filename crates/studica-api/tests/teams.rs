@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use studica_api::NetworkErrorKind;
 use studica_api::models::teams::analytics::{
     ANALYTICS_ACTION_GET, AnalyticsRequest, AnalyticsResponse,
 };
@@ -93,7 +94,7 @@ async fn device_code_start_returns_the_challenge() {
             "user_code": "ABC123",
             "verification_uri": "https://login.microsoft.com/device",
             "expires_in": 900,
-            "interval": 5,
+            "interval": 7,
             "message": "enter the code"
         })))
         .mount(&server)
@@ -103,8 +104,27 @@ async fn device_code_start_returns_the_challenge() {
     assert_eq!(code.user_code, "ABC123");
     assert_eq!(code.verification_uri, "https://login.microsoft.com/device");
     assert_eq!(code.expires_in, Duration::from_secs(900));
-    assert_eq!(code.interval, Duration::from_secs(5));
+    assert_eq!(code.interval, Duration::from_secs(7));
     assert!(!format!("{code:?}").contains("SENTINEL-DEVICE-CODE"));
+}
+
+#[tokio::test]
+async fn device_code_without_an_interval_polls_every_five_seconds() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/organizations/oauth2/v2.0/devicecode"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "device_code": "SENTINEL-DEVICE-CODE",
+            "user_code": "ABC123",
+            "verification_uri": "https://login.microsoft.com/device",
+            "expires_in": 900,
+            "interval": 0
+        })))
+        .mount(&server)
+        .await;
+    let client = TeamsAuthClient::new(auth_config(&server)).expect("auth client");
+    let code = client.start_device_code().await.expect("device code");
+    assert_eq!(code.interval, Duration::from_secs(5));
 }
 
 #[tokio::test]
@@ -124,9 +144,11 @@ async fn poll_reports_pending_states_and_completes() {
     let client = TeamsAuthClient::new(auth_config(&server)).expect("auth client");
     let code = client.start_device_code().await.expect("device code");
 
-    // authorization_pending keeps the caller polling at the given interval.
+    // authorization_pending keeps the caller polling at the given interval. The mock only
+    // matches when the poll form carries the device code from the challenge.
     Mock::given(method("POST"))
         .and(path("/organizations/oauth2/v2.0/token"))
+        .and(body_string_contains("device_code=SENTINEL-DEVICE-CODE"))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
             "error": "authorization_pending"
         })))
@@ -308,6 +330,33 @@ async fn function_key_is_discovered_from_the_bundle() {
             .expect("key");
     assert_eq!(key.expose(), "0123456789abcdef0123456789AB");
     assert!(!format!("{key:?}").contains("0123456789abcdef0123456789AB"));
+}
+
+#[tokio::test]
+async fn function_key_discovery_accepts_a_page_and_bundle_at_their_size_limits() {
+    // `index.html` may be up to 2 MiB and the bundle up to 16 MiB; both are padded to exactly
+    // their caps with the interesting part at the very end.
+    let server = MockServer::start().await;
+    let mut page = vec![b' '; 2 * 1024 * 1024 - INDEX_HTML.len()];
+    page.extend_from_slice(INDEX_HTML.as_bytes());
+    let mut bundle = vec![b' '; 16 * 1024 * 1024 - BUNDLE_JS.len()];
+    bundle.extend_from_slice(BUNDLE_JS.as_bytes());
+    Mock::given(method("GET"))
+        .and(path("/index.html"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(page, "text/html"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/main.db5b86ee53be1cdbd897.bundle.js"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(bundle, "text/javascript"))
+        .mount(&server)
+        .await;
+    let client = reqwest::Client::new();
+    let key =
+        studica_api::teams::function_key::discover(&client, &server.uri().parse().expect("url"))
+            .await
+            .expect("key within the size limits");
+    assert_eq!(key.expose(), "0123456789abcdef0123456789AB");
 }
 
 #[tokio::test]
@@ -742,4 +791,134 @@ async fn status_mapping_is_typed() {
     let client = teams_client(&server).await;
     let error = client.calendars(&body).await.expect_err("schema changed");
     assert!(matches!(error, TeamsError::SchemaChanged { .. }));
+}
+
+fn calendars_request() -> studica_api::models::teams::homework::CalendarsRequest<'static> {
+    studica_api::models::teams::homework::CalendarsRequest {
+        request_type: studica_api::models::teams::homework::REQUEST_TYPE_LESSONS_BY_PAGING,
+        memberinfo: studica_api::models::teams::homework::MemberInfo { id: "student-1" },
+        class_ids: &[],
+        start_date_time: "2026-12-07T00:00:00Z",
+        end_date_time: "2026-12-13T23:59:59Z",
+        preferences_start_date: "2026-12-01T00:00:00.000Z",
+        preferences_end_date: "2026-12-31T00:00:00.000Z",
+        is_event_count_enabled: true,
+    }
+}
+
+#[tokio::test]
+async fn a_response_at_the_size_limit_decodes_and_requests_carry_the_default_user_agent() {
+    let server = MockServer::start().await;
+    let mut body = CALENDARS.as_bytes().to_vec();
+    body.resize(8 * 1024 * 1024, b' ');
+    Mock::given(method("POST"))
+        .and(path("/api/CalandersFunction"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+        .mount(&server)
+        .await;
+    let client = teams_client(&server).await;
+    let expected: CalendarsResponse = serde_json::from_str(CALENDARS).expect("calendars fixture");
+    let response = client
+        .calendars(&calendars_request())
+        .await
+        .expect("a padded response at the limit is accepted");
+    assert_eq!(response, expected);
+
+    let requests = server.received_requests().await.expect("captured requests");
+    let api_request = requests
+        .iter()
+        .find(|request| request.url.path() == "/api/CalandersFunction")
+        .expect("calendars request");
+    let agent = api_request
+        .headers
+        .get("user-agent")
+        .and_then(|value| value.to_str().ok())
+        .expect("user agent");
+    assert!(
+        agent.starts_with("Lectica/"),
+        "unexpected user agent: {agent}"
+    );
+    assert!(agent.contains("(+https://github.com/O-Blocken/lectica)"));
+}
+
+/// Accepts one connection on a loopback port, reads the request head and hangs up without
+/// answering, so the client sees a connected request that failed (not a connect failure).
+fn serve_and_hang_up() -> std::net::SocketAddr {
+    use std::io::Read as _;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("loopback address");
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut request = Vec::new();
+        let mut buffer = [0_u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
+    });
+    address
+}
+
+#[tokio::test]
+async fn a_dropped_device_code_connection_is_a_request_failure() {
+    let address = serve_and_hang_up();
+    let config = TeamsAuthConfig::production()
+        .expect("production auth config")
+        .with_endpoints(
+            format!("http://{address}/devicecode")
+                .parse()
+                .expect("device code url"),
+            format!("http://{address}/token")
+                .parse()
+                .expect("token url"),
+        );
+    let client = TeamsAuthClient::new(config).expect("auth client");
+    let error = client
+        .start_device_code()
+        .await
+        .expect_err("a dropped connection fails");
+    assert!(
+        matches!(
+            error,
+            TeamsError::Network {
+                kind: NetworkErrorKind::Request,
+                ..
+            }
+        ),
+        "got {error:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_dropped_api_connection_is_a_request_failure() {
+    let server = MockServer::start().await;
+    mock_function_key(&server).await;
+    let address = serve_and_hang_up();
+    let client = TeamsClient::new(
+        TeamsClientConfig::build(&format!("http://{address}"), &server.uri())
+            .expect("client config")
+            .with_school_code("school-code"),
+        Session::with_bearer("test-access-token"),
+    )
+    .expect("client");
+    let error = client
+        .calendars(&calendars_request())
+        .await
+        .expect_err("a dropped connection fails");
+    assert!(
+        matches!(
+            error,
+            TeamsError::Network {
+                kind: NetworkErrorKind::Request,
+                ..
+            }
+        ),
+        "got {error:?}"
+    );
 }

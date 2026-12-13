@@ -174,6 +174,16 @@ mod tests {
     }
 
     #[test]
+    fn decode_error_keeps_the_failure_position() {
+        let err = serde_json::from_str::<serde_json::Value>("{\n  \"a\": x}")
+            .expect_err("bare identifier is not JSON");
+        let decoded = DecodeError::from_json(&err);
+        assert_eq!(decoded.class(), "syntax");
+        assert_eq!((decoded.line(), decoded.column()), (2, 8));
+        assert_eq!(decoded.to_string(), "syntax error at line 2 column 8");
+    }
+
+    #[test]
     fn network_error_kind_displays_name() {
         assert_eq!(NetworkErrorKind::Timeout.to_string(), "timeout");
         assert_eq!(NetworkErrorKind::Other.to_string(), "other");
