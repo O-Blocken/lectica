@@ -11,3 +11,11 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 
 [profile.ci]
 fail-fast = false
+
+# The two UI tests that lay the whole app out at every text size and in every
+# language take close to two minutes in a debug build on a loaded machine (they
+# were killed at 120 s in mutation-testing runs on a shared server). Give them
+# five minutes; everything else keeps the two-minute limit.
+[[profile.default.overrides]]
+filter = 'test(=ui::a11y_tests::the_os_text_size_zooms_the_layout_and_nothing_is_cut) | test(=ui::language_tests::no_language_cuts_text)'
+slow-timeout = { period = "60s", terminate-after = 5 }
