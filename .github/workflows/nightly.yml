@@ -1,0 +1,245 @@
+# Nightly builds: every push to `nightly` builds every target the self-hosted Linux runner
+# can produce and publishes them as one GitHub pre-release (`nightly-YYYYMMDD-<sha>`).
+#
+# Runs on the repository's disposable self-hosted runner pool (label `ci-lectica-x64`):
+# each job gets a fresh x86_64 Linux VM with Docker and Nix that is thrown away afterwards,
+# so nothing is cached between jobs. Only pushes trigger it (no pull requests), so it never
+# runs code from forks. See docs/RELEASING.md, "Nightly builds".
+name: nightly
+
+on:
+  push:
+    branches: [nightly]
+  workflow_dispatch:
+
+# A newer push to `nightly` supersedes a build still in progress.
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+# Builds only read the repository; the release job alone asks for write access.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Every VM starts empty, so incremental compilation only costs time.
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
+    timeout-minutes: 110
+    # Ubuntu 24.04 sets the AppImage's glibc floor (docs/RELEASING.md, Linux AppImage).
+    container: ubuntu:24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-gnu
+            runtime_sha256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          - arch: aarch64
+            target: aarch64-unknown-linux-gnu
+            runtime_sha256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      APPIMAGETOOL_VERSION: "1.9.1"
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      RUNTIME_VERSION: "20251108"
+      # No FUSE in the container: appimagetool (itself an AppImage) unpacks and runs.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git \
+            python3 file desktop-file-utils appstream
+          if [ "${{ matrix.arch }}" = aarch64 ]; then
+            apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu \
+              g++-aarch64-linux-gnu libc6-dev-arm64-cross
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Reads rust-toolchain.toml.
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+
+      - name: Fetch appimagetool and the AppImage runtime
+        run: |
+          tools="$RUNNER_TEMP/appimage"
+          mkdir -p "$tools"
+          curl -sSfL -o "$tools/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage"
+          curl -sSfL -o "$tools/runtime" \
+            "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-${{ matrix.arch }}"
+          echo "$APPIMAGETOOL_SHA256  $tools/appimagetool" | sha256sum -c -
+          echo "${{ matrix.runtime_sha256 }}  $tools/runtime" | sha256sum -c -
+          chmod +x "$tools/appimagetool"
+          # package.py runs `$APPIMAGETOOL`; this wrapper hands it the pinned runtime for
+          # the target architecture instead of letting it download one.
+          printf '#!/bin/sh\nexec "%s" --runtime-file "%s" "$@"\n' \
+            "$tools/appimagetool" "$tools/runtime" > "$tools/appimagetool-pinned"
+          chmod +x "$tools/appimagetool-pinned"
+          echo "APPIMAGETOOL=$tools/appimagetool-pinned" >> "$GITHUB_ENV"
+
+      - name: Configure the aarch64 cross build
+        if: matrix.arch == 'aarch64'
+        run: |
+          {
+            echo "CARGO_BUILD_TARGET=aarch64-unknown-linux-gnu"
+            echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc"
+            echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc"
+            echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++"
+            echo "AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the AppImage
+        run: |
+          desktop-file-validate packaging/linux/dk.lectica.app.desktop
+          appstreamcli validate --no-net packaging/linux/dk.lectica.app.metainfo.xml
+          python3 packaging/linux/package.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    name: windows-x86_64
+    runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Cross-compiled with MinGW-w64 and packaged with NSIS from `nix develop .#windows`.
+      - name: Build and package
+        run: |
+          nix develop .#windows -c bash -euo pipefail -c '
+            cargo build --locked -p lectica --release --features rune/tooling \
+              --target x86_64-pc-windows-gnu
+            python3 packaging/windows/package.py \
+              --exe target/x86_64-pc-windows-gnu/release/lectica.exe
+          '
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64
+          path: |
+            dist/*-setup.exe
+            dist/*-portable.zip
+          if-no-files-found: error
+
+  android:
+    name: android-${{ matrix.abi }}
+    runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # With the ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD
+      # (optional ANDROID_KEY_PASSWORD) secrets set, the APK is signed with that key, so
+      # each nightly installs over the last. Without them it gets a key made for this run
+      # only, and every nightly has to be uninstalled before the next one installs.
+      - name: Build the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          LECTICA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LECTICA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LECTICA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export LECTICA_KEYSTORE="$RUNNER_TEMP/release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$LECTICA_KEYSTORE"
+            [ -n "$LECTICA_KEY_PASSWORD" ] || unset LECTICA_KEY_PASSWORD
+            nix develop .#android -c bash scripts/android.sh release --abi ${{ matrix.abi }}
+            rm -f "$LECTICA_KEYSTORE"
+          else
+            echo "::warning::No Android signing secrets: signing with a key made for this run only."
+            export LECTICA_DEBUG_KEYSTORE="$RUNNER_TEMP/throwaway.keystore"
+            nix develop .#android -c bash scripts/android.sh build --release --abi ${{ matrix.abi }}
+          fi
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          mkdir -p dist
+          cp "target/android/${{ matrix.abi }}/release/lectica-${{ matrix.abi }}.apk" \
+            "dist/lectica-$version-android-${{ matrix.abi }}.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-${{ matrix.abi }}
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    needs: [linux, windows, android]
+    # Publish whatever built: one broken target should not hold back the others. The
+    # release notes name the targets that failed.
+    if: ${{ !cancelled() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success') }}
+    runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Older nightly pre-releases (and their tags) beyond this many are deleted.
+      KEEP_NIGHTLIES: "14"
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the pre-release
+        env:
+          LINUX_RESULT: ${{ needs.linux.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+        run: |
+          nix shell nixpkgs#gh -c bash -euo pipefail -c '
+            short=${GITHUB_SHA:0:7}
+            day=$(date -u +%Y-%m-%d)
+            tag="nightly-$(date -u +%Y%m%d)-$short"
+            cd dist
+            sha256sum -- * > SHA256SUMS.txt
+            {
+              echo "Automated nightly build of \`nightly\` at $GITHUB_SHA."
+              echo
+              echo "Unsigned and untested: expect bugs. Windows SmartScreen warns on first run"
+              echo "(More info, then Run anyway). The Linux AppImages need glibc 2.39 or newer"
+              echo "(Ubuntu 24.04 or later)."
+              failed=""
+              [ "$LINUX_RESULT" = success ] || failed="$failed Linux"
+              [ "$WINDOWS_RESULT" = success ] || failed="$failed Windows"
+              [ "$ANDROID_RESULT" = success ] || failed="$failed Android"
+              if [ -n "$failed" ]; then
+                echo
+                echo "**Missing from this build (it failed):**$failed. See the workflow run:"
+                echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              fi
+            } > "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" -- * \
+              --target "$GITHUB_SHA" \
+              --title "Nightly $day ($short)" \
+              --notes-file "$RUNNER_TEMP/notes.md" \
+              --prerelease --latest=false
+            gh release list --limit 200 --json tagName,isPrerelease,createdAt \
+              --jq "[.[] | select(.isPrerelease and (.tagName | startswith(\"nightly-\")))]
+                    | sort_by(.createdAt) | reverse | .[$KEEP_NIGHTLIES:] | .[].tagName" \
+              | while read -r old; do
+                  gh release delete "$old" --cleanup-tag --yes
+                done
+          '

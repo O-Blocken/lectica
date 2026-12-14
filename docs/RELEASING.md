@@ -9,10 +9,9 @@ for the Linux release. Repository rules in
 
 - [ ] Decide the version number (SemVer; the workspace version is `[workspace.package]`
       in the root `Cargo.toml`).
-- [ ] Decide about CI: GitHub Actions are intentionally absent from the repository so
-      far. If CI is enabled for this release, commit the workflow under
-      `.github/workflows/` first and make it run the same gates as below; otherwise run
-      every gate locally.
+- [ ] Decide about CI: the only workflow is the nightly build (see
+      [Nightly builds](#nightly-builds)), which packages but runs no gates. Run every
+      gate below locally.
 - [ ] Decide about code signing (see "Signing and SmartScreen" below). Unsigned is
       acceptable for a first release, with the SmartScreen caveat stated in the release
       notes.
@@ -301,3 +300,44 @@ expected and should be mentioned in the release notes. To sign later (owner call
    re-run the installer build).
 3. Verify with `signtool verify /pa` on both artifacts, and check the signature tab in
    Explorer.
+
+## Nightly builds
+
+`.github/workflows/nightly.yml` runs on every push to the `nightly` branch (and from the
+Actions tab, *Run workflow*). It builds everything an x86_64 Linux machine can produce
+and publishes it as a GitHub pre-release tagged `nightly-YYYYMMDD-<short sha>`, with
+`SHA256SUMS.txt`; it keeps the newest 14 nightly pre-releases and deletes older ones with
+their tags. A newer push cancels a build in progress.
+
+| Job | Artifact | How |
+| --- | --- | --- |
+| `linux-x86_64`, `linux-aarch64` | `lectica-<version>-linux-<arch>.AppImage` | `packaging/linux/package.py` in an `ubuntu:24.04` container (glibc 2.39 floor); aarch64 is cross-compiled with Ubuntu's `gcc-aarch64-linux-gnu`. appimagetool 1.9.1 and type2-runtime 20251108 are downloaded and checked against pinned SHA-256 hashes |
+| `windows-x86_64` | `-setup.exe`, `-portable.zip` | `cargo build --target x86_64-pc-windows-gnu` and `packaging/windows/package.py` inside `nix develop .#windows` (MinGW-w64, NSIS) |
+| `android-arm64-v8a`, `android-x86_64` | `lectica-<version>-android-<abi>.apk` | `scripts/android.sh` inside `nix develop .#android` |
+
+macOS is not built: it needs Apple hardware.
+
+If a target fails, the others are still published and the release notes name the
+missing ones. Nightlies are unsigned on Windows and untested; they are not releases.
+
+### Runner
+
+The jobs run on a self-hosted pool of disposable single-job KVM VMs labelled
+`self-hosted`, `Linux`, `X64` and `ci-lectica-x64`. Each job boots a fresh VM with Docker
+and Nix, so nothing (Cargo, Nix store, Android SDK) is cached between jobs, and every job
+downloads and compiles from scratch. Because the repository is public, the pool admits
+it only while, in *Settings → Actions → General*, fork pull request workflows require
+approval for all external contributors and the default `GITHUB_TOKEN` permission is
+read-only. The release job asks for `contents: write` itself.
+
+### Android signing secrets
+
+So each nightly APK installs over the previous one, set these repository secrets
+(*Settings → Secrets and variables → Actions*) from a dedicated nightly keystore, made
+as in [Create the keystore](#create-the-keystore-once). Do not reuse the release key.
+
+- `ANDROID_KEYSTORE_BASE64`: the keystore file, `base64 -w0 nightly.jks`
+- `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, optionally `ANDROID_KEY_PASSWORD`
+
+Without them the APKs are signed with a key made for that run only, and a phone has to
+uninstall one nightly before it can install the next.

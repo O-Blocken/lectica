@@ -159,6 +159,34 @@
               RUST_BACKTRACE = "1";
             };
           };
+
+        # `nix develop .#windows`: cross-compiles the Windows exe from Linux
+        # (`cargo build -p lectica --release --target x86_64-pc-windows-gnu`) with MinGW-w64,
+        # and packages it with NSIS (`packaging/windows/package.py`). The nightly workflow
+        # builds the Windows release with it.
+        windows =
+          let
+            mingw = pkgs.pkgsCross.mingw-msvcrt-x86_64;
+            cc = mingw.stdenv.cc;
+          in
+          pkgs.mkShell {
+            name = "lectica-windows";
+            packages = [
+              ((toolchain pkgs).override { targets = [ "x86_64-pc-windows-gnu" ]; })
+              cc
+              pkgs.nsis
+              pkgs.python3
+            ];
+            env = {
+              CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "${cc}/bin/${cc.targetPrefix}cc";
+              CC_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}cc";
+              CXX_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}c++";
+              AR_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}ar";
+              # Rust's std links libpthread on windows-gnu.
+              CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-L native=${mingw.windows.pthreads}/lib";
+              RUST_BACKTRACE = "1";
+            };
+          };
       });
 
       packages = forAllSystems (

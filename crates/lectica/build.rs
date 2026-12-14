@@ -33,15 +33,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Embed the application icon (Explorer, taskbar, Alt+Tab) and the version resource into
 /// `Lectica.exe`. Only runs when the *target* is Windows and the host can run a resource
 /// compiler (MSVC: `rc.exe` from the Windows SDK, found through the SDK registry keys; GNU:
-/// `windres`). The icon is resource name ID 1, which `rune::set_app_icon_resource(1)` in
-/// `src/lib.rs` names so Rune's windows reuse the executable's icon.
+/// `windres`, also MinGW's prefixed `windres` when cross-compiling from Linux). The icon is
+/// resource name ID 1, which `rune::set_app_icon_resource(1)` in `src/lib.rs` names so
+/// Rune's windows reuse the executable's icon.
 fn embed_windows_resources() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=../../assets/icons/lectica.ico");
     if std::env::var_os("CARGO_CFG_TARGET_OS").as_deref() != Some(std::ffi::OsStr::new("windows")) {
         return Ok(());
     }
-    #[cfg(windows)]
-    {
+    // A Linux host has no `rc.exe`, but cross-compiling to `*-windows-gnu` can use MinGW's
+    // `x86_64-w64-mingw32-windres` (how the nightly workflow builds the Windows exe).
+    let gnu =
+        std::env::var_os("CARGO_CFG_TARGET_ENV").as_deref() == Some(std::ffi::OsStr::new("gnu"));
+    if cfg!(windows) || gnu {
         let manifest_dir = PathBuf::from(
             std::env::var_os("CARGO_MANIFEST_DIR").ok_or("CARGO_MANIFEST_DIR is unset")?,
         );

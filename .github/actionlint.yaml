@@ -1,0 +1,4 @@
+# Labels of the self-hosted runner pool the nightly workflow uses.
+self-hosted-runner:
+  labels:
+    - ci-lectica-x64

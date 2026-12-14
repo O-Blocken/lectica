@@ -6,6 +6,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Added
 
+- Nightly builds: every push to the `nightly` branch publishes a GitHub pre-release with Linux AppImages (x86_64, aarch64), the Windows installer and portable zip, and Android APKs (arm64-v8a, x86_64), built on the project's self-hosted runners. The Windows exe can now be cross-compiled from Linux (`nix develop .#windows`) with its icon and version resource.
 - A desktop **Use software rendering** switch under Settings → Graphics keeps the window on the CPU renderer instead of the graphics card, for machines whose GPU driver flickers, shows a blank window or crashes. It applies from the next start; `RUNE_CPU_FIRST` still overrides it for one run.
 - Desktop Calendar settings can now save open assignment and homework deadlines to a separate .ics file with events marked private. Export counts reflect the events written after duplicate lessons are removed.
 - Greenlandic (Kalaallisut) and Faroese interface languages, as machine-assisted drafts awaiting fluent-speaker review (like the other community translations).
