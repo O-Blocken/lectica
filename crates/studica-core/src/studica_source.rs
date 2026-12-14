@@ -633,21 +633,27 @@ fn map_exam(
                 })
                 .and_then(course_label)
         })
-        .unwrap_or_else(|| {
-            nonblank(Some(&exam.subject_id))
-                .unwrap_or(&exam.subject_course_id)
-                .to_owned()
-        });
+        // Subject IDs are opaque GUIDs, never names: an unresolved subject stays empty and the
+        // app shows its own label instead.
+        .unwrap_or_default();
+    // Like a lesson's rooms: an ID the room lookups cannot name is dropped, not shown.
     let room_label = |id: &String| {
         lookups
             .rooms
             .get(id)
             .and_then(|room| nonblank(Some(room)))
-            .unwrap_or(id)
-            .to_owned()
+            .map(str::to_owned)
     };
-    let examination_rooms = exam.examination_room_ids.iter().map(room_label).collect();
-    let preparation_rooms = exam.preparation_room_ids.iter().map(room_label).collect();
+    let examination_rooms = exam
+        .examination_room_ids
+        .iter()
+        .filter_map(room_label)
+        .collect();
+    let preparation_rooms = exam
+        .preparation_room_ids
+        .iter()
+        .filter_map(room_label)
+        .collect();
     Some(Exam {
         id: ExamId(exam.exam_team_id.clone()),
         subject,
