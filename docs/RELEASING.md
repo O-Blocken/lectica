@@ -322,8 +322,9 @@ missing ones. Nightlies are unsigned on Windows and untested; they are not relea
 
 ### Runner
 
-The jobs run on a self-hosted pool of disposable single-job KVM VMs labelled
-`self-hosted`, `Linux`, `X64` and `ci-lectica-x64`. Each job boots a fresh VM with Docker
+The jobs run on self-hosted disposable single-job KVM VMs labelled `self-hosted`,
+`Linux`, `X64` and `ci-lectica-x64`. Three runners share the label, so three build jobs
+run at once and the rest queue. Each job boots a fresh VM (4 vCPUs, 8 GiB) with Docker
 and Nix, so nothing (Cargo, Nix store, Android SDK) is cached between jobs, and every job
 downloads and compiles from scratch. Because the repository is public, the pool admits
 it only while, in *Settings → Actions → General*, fork pull request workflows require
