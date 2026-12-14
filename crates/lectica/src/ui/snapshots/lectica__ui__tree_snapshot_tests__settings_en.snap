@@ -89,6 +89,9 @@ window
             button "Save .ics file" #settings/calendar-export
             label "Save unfinished assignments and homework due this week or in the next seven weeks to a separate .ics file. Includes class names, titles and homework text."
             button "Save deadlines" #settings/calendar-deadlines
+          heading "Graphics" level=2
+          group "Graphics" #settings/section/graphics
+            switch "Use software rendering" #settings/software-renderer [unchecked]
           heading "About" level=2
           group "About" #settings/section/about
             group #settings/version

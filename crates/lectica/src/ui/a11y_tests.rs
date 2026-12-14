@@ -484,6 +484,11 @@ fn settings_switches_have_names_descriptions_and_state() {
             "Start Lectica when I log in",
             false,
         ),
+        (
+            "settings/software-renderer",
+            "Use software rendering",
+            false,
+        ),
         ("settings/week-view", "Week view by default", true),
     ];
     for (key, label, on) in switches {
@@ -501,6 +506,7 @@ fn settings_switches_have_names_descriptions_and_state() {
         "language",
         "schedule",
         "session",
+        "graphics",
         "about",
     ] {
         let g = node(&t, &format!("settings/section/{section}"));
@@ -662,6 +668,9 @@ fn tab_order_in_the_other_views() {
                 "settings/week-view",
                 "settings/sign-out",
                 "settings/microsoft",
+                "settings/calendar-export",
+                "settings/calendar-deadlines",
+                "settings/software-renderer",
             ]
             .map(str::to_owned),
         )
@@ -1533,6 +1542,10 @@ fn danish_settings_and_dialog_names_are_localized() {
     assert_eq!(
         name(node(&t, "settings/start-with-os")),
         "Start Lectica, når jeg logger ind"
+    );
+    assert_eq!(
+        name(node(&t, "settings/software-renderer")),
+        "Brug softwarerendering"
     );
     assert_eq!(name(node(&t, "settings/sign-out")), "Log ud");
     // The language picker names each option in its own language.

@@ -587,6 +587,13 @@ fn settings_toggles_flip_the_state() {
     rt.click("settings/start-with-os");
     settle(&mut rt);
     assert!(rt.state.settings.start_with_os);
+    assert!(
+        !rt.state.settings.software_renderer,
+        "the GPU is the default"
+    );
+    rt.click("settings/software-renderer");
+    settle(&mut rt);
+    assert!(rt.state.settings.software_renderer);
     // The extra notifications: three start on, grade values start off.
     for key in [
         "settings/notify-deadlines",
@@ -607,6 +614,7 @@ fn settings_toggles_flip_the_state() {
     for key in [
         "settings/pause-notifications",
         "settings/start-with-os",
+        "settings/software-renderer",
         "settings/week-view",
         "settings/notify-deadlines",
         "settings/notify-grades",
