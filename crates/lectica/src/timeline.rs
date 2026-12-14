@@ -174,6 +174,17 @@ pub fn ltr(tr: &I18n, text: String) -> String {
     }
 }
 
+/// Someone else's text (a teacher's note) inside a sentence of the interface: in a right-to-left
+/// interface it goes in a first-strong isolate (U+2068 … U+2069), so Danish keeps its own order
+/// and its full stop does not jump to the start; [`speakable`] drops the marks.
+pub fn isolate(tr: &I18n, text: &str) -> String {
+    if i18n::is_rtl(tr) {
+        format!("\u{2068}{text}\u{2069}")
+    } else {
+        text.to_owned()
+    }
+}
+
 /// `08:15–09:45`, prefixed with the short weekday (`Tue 08:15–09:45`) when the range falls on
 /// a different day than `other`: a cross-day shift must say which day it came from. The range
 /// is isolated left to right in right-to-left languages ([`ltr`]).
@@ -469,7 +480,7 @@ impl Marks {
 /// becomes a comma, so no punctuation symbol is read out by name.
 pub fn speakable(tr: &I18n, text: &str) -> String {
     let to = format!(" {} ", i18n::t(tr, k::SPEAKABLE_TO));
-    text.replace(['\u{2066}', '\u{2069}'], "")
+    text.replace(['\u{2066}', '\u{2068}', '\u{2069}'], "")
         .replace(" → ", &to)
         .replace(['→', '–'], &to)
         .replace(" · ", ", ")
@@ -527,6 +538,18 @@ mod tests {
         );
         // Screen readers get the plain words.
         assert!(!speakable(&ar, &ltr(&ar, "10:05–11:35".to_owned())).contains('\u{2066}'));
+    }
+
+    #[test]
+    fn other_peoples_text_keeps_its_own_direction_in_right_to_left_languages() {
+        let ar = i18n::translator();
+        ar.set_locale(ar.find_locale("ar").expect("ar locale"));
+        assert_eq!(isolate(&en(), "Husk kittel."), "Husk kittel.");
+        assert_eq!(isolate(&ar, "Husk kittel."), "\u{2068}Husk kittel.\u{2069}");
+        assert_eq!(
+            speakable(&ar, &isolate(&ar, "Husk kittel.")),
+            "Husk kittel."
+        );
     }
 
     fn lesson(id: &str, start: DateTime, end: DateTime) -> Lesson {

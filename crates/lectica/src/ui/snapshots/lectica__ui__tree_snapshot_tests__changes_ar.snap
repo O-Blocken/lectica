@@ -37,7 +37,7 @@ window
                 label "الأربعاء \u{2066}12:10–13:40\u{2069} · B12 → C04"
             list-item
               button "Fysik B، تم تحديث الملاحظة، أهمية منخفضة. الأربعاء 12:10 إلى 13:40, Forsøg: pendul. Husk kittel. ر\u{64f}صد اليوم 08:02" #change/1
-                label "الأربعاء \u{2066}12:10–13:40\u{2069} · “Forsøg: pendul. Husk kittel.”"
+                label "الأربعاء \u{2066}12:10–13:40\u{2069} · \u{2068}“Forsøg: pendul. Husk kittel.”\u{2069}"
           heading "أمس" #changes/day/2026-12-08 level=2
           list
             list-item
@@ -48,7 +48,7 @@ window
                 label "الخميس \u{2066}13:55–15:25\u{2069} · 214"
             list-item
               button "Matematik A، تم تحديث الملاحظة، أهمية منخفضة. الأربعاء 10:05 إلى 11:35, Opgave 4.12 إلى 4.18. Medbring lommeregner. ر\u{64f}صد أمس 16:47" #change/4
-                label "الأربعاء \u{2066}10:05–11:35\u{2069} · “Opgave 4.12–4.18. Medbring lommeregner.”"
+                label "الأربعاء \u{2066}10:05–11:35\u{2069} · \u{2068}“Opgave 4.12–4.18. Medbring lommeregner.”\u{2069}"
           heading "الاثنين، 7 ديسمبر" #changes/day/2026-12-07 level=2
           list
             list-item
@@ -59,5 +59,5 @@ window
                 label "الجمعة \u{2066}10:05–11:35\u{2069} · MNO → STU"
             list-item
               button "Dansk A، تم تحديث الملاحظة، أهمية منخفضة. الاثنين 08:15 إلى 09:45, Medbring novellen udskrevet. ر\u{64f}صد الاثنين 7 ديسمبر، 08:05" #change/7
-                label "الاثنين \u{2066}08:15–09:45\u{2069} · “Medbring novellen udskrevet.”"
+                label "الاثنين \u{2066}08:15–09:45\u{2069} · \u{2068}“Medbring novellen udskrevet.”\u{2069}"
   status [live-polite]

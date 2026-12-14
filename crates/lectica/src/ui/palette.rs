@@ -16,8 +16,8 @@ use crate::app::{App, Screen, is_palette_shortcut};
 use crate::i18n::{self, I18n, Key, k, p};
 use crate::palette::{Entry, Kind, option_key};
 use rune::{
-    AutoComplete, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, ScrollSpec, Tx, col, el,
-    row, text, text_input,
+    Align, AutoComplete, El, HasPopup, Key as RKey, KeyEvent, LiveRegion, Mods, ScrollSpec, Tx,
+    col, el, row, text, text_input,
 };
 
 /// Key of the dialog.
@@ -183,6 +183,7 @@ pub fn overlay(s: &App, t: &Theme, phone: bool, window_h: f32) -> Option<El> {
                 total,
                 &entries[index],
                 position == active,
+                phone,
             ));
         }
         list
@@ -280,7 +281,15 @@ pub fn overlay(s: &App, t: &Theme, phone: bool, window_h: f32) -> Option<El> {
 
 /// One result: a glyph, the title with its detail line, and the key cap or kind on the right.
 /// The row's accessible name carries all of it, so the visible pieces stay out of the tree.
-fn option(s: &App, t: &Theme, position: usize, total: usize, entry: &Entry, active: bool) -> El {
+fn option(
+    s: &App,
+    t: &Theme,
+    position: usize,
+    total: usize,
+    entry: &Entry,
+    active: bool,
+    phone: bool,
+) -> El {
     let tr: &I18n = s.tr();
     let kind = i18n::t(tr, kind_key(entry.kind));
     let label = if entry.detail.is_empty() {
@@ -359,15 +368,21 @@ fn option(s: &App, t: &Theme, position: usize, total: usize, entry: &Entry, acti
                 )),
         )
         .child(words);
-    if !entry.hint.is_empty() {
+    // Key caps are keyboard shortcuts: a phone has no keyboard to press them on.
+    if !entry.hint.is_empty() && !phone {
         item = item.child(row().a11y_hidden().child(keycap(t, &entry.hint)));
     }
+    // The kind wraps within its box and never pushes past the row's edge (Ukrainian
+    // "Домашнє завдання" is two words wider than the box).
     item.child(
         text(kind)
             .font(ty::xs(500.0))
             .color(t.text_secondary)
             .wrap()
-            .max_w(96.0)
+            .align(Align::End)
+            .max_w(if phone { 84.0 } else { 96.0 })
+            .min_w(0.0)
+            .shrink()
             .a11y_hidden(),
     )
 }

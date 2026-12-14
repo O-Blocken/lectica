@@ -10,7 +10,7 @@ use super::widgets::{Glyph, badge, eyebrow_at, glyph, icon_button, muted_badge, 
 use crate::app::App;
 use crate::i18n::{self, I18n, k};
 use crate::timeline::{self, Marks};
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{Direction, El, ScrollSpec, col, el, row, text};
 use studica_core::model::{Homework, Lesson};
 
 pub const PANEL_W: f32 = 380.0;
@@ -132,7 +132,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson, phone: bool) -> El {
             tr,
             t,
             &i18n::t(tr, k::LESSON_TIME),
-            timeline::clock_range(&lesson.time),
+            timeline::ltr(tr, timeline::clock_range(&lesson.time)),
             Glyph::Clock,
         ))
         .child(fact(
@@ -162,6 +162,7 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson, phone: bool) -> El {
         &i18n::t(tr, k::LESSON_NOTE),
         match &lesson.note {
             Some(n) => text(n.clone())
+                .dir(Direction::Auto)
                 .font(ty::base(400.0))
                 .color(t.text_primary)
                 .wrap(),
@@ -255,8 +256,10 @@ fn fact(tr: &I18n, t: &Theme, label: &str, value: String, g: Glyph) -> El {
         .center_y()
         .gap(space::S3)
         .child(
+            // At least 86 pt so the values line up, wider when a label needs it: one long word
+            // (Greenlandic "Ilinniartitsisoq") cannot wrap and would run into its value.
             row()
-                .w(86.0)
+                .min_w(86.0)
                 .center_y()
                 .gap(space::S2)
                 .child(glyph(g, 14.0, t.text_secondary))
@@ -266,7 +269,10 @@ fn fact(tr: &I18n, t: &Theme, label: &str, value: String, g: Glyph) -> El {
             text(value.clone())
                 .label(timeline::speakable(tr, &value))
                 .font(ty::base(500.0))
-                .color(t.text_primary),
+                .color(t.text_primary)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
         )
 }
 
@@ -321,6 +327,7 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
                         .gap(2.0)
                         .child(
                             text(h.text.clone())
+                                .dir(Direction::Auto)
                                 .a11y_hidden()
                                 .font(ty::base(400.0))
                                 .color(t.text_primary)

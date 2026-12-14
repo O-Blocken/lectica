@@ -12,7 +12,7 @@ use crate::i18n::{self, I18n, k, p};
 use crate::timeline::{self, Marks, Placed};
 use jiff::civil::Date;
 use rune::tok::TextStyle;
-use rune::{Color, El, ScrollSpec, col, el, row, text};
+use rune::{Color, Direction, El, ScrollSpec, col, el, row, text};
 use studica_core::model::Lesson;
 
 /// The time axis never gets tighter than this many points per hour (a short window scrolls),
@@ -936,6 +936,8 @@ fn lesson_block(
         if let Some(note) = lesson.note.as_ref().filter(|_| height >= 64.0) {
             let mut note_row = row().center_y().gap(space::S2).child(
                 text(note.clone())
+                    // A teacher's note keeps its own direction (DESIGN §2a): Danish in Arabic stays LTR.
+                    .dir(Direction::Auto)
                     .font(m.note())
                     .color(t.text_primary.mix(t.text_secondary, 0.35))
                     .max_lines(if height >= 160.0 { 4 } else { 2 })
@@ -1028,6 +1030,8 @@ fn lesson_block(
             if lines > 0 {
                 content = content.child(
                     text(note.clone())
+                        // A teacher's note keeps its own direction (DESIGN §2a): Danish in Arabic stays LTR.
+                        .dir(Direction::Auto)
                         .font(m.note())
                         .color(t.text_primary.mix(t.text_secondary, 0.35))
                         .max_lines(lines)

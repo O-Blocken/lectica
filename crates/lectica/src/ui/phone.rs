@@ -140,7 +140,10 @@ fn tab_shell(t: &Theme, key: String, label: String, name: String, active: bool, 
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .center()
+        // Pinned to the top rather than centred: a two-line name must not lift its icon out of
+        // line with the other tabs.
+        .items_center()
+        .pt(7.0)
         .gap(3.0)
         .radius(radius::MD)
         .press_fill(t.bg_elevated)
@@ -737,6 +740,7 @@ fn lesson_row(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks) -> El {
     if let Some(note) = &lesson.note {
         content = content.child(
             text(note.clone())
+                .dir(Direction::Auto)
                 .font(ty::sized(14.0, 400.0))
                 .color(t.text_primary.mix(t.text_secondary, 0.35))
                 .max_lines(3)
