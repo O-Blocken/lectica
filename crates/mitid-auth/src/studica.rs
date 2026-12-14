@@ -12,7 +12,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    api::{self, RiskData},
+    api::{self, AppSwitchLink, RiskData},
     broker::BrokerParameters,
     error::{MitIdError, SchemaError},
     flow::{AppChallenge, MitIdClient, PollOutcome, RejectionKind, ServiceProvider},
@@ -164,6 +164,11 @@ impl<T: HttpTransport> StudicaLogin<T> {
 
     pub fn service_provider(&self) -> Option<&ServiceProvider> {
         self.client.as_ref().and_then(MitIdClient::service_provider)
+    }
+
+    /// The app-switch link for the app request in progress, if MitID sent a ticket for it.
+    pub fn app_switch(&self) -> Option<&AppSwitchLink> {
+        self.client.as_ref().and_then(MitIdClient::app_switch)
     }
 
     pub async fn submit_username(&mut self, username: &str) -> Result<AppChallenge, MitIdError> {

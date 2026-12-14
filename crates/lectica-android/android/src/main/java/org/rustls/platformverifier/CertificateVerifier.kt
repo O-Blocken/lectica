@@ -328,10 +328,23 @@ internal object CertificateVerifier {
             val validator = CertPathValidator.getInstance("PKIX")
             val revocationChecker = validator.revocationChecker as PKIXRevocationChecker
 
-            revocationChecker.options = EnumSet.of(
-                PKIXRevocationChecker.Option.SOFT_FAIL,
-                PKIXRevocationChecker.Option.ONLY_END_ENTITY,
-            )
+            // Lectica patch (see README.md): without a stapled OCSP response, check the CRL first.
+            // A certificate without an OCSP responder (every Let's Encrypt certificate since 2025)
+            // fails the OCSP check with a hard error, and Android rethrows that error whenever the
+            // CRL fallback cannot be fetched either. With the CRL first, the error rethrown in that
+            // case is the CRL's UNDETERMINED_REVOCATION_STATUS, which is a soft failure below.
+            revocationChecker.options = if (ocspResponse == null) {
+                EnumSet.of(
+                    PKIXRevocationChecker.Option.SOFT_FAIL,
+                    PKIXRevocationChecker.Option.ONLY_END_ENTITY,
+                    PKIXRevocationChecker.Option.PREFER_CRLS,
+                )
+            } else {
+                EnumSet.of(
+                    PKIXRevocationChecker.Option.SOFT_FAIL,
+                    PKIXRevocationChecker.Option.ONLY_END_ENTITY,
+                )
+            }
 
             // Use the OCSP data `rustls` provided, if present.
             // Its expected that the server only sends revocation data for its own leaf certificate.

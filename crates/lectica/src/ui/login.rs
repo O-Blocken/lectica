@@ -363,13 +363,15 @@ fn waiting_card(
 }
 
 /// Android: the MitID app is on this same phone, so one tap switches to it (or to its store
-/// page when it is missing). On a desktop the app is on another device and there is no button.
+/// page when it is missing). It opens MitID's app-switch link when the request has one, which
+/// tells the app the sign-in is on this device so it skips the QR scan. On a desktop the app is
+/// on another device and there is no button.
 fn open_mitid_button(t: &Theme, m: &Metrics) -> Option<El> {
     #[cfg(target_os = "android")]
     {
         Some(
-            primary(t, m, "login/open-mitid", strings::OPEN_MITID_APP).on_press(|_: &mut App| {
-                crate::android::open_mitid_app();
+            primary(t, m, "login/open-mitid", strings::OPEN_MITID_APP).on_press(|app: &mut App| {
+                crate::android::open_mitid_app(app.login.app_switch.as_ref());
             }),
         )
     }
@@ -490,6 +492,7 @@ fn qr_card(l: &Login, t: &Theme, m: &Metrics) -> El {
             col()
                 .gap(space::S4)
                 .child(waiting(t, m, strings::QR_STATUS, Align::Start))
+                .children(open_mitid_button(t, m).map(|button| button.self_start()))
                 .child(cancel_button(t, m).self_start()),
         );
     card(t, m, strings::QR_TITLE, m.wide_w).child(

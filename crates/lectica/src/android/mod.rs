@@ -143,14 +143,19 @@ pub(crate) enum MitIdLaunch {
 }
 
 /// Opens the MitID app on this phone, where a pending sign-in request waits, or its store page
-/// when it is not installed.
-pub(crate) fn open_mitid_app() -> MitIdLaunch {
+/// when it is not installed. With an app-switch link the app opens on that request and skips its
+/// QR scan; the link carries a session ticket and is never logged.
+pub(crate) fn open_mitid_app(app_switch: Option<&mitid_auth::AppSwitchLink>) -> MitIdLaunch {
     let code = with_platform(|env, context, platform| {
+        let link = match app_switch {
+            Some(link) => env.new_string(link.url().as_str())?.into(),
+            None => JObject::null(),
+        };
         env.call_static_method(
             platform,
             jni_str!("openMitIdApp"),
-            jni_sig!("(Landroid/content/Context;)I"),
-            &[JValue::Object(context)],
+            jni_sig!("(Landroid/content/Context;Ljava/lang/String;)I"),
+            &[JValue::Object(context), JValue::Object(&link)],
         )?
         .i()
     });
@@ -159,7 +164,7 @@ pub(crate) fn open_mitid_app() -> MitIdLaunch {
         Some(1) => MitIdLaunch::Store,
         _ => MitIdLaunch::Failed,
     };
-    tracing::info!(?launch, "open MitID app");
+    tracing::info!(?launch, app_switch = app_switch.is_some(), "open MitID app");
     launch
 }
 

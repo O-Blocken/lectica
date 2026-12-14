@@ -33,6 +33,12 @@ const REDIRECT_URI: &str = "https://app.studica.dk/";
 const STUDICA_BASE_URL: &str = "https://app.studica.dk/";
 const ACCESS_TOKEN_REFRESH_SKEW: Duration = Duration::from_secs(60);
 const LOGIN_OVERALL_DEADLINE: Duration = Duration::from_secs(10 * 60);
+/// After MitID the tokens are saved, and the Studica bootstrap that follows is retried on
+/// transient failures for about two minutes. A phone cuts the network of an app in the
+/// background or behind the lock screen, which is often where Lectica is when the approval
+/// arrives; failing then would throw away a completed MitID sign-in.
+const PREPARE_RETRY_DELAY: Duration = Duration::from_secs(2);
+const PREPARE_RETRIES: u32 = 60;
 const SIGNED_OUT_MARKER_CONTENTS: &[u8] = b"signed-out\n";
 
 #[derive(Clone)]
@@ -970,7 +976,25 @@ where
     };
     control.install_tokens(tokens).await?;
     tracing::debug!("oauth authorization code exchanged; refresh token persisted");
-    Ok(control.prepare().await?)
+    // Not raced against cancel: the session is persisted, so a late cancel must not strand it.
+    Ok(prepare_with_retry(&control).await?)
+}
+
+/// [`RealControl::prepare`], retried while it fails transiently (see [`PREPARE_RETRIES`]).
+async fn prepare_with_retry(control: &RealControl) -> Result<Prepare, RealError> {
+    let mut retries = 0;
+    loop {
+        match control.prepare().await {
+            Err(error)
+                if error.source_error() == SourceError::Transient && retries < PREPARE_RETRIES =>
+            {
+                retries += 1;
+                tracing::debug!(retries, "studica bootstrap failed transiently; retrying");
+                tokio::time::sleep(PREPARE_RETRY_DELAY).await;
+            }
+            result => return result,
+        }
+    }
 }
 
 async fn wait_for_cancel(cancel: &mut mpsc::Receiver<u64>, attempt: u64) {
@@ -1007,6 +1031,12 @@ where
         random_source,
     )
     .await?;
+    // On a phone the MitID app is on this device: report an app-switch channel binding like
+    // MitID's web client does there, so the app opened by the app-switch link skips its QR scan.
+    #[cfg(target_os = "android")]
+    {
+        login = login.with_risk_data(mitid_auth::RiskData::app_switch());
+    }
     let challenge = login.submit_username(username).await?;
     emit_login(
         &events,
@@ -1017,6 +1047,7 @@ where
                 challenge,
                 update_count: 0,
                 repoll_after: Duration::ZERO,
+                app_switch: login.app_switch().cloned(),
             },
         },
     )

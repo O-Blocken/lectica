@@ -32,6 +32,11 @@ use crate::real::{
 const ACCESS_TOKEN_REFRESH_SKEW: Duration = Duration::from_secs(60);
 /// Overall deadline for a device-code sign-in (the code itself expires in 15 minutes).
 const SIGN_IN_DEADLINE: Duration = Duration::from_secs(15 * 60);
+/// First wait after a transient device-code poll failure; it doubles up to
+/// [`POLL_RETRY_MAX_DELAY`]. The user enters the code in a browser, and a phone cuts the network
+/// of Lectica in the background meanwhile, so the poll keeps trying until the code expires.
+const POLL_RETRY_DELAY: Duration = Duration::from_secs(2);
+const POLL_RETRY_MAX_DELAY: Duration = Duration::from_secs(10);
 
 /// UI-facing categories of a failed Microsoft sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -396,17 +401,43 @@ async fn drive_inner(
     {
         wake();
     }
+    let code_expires = Instant::now() + code.expires_in;
+    let mut retry_delay = POLL_RETRY_DELAY;
     loop {
-        match control.auth.poll(&code).await.map_err(sign_in_error)? {
-            DeviceCodePoll::Pending { retry_after } => {
+        match control.auth.poll(&code).await {
+            Ok(DeviceCodePoll::Pending { retry_after }) => {
+                retry_delay = POLL_RETRY_DELAY;
                 tokio::time::sleep(retry_after).await;
             }
-            DeviceCodePoll::Completed(tokens) => {
+            Ok(DeviceCodePoll::Completed(tokens)) => {
                 control.install_tokens(tokens).await?;
                 return Ok(());
             }
+            Err(error) if is_transient(&error) && Instant::now() < code_expires => {
+                tracing::debug!(
+                    ?retry_delay,
+                    "microsoft sign-in poll failed transiently; retrying"
+                );
+                tokio::time::sleep(retry_delay).await;
+                retry_delay = (retry_delay * 2).min(POLL_RETRY_MAX_DELAY);
+            }
+            Err(error) => return Err(sign_in_error(error)),
         }
     }
+}
+
+/// Failures a later poll can recover from: no network (as on a phone with Lectica in the
+/// background), throttling and server errors.
+fn is_transient(error: &TeamsError) -> bool {
+    matches!(
+        error,
+        TeamsError::Network { .. }
+            | TeamsError::RateLimited { .. }
+            | TeamsError::Http {
+                status: 500..=599,
+                ..
+            }
+    )
 }
 
 /// The wall-clock moment `offset` from now, in Danish local time.

@@ -2068,6 +2068,7 @@ mod tests {
                     challenge: mitid_auth::AppChallenge::OpenApp,
                     update_count: 0,
                     repoll_after: Duration::ZERO,
+                    app_switch: None,
                 },
             })
             .unwrap();
