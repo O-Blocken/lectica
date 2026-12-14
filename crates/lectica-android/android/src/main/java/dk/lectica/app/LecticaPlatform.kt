@@ -99,14 +99,22 @@ object LecticaPlatform {
     }
 
     /**
-     * Brings the MitID app to the front, where a pending sign-in request waits. When it is not
-     * installed, opens its store page instead (Play Store, or the web listing without one).
+     * Brings the MitID app to the front, where a pending sign-in request waits. With
+     * [appSwitchUrl] (MitID's `https://appswitch.mitid.dk/?ticket=...` link) the app opens on
+     * that request as a same-device sign-in and skips its QR scan. When the app is not installed,
+     * opens its store page instead (Play Store, or the web listing without one).
      */
     @JvmStatic
-    fun openMitIdApp(context: Context): Int {
+    fun openMitIdApp(context: Context, appSwitchUrl: String?): Int {
         val launcher = activity?.get()
         val from: Context = launcher ?: context
         val newTask = if (launcher == null) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+        if (appSwitchUrl != null) {
+            val appSwitch = Intent(Intent.ACTION_VIEW, Uri.parse(appSwitchUrl))
+                .setPackage(MITID_PACKAGE)
+                .addFlags(newTask)
+            if (start(from, appSwitch)) return MITID_OPENED
+        }
         context.packageManager.getLaunchIntentForPackage(MITID_PACKAGE)?.let { intent ->
             return if (start(from, intent.addFlags(newTask))) MITID_OPENED else MITID_FAILED
         }

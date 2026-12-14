@@ -15,7 +15,7 @@ use crate::real::SchoolChoice;
 use crate::ui::login::strings;
 use mitid_auth::flow::CodeAppChallenge;
 use mitid_auth::qr::QrFrames;
-use mitid_auth::{AppChallenge, MitIdError, PollOutcome};
+use mitid_auth::{AppChallenge, AppSwitchLink, MitIdError, PollOutcome};
 use rune::{Live, TextEdit, Tx, WakeKey};
 use std::time::Duration;
 
@@ -230,6 +230,9 @@ pub struct Login {
     pub error: Option<LoginError>,
     /// `Some` exactly while `step` is [`LoginStep::Challenge`].
     pub challenge: Option<AppChallenge>,
+    /// MitID's same-device link for the current app request: on Android the Open MitID app
+    /// button opens it, so the MitID app skips its QR scan. Redacted in `Debug`; never logged.
+    pub app_switch: Option<AppSwitchLink>,
     pub qr: QrPlayer,
     /// The scripted demo flow advances on its own; a demo control or a scene pins it.
     pub auto: bool,
@@ -260,6 +263,7 @@ impl Login {
             username: TextEdit::new(""),
             error: None,
             challenge: None,
+            app_switch: None,
             qr: QrPlayer::new(),
             auto: true,
             demo_controls: true,
@@ -338,6 +342,7 @@ impl Login {
     pub fn signing_in(&mut self) {
         self.error = None;
         self.challenge = None;
+        self.app_switch = None;
         self.schools.clear();
         self.step = LoginStep::SigningIn;
         self.auto = false;
@@ -347,6 +352,7 @@ impl Login {
     pub fn show_schools(&mut self, schools: Vec<SchoolChoice>) {
         self.error = None;
         self.challenge = None;
+        self.app_switch = None;
         self.schools = schools;
         self.step = LoginStep::School;
         self.auto = false;
@@ -357,6 +363,7 @@ impl Login {
     pub fn cancel(&mut self) {
         self.error = None;
         self.challenge = None;
+        self.app_switch = None;
         self.schools.clear();
         self.step = LoginStep::Username;
         self.entered = None;
@@ -375,6 +382,7 @@ impl Login {
 
     pub(crate) fn fail(&mut self, error: LoginError) {
         self.challenge = None;
+        self.app_switch = None;
         self.schools.clear();
         self.step = LoginStep::Username;
         self.error = Some(error);
@@ -392,6 +400,9 @@ impl Login {
                     (Some(AppChallenge::Qr(_)), AppChallenge::Qr(_))
                 ) && pending.update_count == self.update_count;
                 self.update_count = pending.update_count;
+                if pending.app_switch.is_some() {
+                    self.app_switch = pending.app_switch;
+                }
                 if !repoll {
                     self.set_challenge(pending.challenge);
                 }
@@ -734,6 +745,7 @@ mod tests {
             challenge,
             update_count,
             repoll_after: Duration::from_millis(500),
+            app_switch: None,
         })
     }
 
