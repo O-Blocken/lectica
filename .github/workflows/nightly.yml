@@ -119,6 +119,10 @@ jobs:
     runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
     timeout-minutes: 110
     steps:
+      # The guest's job service PATH leaves out the system profile, where nix is.
+      - name: Put nix on PATH
+        run: echo /run/current-system/sw/bin >> "$GITHUB_PATH"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Cross-compiled with MinGW-w64 and packaged with NSIS from `nix develop .#windows`.
@@ -148,6 +152,10 @@ jobs:
       matrix:
         abi: [arm64-v8a, x86_64]
     steps:
+      # The guest's job service PATH leaves out the system profile, where nix is.
+      - name: Put nix on PATH
+        run: echo /run/current-system/sw/bin >> "$GITHUB_PATH"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # With the ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD
@@ -198,6 +206,10 @@ jobs:
       # Older nightly pre-releases (and their tags) beyond this many are deleted.
       KEEP_NIGHTLIES: "14"
     steps:
+      # The guest's job service PATH leaves out the system profile, where nix is.
+      - name: Put nix on PATH
+        run: echo /run/current-system/sw/bin >> "$GITHUB_PATH"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
