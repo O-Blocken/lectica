@@ -23,8 +23,9 @@ use studica_core::model::{
     HomeworkId, LessonStatus, StatisticsUpdate, WorkUpdate,
 };
 use studica_core::{
-    Cache, DayRelation, PauseReason, PollMessage, PollOutcome, Poller, ScheduleEvent,
-    ScheduleSnapshot, ScheduleSource, SourceError,
+    Cache, DayRelation, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType,
+    PauseReason, PollMessage, PollOutcome, Poller, ScheduleEvent, ScheduleSnapshot, ScheduleSource,
+    SourceError, TimeRange,
 };
 use tokio::sync::mpsc;
 
@@ -279,6 +280,85 @@ fn next_wakeup_is_the_earliest_unannounced_stage_and_the_weekly_moment() {
         ),
         None
     );
+}
+
+#[test]
+fn next_wakeup_looks_strictly_past_now_and_picks_the_earliest_of_all_items() {
+    let deadlines_only = AlertOptions {
+        weekly: false,
+        ..AlertOptions::default()
+    };
+    // The later deadline is listed first; the earlier one's evening reminder still wins.
+    let open = [
+        assignment(
+            "later",
+            "2026-12-12T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        ),
+        assignment(
+            "sooner",
+            "2026-12-11T12:00:00",
+            AssignmentStatus::NotHandedIn,
+        ),
+    ];
+    let wake = |announced: &BTreeSet<String>, now: &str| {
+        alerts::next_wakeup(
+            &open[1..],
+            &[],
+            announced,
+            &none(),
+            deadlines_only,
+            datetime(now),
+        )
+    };
+    assert_eq!(
+        alerts::next_wakeup(
+            &open,
+            &[],
+            &none(),
+            &none(),
+            deadlines_only,
+            datetime("2026-12-09T10:00:00")
+        ),
+        Some(datetime("2026-12-10T18:00:00"))
+    );
+    // A stage due exactly now is not a future wakeup.
+    assert_eq!(
+        wake(&none(), "2026-12-10T18:00:00"),
+        Some(datetime("2026-12-11T09:00:00"))
+    );
+    // Only the evening stage announced: the soon stage is still ahead.
+    let evening: BTreeSet<String> =
+        alerts::plan_deadlines(&open[1..], &[], &none(), datetime("2026-12-10T18:00:00"))
+            .announce
+            .into_iter()
+            .collect();
+    assert_eq!(
+        wake(&evening, "2026-12-10T12:00:00"),
+        Some(datetime("2026-12-11T09:00:00"))
+    );
+}
+
+#[test]
+fn next_wakeup_at_the_weekly_moment_waits_for_the_next_sunday_unless_announced() {
+    let weekly_only = AlertOptions {
+        deadlines: false,
+        ..AlertOptions::default()
+    };
+    let wake = |announced: &BTreeSet<String>, now: &str| {
+        alerts::next_wakeup(&[], &[], &none(), announced, weekly_only, datetime(now))
+    };
+    // 2026-12-13 is a Sunday.
+    assert_eq!(
+        wake(&none(), "2026-12-13T19:00:00"),
+        Some(datetime("2026-12-20T19:00:00"))
+    );
+    assert_eq!(
+        wake(&none(), "2026-12-13T10:00:00"),
+        Some(datetime("2026-12-13T19:00:00"))
+    );
+    let announced: BTreeSet<String> = ["2026-12-14".to_owned()].into_iter().collect();
+    assert_eq!(wake(&announced, "2026-12-13T10:00:00"), None);
 }
 
 // --- grades --------------------------------------------------------------------------
@@ -557,6 +637,104 @@ fn the_weekly_preview_counts_changes_cancellations_deadlines_and_exams() {
             exams: 0,
         }
     );
+}
+
+#[test]
+fn a_cancelled_lesson_is_not_also_counted_as_a_change() {
+    let mut cancelled = lesson("c", "2026-12-15T08:00:00", "2026-12-15T09:00:00");
+    cancelled.status = LessonStatus::Cancelled;
+    let events = [
+        changed("r", "2026-12-16"),
+        changed("s", "2026-12-17"),
+        ScheduleEvent::RoomChanged {
+            lesson: cancelled.clone(),
+            from: vec![],
+            to: vec!["3".to_owned()],
+        },
+    ];
+    let preview = alerts::weekly_preview(date("2026-12-14"), &[cancelled], &events, &[], &[], &[]);
+    assert_eq!((preview.changes, preview.cancelled), (2, 1));
+}
+
+fn exam(id: &str, start: &str, end: &str) -> Exam {
+    Exam {
+        id: ExamId(id.to_owned()),
+        subject: "Matematik A".to_owned(),
+        exam_type: ExamType::Exam,
+        evaluation_form: EvaluationForm::Written,
+        examination_rooms: vec![],
+        preparation_rooms: vec![],
+        activities: vec![ExamActivity {
+            kind: ExamActivityKind::Exam,
+            time: TimeRange::new(datetime(start), datetime(end)),
+        }],
+    }
+}
+
+#[test]
+fn the_weekly_preview_counts_only_exams_that_overlap_the_week() {
+    let exams = [
+        exam("before", "2026-12-10T09:00:00", "2026-12-10T13:00:00"),
+        // Starts the week before and runs into Monday: overlaps.
+        exam("into", "2026-12-11T09:00:00", "2026-12-14T13:00:00"),
+        exam("inside", "2026-12-16T09:00:00", "2026-12-16T13:00:00"),
+        exam("after", "2026-12-21T09:00:00", "2026-12-21T13:00:00"),
+    ];
+    let preview = alerts::weekly_preview(date("2026-12-14"), &[], &[], &[], &[], &exams);
+    assert_eq!(preview.exams, 2);
+}
+
+#[test]
+fn any_single_count_makes_the_weekly_preview_worth_sending() {
+    let empty = alerts::weekly_preview(date("2026-12-14"), &[], &[], &[], &[], &[]);
+    assert!(empty.is_empty());
+    for preview in [
+        WeeklyPreview {
+            changes: 1,
+            ..empty
+        },
+        WeeklyPreview {
+            cancelled: 1,
+            ..empty
+        },
+        WeeklyPreview {
+            deadlines: 1,
+            ..empty
+        },
+        WeeklyPreview { exams: 1, ..empty },
+    ] {
+        assert!(!preview.is_empty(), "{preview:?}");
+    }
+}
+
+#[test]
+fn alert_ids_differ_between_kinds_and_deadline_stages() {
+    let at = datetime("2026-12-13T19:00:00");
+    let preview = WeeklyPreview {
+        week_start: date("2026-12-14"),
+        changes: 1,
+        cancelled: 0,
+        deadlines: 0,
+        exams: 0,
+    };
+    let ids: BTreeSet<String> = [
+        Alert::Deadlines {
+            at,
+            stage: DeadlineStage::Evening,
+            items: vec![],
+        },
+        Alert::Deadlines {
+            at,
+            stage: DeadlineStage::Soon,
+            items: vec![],
+        },
+        Alert::NewGrades { at, grades: vec![] },
+        Alert::Weekly { at, preview },
+    ]
+    .iter()
+    .map(Alert::id)
+    .collect();
+    assert_eq!(ids.len(), 4, "{ids:?}");
 }
 
 #[test]

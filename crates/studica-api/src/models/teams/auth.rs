@@ -186,4 +186,14 @@ mod tests {
         assert!(codes.contains(&53003));
         assert!(codes.contains(&70000));
     }
+
+    #[test]
+    fn aad_codes_finds_every_code_anywhere_in_the_description() {
+        let error = DeviceTokenErrorResponse {
+            error: "invalid_grant".to_owned(),
+            error_description: Some("Sign-in failed: AADSTS50076 and then AADSTS53003".to_owned()),
+            error_codes: vec![],
+        };
+        assert_eq!(error.aad_codes(), vec![50076, 53003]);
+    }
 }

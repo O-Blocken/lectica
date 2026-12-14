@@ -398,6 +398,19 @@ mod tests {
     }
 
     #[test]
+    fn extract_key_rejects_unquoted_and_unterminated_constants() {
+        // The first value lacks its opening quote; skipping one character would leave a long key.
+        assert_eq!(
+            extract_key(
+                r#"const a=x0123456789abcdef0123456789AB",l="secondkey0123456789cd",s=250,d=Z("CopyTopic")"#
+            ),
+            None
+        );
+        assert_eq!(extract_key("const a="), None);
+        assert_eq!(extract_key(r#"const a="0123456789abcdef"#), None);
+    }
+
+    #[test]
     fn find_main_bundle_handles_unquoted_and_quoted_src() {
         let unquoted =
             r#"<html><script defer=defer src=main.db5b86ee53be1cdbd897.bundle.js></script></html>"#;

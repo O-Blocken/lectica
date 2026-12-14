@@ -15,9 +15,9 @@ use studica_core::cache::{
     SNAPSHOT_RETENTION_FUTURE_DAYS, SNAPSHOT_RETENTION_PAST_DAYS,
 };
 use studica_core::{
-    Cache, CalendarEvent, CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind,
-    ExamId, ExamType, LessonStatus, Poller, Priority, PruneReport, ScheduleEvent, ScheduleSnapshot,
-    ScheduleSource, SourceError, TimeRange, lookup_is_fresh,
+    Cache, CalendarEvent, CalendarEventId, CoreError, EvaluationForm, Exam, ExamActivity,
+    ExamActivityKind, ExamId, ExamType, LessonStatus, Poller, Priority, PruneReport, ScheduleEvent,
+    ScheduleSnapshot, ScheduleSource, SourceError, TimeRange, lookup_is_fresh,
 };
 use tokio::sync::mpsc;
 
@@ -788,11 +788,118 @@ fn prune_drops_lookups_that_have_not_been_refreshed_for_a_quarter() {
 
     let report = cache.prune(now).unwrap();
     assert_eq!(report.lookups, 2, "the two quarter-old lookups go");
+    assert!(!report.is_empty());
     assert_eq!(cache.prune(now).unwrap().lookups, 0);
     assert!(
         cache.load_employees(&[], now).unwrap().contains_key("kept"),
         "refreshed lookups stay"
     );
+}
+
+#[test]
+fn employee_and_school_hour_lookups_honour_the_ids_filter() {
+    let cache = Cache::open_in_memory().unwrap();
+    let now = datetime("2027-01-04T06:00:00");
+    cache
+        .store_employees(
+            &[
+                ("a".to_owned(), "AAA".to_owned()),
+                ("b".to_owned(), "BBB".to_owned()),
+            ],
+            now,
+        )
+        .unwrap();
+    cache
+        .store_school_hours(
+            &[
+                ("h1".to_owned(), time(8, 15), time(9, 45)),
+                ("h2".to_owned(), time(10, 0), time(11, 30)),
+            ],
+            now,
+        )
+        .unwrap();
+    let employees = cache.load_employees(&["a".to_owned()], now).unwrap();
+    assert_eq!(employees.keys().collect::<Vec<_>>(), vec!["a"]);
+    let hours = cache.load_school_hours(&["h2".to_owned()], now).unwrap();
+    assert_eq!(hours.keys().collect::<Vec<_>>(), vec!["h2"]);
+}
+
+#[test]
+fn a_lookup_row_with_an_unparseable_timestamp_counts_as_stale() {
+    let database = TestDb::new();
+    let now = datetime("2027-01-04T06:00:00");
+    let cache = Cache::open(database.path()).unwrap();
+    cache
+        .store_employees(&[("good".to_owned(), "ABC".to_owned())], now)
+        .unwrap();
+    // Text sorts after any ISO date, so only the parse check can reject it.
+    rusqlite::Connection::open(database.path())
+        .unwrap()
+        .execute(
+            "INSERT INTO lookup_employees (id, display_name, fetched_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params!["corrupt", "XYZ", "not-a-date"],
+        )
+        .unwrap();
+    let employees = cache.load_employees(&[], now).unwrap();
+    assert_eq!(employees.keys().collect::<Vec<_>>(), vec!["good"]);
+}
+
+#[test]
+fn an_inverted_window_is_rejected() {
+    let cache = Cache::open_in_memory().unwrap();
+    let inverted = snapshot("2026-12-13", "2026-12-07", vec![]);
+    assert!(matches!(
+        cache.save_snapshot(&inverted),
+        Err(CoreError::InvalidWindow { .. })
+    ));
+    assert!(matches!(
+        cache.load_snapshot(inverted.from, inverted.to),
+        Err(CoreError::InvalidWindow { .. })
+    ));
+}
+
+#[test]
+fn appended_events_persist_their_priority() {
+    let database = TestDb::new();
+    let cache = Cache::open(database.path()).unwrap();
+    let now = datetime("2027-01-04T06:00:00");
+    cache
+        .append_events(&[cancelled_event("high"), note_event("low", "note")], now)
+        .unwrap();
+    let connection = rusqlite::Connection::open(database.path()).unwrap();
+    let mut statement = connection
+        .prepare("SELECT priority FROM change_events ORDER BY id")
+        .unwrap();
+    let priorities: Vec<i64> = statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(priorities, vec![1, 0]);
+}
+
+#[test]
+fn compact_returns_freed_pages_to_the_filesystem() {
+    let database = TestDb::new();
+    let cache = Cache::open(database.path()).unwrap();
+    let now = datetime("2027-01-04T06:00:00");
+    let stale_at = shift_datetime(now, -LOOKUP_RETENTION_DAYS - 1);
+    let rows: Vec<(String, String)> = (0..2_000)
+        .map(|index| (format!("employee-{index}"), "x".repeat(500)))
+        .collect();
+    cache.store_employees(&rows, stale_at).unwrap();
+    assert_eq!(cache.prune(now).unwrap().lookups, rows.len());
+
+    let freelist = || -> i64 {
+        rusqlite::Connection::open(database.path())
+            .unwrap()
+            .query_row("PRAGMA freelist_count", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = freelist();
+    assert!(before > 0, "the prune left free pages behind");
+    cache.compact().unwrap();
+    assert!(freelist() < before);
 }
 
 #[test]
