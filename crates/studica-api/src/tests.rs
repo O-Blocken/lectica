@@ -418,6 +418,7 @@ async fn set_session_swaps_credentials() {
     new.insert_cookie("session", "NEW");
 
     let client = client(&server, old).await;
+    assert_eq!(client.session().cookie("session"), Some("OLD"));
     let first: TestDouble = client
         .send_json(&test_double::endpoint_no_query(17))
         .await
@@ -425,6 +426,7 @@ async fn set_session_swaps_credentials() {
     assert_eq!(first.label, "Fysik");
 
     client.set_session(new);
+    assert_eq!(client.session().cookie("session"), Some("NEW"));
     let second: TestDouble = client
         .send_json(&test_double::endpoint_no_query(17))
         .await
@@ -489,6 +491,52 @@ async fn network_error_classifies_connect_failures() {
         }
         other => panic!("unexpected error: {other:?}"),
     }
+}
+
+/// Accepts one connection on a loopback port, reads the request head and hangs up without
+/// answering, so the client sees a connected request that failed (not a connect failure).
+fn serve_and_hang_up() -> std::net::SocketAddr {
+    use std::io::Read as _;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let address = listener.local_addr().expect("loopback address");
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut request = Vec::new();
+        let mut buffer = [0_u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => request.extend_from_slice(&buffer[..read]),
+            }
+        }
+    });
+    address
+}
+
+#[tokio::test]
+async fn network_error_classifies_a_dropped_connection_as_a_request_failure() {
+    let address = serve_and_hang_up();
+    let mut config = ClientConfig::new(Url::parse(&format!("http://{address}/")).expect("url"));
+    config = config.with_timeouts(Duration::from_secs(5), Duration::from_secs(5));
+    let client = StudicaClient::new(config, Session::new()).expect("client builds");
+    let err = client
+        .send_json::<_, TestDouble>(&test_double::endpoint_no_query(21))
+        .await
+        .expect_err("a dropped connection fails");
+    assert!(
+        matches!(
+            err,
+            ApiError::Network {
+                endpoint: "test-double/{id}",
+                kind: NetworkErrorKind::Request
+            }
+        ),
+        "unexpected error: {err:?}"
+    );
 }
 
 #[tokio::test]

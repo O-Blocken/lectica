@@ -249,3 +249,21 @@ async fn oversized_token_response_is_a_typed_error() {
         .expect_err("oversized response fails");
     assert!(matches!(error, AuthError::ResponseTooLarge));
 }
+
+#[tokio::test]
+async fn token_response_exactly_at_the_size_limit_is_accepted() {
+    let server = MockServer::start().await;
+    let mut body = serde_json::to_vec(&token_response("SENTINEL-ACCESS", None)).expect("JSON");
+    body.resize(8 * 1024 * 1024, b' ');
+    Mock::given(method("POST"))
+        .and(path("/adfs/oauth2/token/"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
+        .mount(&server)
+        .await;
+    let client = OAuthClient::new(config(&server)).expect("client builds");
+    let tokens = client
+        .refresh("old-refresh")
+        .await
+        .expect("a padded response at the limit is accepted");
+    assert_eq!(tokens.access_token(), "SENTINEL-ACCESS");
+}
