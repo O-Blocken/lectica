@@ -787,14 +787,15 @@ async fn captured_calendar_and_exams_map_into_the_snapshot() {
         }
     }
     assert_eq!(snapshot.exams[0].subject, plan.subject_courses[1].name);
-    assert_eq!(snapshot.exams[1].subject, exams[1].subject_id);
-    assert_eq!(snapshot.exams[2].subject, exams[2].subject_id);
-    assert_eq!(snapshot.exams[3].subject, exams[3].subject_id);
+    // Unresolved subjects stay empty instead of showing their opaque IDs.
+    assert_eq!(snapshot.exams[1].subject, "");
+    assert_eq!(snapshot.exams[2].subject, "");
+    assert_eq!(snapshot.exams[3].subject, "");
     server.verify().await;
 }
 
 #[tokio::test]
-async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_unknown() {
+async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_are_dropped() {
     let server = MockServer::start().await;
     let plan: SessionPlan = serde_json::from_str(SESSION_PLAN).expect("plan");
     let course = &plan.subject_courses[0];
@@ -909,7 +910,8 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
     assert_eq!(exam.evaluation_form, EvaluationForm::Oral);
     assert_eq!(
         exam.examination_rooms,
-        vec![room_designation.clone(), "unresolved-room".to_owned()]
+        vec![room_designation.clone()],
+        "an unresolved room id is dropped, not shown"
     );
     assert_eq!(exam.preparation_rooms, vec![room_designation]);
     assert_eq!(exam.activities.len(), 2);

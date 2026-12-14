@@ -156,7 +156,11 @@ fn describe_visual(
             ink: t.text_secondary,
             title: i18n::t(tr, k::CHANGE_NOTE_UPDATED),
             detail: match to {
-                Some(note) => format!("{} · “{}”", when(lesson), note),
+                Some(note) => format!(
+                    "{} · {}",
+                    when(lesson),
+                    timeline::isolate(tr, &format!("“{note}”"))
+                ),
                 None => format!("{} · {}", when(lesson), i18n::t(tr, k::CHANGE_NOTE_REMOVED)),
             },
             spoken: String::new(),

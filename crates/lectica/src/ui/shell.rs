@@ -391,11 +391,12 @@ fn footer(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
             }));
     }
 
-    // Sync: a status line (tick, time) with the refresh button at its end.
+    // Sync: a status line (tick, time) with the refresh button at its end. A long status
+    // ("Nutarterneqartoq 10:12") wraps onto a second line instead of running under the button.
     let sync = row()
         .key("sync")
         .px(space::S3)
-        .h(36.0)
+        .min_h(36.0)
         .center_y()
         .gap(space::S2)
         .child(el().a11y_hidden().child(glyph(sync_glyph, 14.0, sync_ink)))
@@ -405,6 +406,8 @@ fn footer(s: &App, t: &Theme, rail: bool, compact: bool) -> El {
                 .role("status")
                 .font(ty::sm(500.0))
                 .color(t.text_secondary)
+                .wrap()
+                .max_lines(3)
                 .grow(1.0)
                 .min_w(0.0),
         )
