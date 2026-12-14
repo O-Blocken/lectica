@@ -594,6 +594,111 @@ async fn poll_client_errors_are_not_retried() {
 }
 
 #[tokio::test]
+async fn init_auth_error_codes_distinguish_parallel_sessions() {
+    let (mut parallel, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        json_response(
+            200,
+            json!({"errorCode": "auth.codeapp.authentication.parallel_sessions_detected"}),
+        ),
+    ]);
+    assert!(matches!(
+        parallel.begin("synthetic-user").await,
+        Err(MitIdError::ParallelSessions)
+    ));
+
+    let (mut other, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        json_response(200, json!({"errorCode": "synthetic-other-error"})),
+    ]);
+    let Err(MitIdError::Protocol { error_code, .. }) = other.begin("synthetic-user").await else {
+        panic!("expected a protocol error");
+    };
+    assert_eq!(error_code.as_deref(), Some("synthetic-other-error"));
+}
+
+#[tokio::test]
+async fn known_http_error_codes_become_typed_errors() {
+    let (mut unknown_user, _) = client_with(vec![
+        session_response(),
+        json_response(400, json!({"errorCode": "control.identity_not_found"})),
+    ]);
+    assert!(matches!(
+        unknown_user.begin("synthetic-user").await,
+        Err(MitIdError::IdentityNotFound)
+    ));
+
+    let (mut missing_session, _) = client_with(vec![json_response(
+        404,
+        json!({"errorCode": "control.authentication_session_not_found"}),
+    )]);
+    assert!(matches!(
+        missing_session.begin("synthetic-user").await,
+        Err(MitIdError::AuthenticationSessionNotFound)
+    ));
+
+    let (mut parallel, _) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        json_response(
+            409,
+            json!({"errorCode": "auth.codeapp.authentication.parallel_sessions_detected"}),
+        ),
+    ]);
+    assert!(matches!(
+        parallel.begin("synthetic-user").await,
+        Err(MitIdError::ParallelSessions)
+    ));
+}
+
+#[tokio::test]
+async fn poll_server_errors_are_retried() {
+    let (mut client, transport) = client_with(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(503, json!({})),
+        json_response(200, json!({"status": "timeout"})),
+    ]);
+    begin(&mut client).await;
+    let PollOutcome::Pending(retry) = client.poll().await.unwrap() else {
+        panic!("expected a retry after a 503");
+    };
+    assert_eq!(retry.repoll_after, Duration::from_millis(250));
+    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
+    assert_eq!(transport.requests().len(), 6);
+}
+
+#[tokio::test]
+async fn transient_poll_retries_are_bounded() {
+    let transport = MockTransport::new(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+    ])
+    .with_errors([
+        TransportErrorKind::Connect,
+        TransportErrorKind::Connect,
+        TransportErrorKind::Connect,
+    ]);
+    let mut client = MitIdClient::with_endpoints(transport.clone(), parameters(), endpoints());
+    begin(&mut client).await;
+    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
+    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
+    assert!(matches!(
+        client.poll().await,
+        Err(MitIdError::Transport(error)) if error.kind() == TransportErrorKind::Connect
+    ));
+}
+
+#[tokio::test]
 async fn poll_urls_must_share_the_configured_origin() {
     for poll_url in [
         "http://mitid.example.test/poll",

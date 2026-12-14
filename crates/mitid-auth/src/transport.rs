@@ -328,10 +328,11 @@ mod tests {
     use std::thread;
 
     fn server(
-        status_and_headers: &'static str,
+        status_and_headers: impl Into<String>,
         body: &'static [u8],
         delay: Duration,
     ) -> (Url, thread::JoinHandle<()>) {
+        let status_and_headers = status_and_headers.into();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         let handle = thread::spawn(move || {
@@ -392,6 +393,53 @@ mod tests {
         handle.join().unwrap();
     }
 
+    #[tokio::test]
+    async fn a_streamed_body_exactly_at_the_limit_is_accepted() {
+        let (url, handle) = server(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n",
+            b"12345",
+            Duration::ZERO,
+        );
+        let transport = ReqwestTransport::from_client(reqwest::Client::new());
+        let response = match transport
+            .execute(HttpRequest::new("limited test", HttpMethod::Get, url).with_response_limit(5))
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => panic!("body at the limit failed: {:?}", error.kind()),
+        };
+        assert_eq!(response.body, b"12345");
+        handle.join().unwrap();
+    }
+
+    /// Sends only headers declaring `length` bytes, so the body is never read
+    /// when the declared length already exceeds the request's limit.
+    async fn declared_length_too_large(request: HttpRequest, length: usize) -> bool {
+        let (url, handle) = server(
+            format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"),
+            b"",
+            Duration::ZERO,
+        );
+        let mut request = request;
+        request.url = url;
+        let result = ReqwestTransport::from_client(reqwest::Client::new())
+            .execute(request)
+            .await;
+        handle.join().unwrap();
+        matches!(result, Err(error) if error.kind() == TransportErrorKind::ResponseTooLarge)
+    }
+
+    #[tokio::test]
+    async fn declared_lengths_are_limited_to_8_mib_json_and_2_mib_html() {
+        let url = Url::parse("http://127.0.0.1/").unwrap();
+        let json = || HttpRequest::new("json", HttpMethod::Get, url.clone());
+        let html = || json().with_html_response();
+        assert!(!declared_length_too_large(json(), 8 * 1024 * 1024).await);
+        assert!(declared_length_too_large(json(), 8 * 1024 * 1024 + 1).await);
+        assert!(!declared_length_too_large(html(), 2 * 1024 * 1024).await);
+        assert!(declared_length_too_large(html(), 2 * 1024 * 1024 + 1).await);
+    }
+
     fn user_agent_server() -> (Url, thread::JoinHandle<()>, Arc<Mutex<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
@@ -432,14 +480,37 @@ mod tests {
         assert!(!request.contains(&DEFAULT_USER_AGENT.to_ascii_lowercase()));
     }
 
+    #[tokio::test]
+    async fn json_accept_is_default_unless_the_request_sets_one() {
+        let (url, handle, captured) = user_agent_server();
+        ReqwestTransport::new()
+            .unwrap()
+            .execute(HttpRequest::new("Accept default", HttpMethod::Get, url))
+            .await
+            .unwrap();
+        handle.join().unwrap();
+        let request = captured.lock().unwrap().to_ascii_lowercase();
+        assert!(request.contains("accept: application/json"));
+
+        let (url, handle, captured) = user_agent_server();
+        ReqwestTransport::new()
+            .unwrap()
+            .execute(
+                HttpRequest::new("Accept override", HttpMethod::Get, url)
+                    .with_header("Accept", "text/html"),
+            )
+            .await
+            .unwrap();
+        handle.join().unwrap();
+        let request = captured.lock().unwrap().to_ascii_lowercase();
+        assert!(request.contains("accept: text/html"));
+        assert!(!request.contains("application/json"));
+    }
+
     #[test]
-    fn html_and_long_poll_limits_are_explicit() {
+    fn long_polls_get_the_longer_request_timeout() {
         let url = Url::parse("http://127.0.0.1/").unwrap();
-        let html = HttpRequest::new("html", HttpMethod::Get, url.clone()).with_html_response();
         let poll = HttpRequest::new("poll", HttpMethod::Post, url).with_long_poll_timeout();
-        assert_eq!(html.response_limit, HTML_RESPONSE_LIMIT);
         assert_eq!(poll.request_timeout, Some(LONG_POLL_REQUEST_TIMEOUT));
-        assert_eq!(DEFAULT_REQUEST_TIMEOUT, Duration::from_secs(30));
-        assert_eq!(DEFAULT_CONNECT_TIMEOUT, Duration::from_secs(10));
     }
 }

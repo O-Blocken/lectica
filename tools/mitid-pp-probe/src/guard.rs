@@ -264,6 +264,22 @@ mod tests {
         userinfo.set_username("user").unwrap();
         userinfo.set_password(Some("secret")).unwrap();
         assert!(validate_url(&userinfo, HostPolicy::PreprodOnly).is_err());
+
+        let mut username_only = Url::parse(PREPROD_ORIGIN).unwrap();
+        username_only.set_username("user").unwrap();
+        assert!(validate_url(&username_only, HostPolicy::PreprodOnly).is_err());
+        let mut password_only = Url::parse(PREPROD_ORIGIN).unwrap();
+        password_only.set_password(Some("secret")).unwrap();
+        assert!(validate_url(&password_only, HostPolicy::PreprodOnly).is_err());
+    }
+
+    #[test]
+    fn disallowed_origin_errors_name_the_allowed_origin() {
+        let url = Url::parse("https://www.mitid.dk/").unwrap();
+        let preprod = validate_url(&url, HostPolicy::PreprodOnly).unwrap_err();
+        assert!(preprod.to_string().contains("https://pp.mitid.dk"));
+        let loopback = validate_url(&url, HostPolicy::LoopbackOnly).unwrap_err();
+        assert!(loopback.to_string().contains("loopback"));
     }
 
     #[test]
@@ -313,5 +329,23 @@ mod tests {
             redact_path("/mitid-administrative-idp/v1/initialize"),
             "/mitid-administrative-idp/v1/initialize"
         );
+    }
+
+    #[test]
+    fn redact_path_masks_uuids_anywhere_but_only_well_formed_ones() {
+        assert_eq!(
+            redact_path("/other/123e4567-e89b-12d3-a456-426614174000/tail"),
+            "/other/{id}/tail"
+        );
+        for kept in [
+            // Hex without the UUID shape.
+            "/other/deadbeef/tail",
+            // 36 characters with the dashes in the wrong places.
+            "/other/123e4567e-89b-12d3-a456-426614174000/tail",
+            // UUID shape with a non-hex character.
+            "/other/123e4567-e89b-12d3-a456-42661417400g/tail",
+        ] {
+            assert_eq!(redact_path(kept), kept);
+        }
     }
 }
