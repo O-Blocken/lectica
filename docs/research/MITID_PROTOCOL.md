@@ -176,6 +176,34 @@ response occurs, so this capture does not validate the code-entry variant. `init
 trigger an app notification; the poll shapes, not the presence of `channelBindingValueAppSwitch`,
 show which channel the user actually completed.
 
+#### Same-device sign-in (app switch)
+
+On a phone the MitID app is on the same device, so the QR channel binding cannot be scanned. The
+mobile flow below was read from MitID's public code-app authenticator script (the
+`nextAuthenticator.eafeUrl` bundle, `mitid-auth-code-app-bundle.<hash>.js`) and verified live on
+Android in Lectica:
+
+1. Before `init-auth`, the client reports the channel in its risk data, which MitID's script sends
+   with every code-app request: `{"pc":"device","pt":"channelBinding","obs":"AppSwitch"}` (the
+   alternatives are `QR`, `TQR` and `OTP`). Without it MitID treats the request as coming from
+   another device: the app accepts the link below but asks for a QR scan after approval.
+2. The client opens `<host>?ticket=<channelBindingValueAppSwitch>&returnUrl=<browser>`, where `<host>`
+   is `nextAuthenticator.additionalParameters["MitID.CodeApp.appSwitch.androidWebHostUrl"]` (live:
+   `https://appswitch.mitid.dk/`; iOS uses `...iosWebHostUrl`) and the ticket is URL-encoded. The
+   MitID app handles the link as an Android App Link. `returnUrl` names the browser the app switches
+   back to after approval (`Chrome`, `SamsungBrowser`, ...); the script sends `undefined` for an
+   unrecognised browser, which leaves the user in the MitID app. Lectica, which is not a browser,
+   sends `undefined`. Apps registered with NemLog-in instead receive `MitID.CodeApp.appSwitch.hostUrl`
+   and a `returnAppUrl`, which Studica's client does not have.
+3. The poll then goes `channel_verified` -> `OK` without a `channel_validation_tqr` step. In a TQR
+   state the script moves the link's ticket to the poll's `channelBindingValue`; a poll body with
+   `renewChannelBindingValueAppSwitch: true` asks for a fresh value, answered with status
+   `channel_appswitch_renewed`.
+
+Android cuts the network of an app in the background or behind the lock screen. The poll that
+should collect the approval therefore fails while the user is in the MitID app; MitID keeps the
+approval until a poll succeeds, so the client must keep retrying until it is back in front.
+
 The caller receives a 500 ms suggested delay when `updateCount` did not change and an immediate re-poll when it did. The caller owns all sleeping and UI timers.[5]
 
 **Live-mapping caveat:** public implementations mostly turn every unrecognised poll response into a generic rejection. Lectica additionally recognises the literal status `expired` and the rejection aliases `rejected`, `cancelled`, `canceled`, and `denied`, but those exact wire strings are assumptions and must be replaced or confirmed from a real trace.
