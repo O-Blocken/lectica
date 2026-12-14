@@ -10,6 +10,17 @@ use url::Url;
 use crate::error::MitIdError;
 
 const PRODUCTION_BASE_URL: &str = "https://www.mitid.dk/";
+/// The MitID app's app-switch link (an Android App Link and iOS Universal Link). MitID's web
+/// client opens `<host>?ticket=<channel binding value>&returnUrl=<browser>` on a phone, so the
+/// app knows the request comes from the same device and skips the QR scan. The host comes from
+/// the authenticator's `MitID.CodeApp.appSwitch.androidWebHostUrl` parameter; this is the default.
+const APP_SWITCH_URL: &str = "https://appswitch.mitid.dk/";
+/// Hosts the MitID app opens app-switch links for; any other configured host is ignored.
+const APP_SWITCH_HOSTS: [&str; 2] = ["appswitch.mitid.dk", "appswitch.mitid.nets.eu"];
+/// `returnUrl` names the browser the app switches back to after approval. The web client sends
+/// `undefined` for a browser it does not recognise, which leaves the user in the MitID app, the
+/// right outcome for an app that is not a browser.
+const APP_SWITCH_RETURN: &str = "undefined";
 
 #[derive(Clone)]
 enum BaseUrl {
@@ -215,6 +226,15 @@ impl RiskData {
         }
     }
 
+    /// What MitID's web client reports once the user chooses to approve on the same device: a
+    /// `channelBinding` entry of `AppSwitch`, sent with `init-auth` and the SRP requests. Without
+    /// it MitID treats the request as coming from another device, and the app asks for a QR scan
+    /// even when it was opened through [`AppSwitchLink`].
+    pub fn app_switch() -> Self {
+        let entries = vec![RiskDataEntry::new("AppSwitch", "device", "channelBinding")];
+        Self::new(entries.clone(), entries)
+    }
+
     /// Sets the optional `MITID-CH-UA-Platform-Version` app-request header.
     pub fn with_platform_version(mut self, platform_version: impl Into<String>) -> Self {
         self.platform_version = Some(platform_version.into());
@@ -276,6 +296,15 @@ pub(crate) struct NextAuthenticator {
     pub authenticator_session_flow_key: String,
     pub eafe_hash: String,
     pub authenticator_session_id: String,
+    #[serde(default, deserialize_with = "null_default")]
+    pub additional_parameters: AdditionalParameters,
+}
+
+#[derive(Clone, Default, Deserialize)]
+pub(crate) struct AdditionalParameters {
+    /// Where MitID's web client sends Android browsers for app switch.
+    #[serde(rename = "MitID.CodeApp.appSwitch.androidWebHostUrl", default)]
+    pub android_web_host_url: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -312,6 +341,8 @@ pub(crate) struct AppInitResponse {
     pub poll_url: Option<String>,
     #[serde(default)]
     pub ticket: Option<String>,
+    #[serde(default)]
+    pub channel_binding_value_app_switch: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -322,6 +353,8 @@ pub(crate) struct PollResponse {
     pub confirmation: bool,
     #[serde(default)]
     pub channel_binding_value: Option<String>,
+    #[serde(default)]
+    pub channel_binding_value_app_switch: Option<String>,
     #[serde(default)]
     pub update_count: Option<u64>,
     #[serde(default)]
@@ -524,4 +557,102 @@ pub(crate) fn error_code(body: &[u8]) -> Option<String> {
     serde_json::from_slice::<ErrorResponse>(body)
         .ok()
         .and_then(|response| response.error_code)
+}
+
+/// The app-switch link for one app authentication. It carries the session's channel binding
+/// ticket, so `Debug` is redacted and the link must not be logged.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AppSwitchLink(Box<Url>);
+
+impl AppSwitchLink {
+    /// The app-switch host for an authenticator: its configured host when that is an https URL
+    /// on a MitID app-switch host, the default otherwise.
+    pub(crate) fn host(configured: Option<&str>) -> Option<Url> {
+        configured
+            .and_then(|value| Url::parse(value).ok())
+            .filter(|url| {
+                url.scheme() == "https"
+                    && url
+                        .host_str()
+                        .is_some_and(|host| APP_SWITCH_HOSTS.contains(&host))
+            })
+            .or_else(|| Url::parse(APP_SWITCH_URL).ok())
+    }
+
+    /// `None` for an empty ticket.
+    pub(crate) fn new(host: Option<&Url>, ticket: &str) -> Option<Self> {
+        if ticket.is_empty() {
+            return None;
+        }
+        let mut url = host?.clone();
+        url.set_query(None);
+        url.set_fragment(None);
+        url.query_pairs_mut()
+            .append_pair("ticket", ticket)
+            .append_pair("returnUrl", APP_SWITCH_RETURN);
+        Some(Self(Box::new(url)))
+    }
+
+    pub fn url(&self) -> &Url {
+        &self.0
+    }
+}
+
+impl fmt::Debug for AppSwitchLink {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AppSwitchLink([redacted])")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_switch_link_carries_the_encoded_ticket_and_an_empty_return_url() {
+        let host = AppSwitchLink::host(None);
+        let link = AppSwitchLink::new(host.as_ref(), "ab+c/d=").expect("non-empty ticket");
+        assert_eq!(
+            link.url().as_str(),
+            "https://appswitch.mitid.dk/?ticket=ab%2Bc%2Fd%3D&returnUrl=undefined"
+        );
+        assert_eq!(format!("{link:?}"), "AppSwitchLink([redacted])");
+        assert!(AppSwitchLink::new(host.as_ref(), "").is_none());
+    }
+
+    #[test]
+    fn app_switch_host_accepts_only_mitid_app_switch_hosts() {
+        let host = |value| AppSwitchLink::host(Some(value)).map(|url| url.to_string());
+        assert_eq!(
+            host("https://appswitch.mitid.nets.eu/").as_deref(),
+            Some("https://appswitch.mitid.nets.eu/")
+        );
+        assert_eq!(
+            host("https://appswitch.mitid.dk").as_deref(),
+            Some("https://appswitch.mitid.dk/")
+        );
+        assert_eq!(
+            host("http://appswitch.mitid.dk/").as_deref(),
+            Some("https://appswitch.mitid.dk/")
+        );
+        assert_eq!(
+            host("https://example.com/").as_deref(),
+            Some("https://appswitch.mitid.dk/")
+        );
+        assert_eq!(
+            host("not a url").as_deref(),
+            Some("https://appswitch.mitid.dk/")
+        );
+    }
+
+    #[test]
+    fn app_switch_risk_data_reports_the_channel_binding_in_init_auth() {
+        let body = init_auth_request(&RiskData::app_switch()).expect("serializes");
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "riskdata": [{"obs": "AppSwitch", "pc": "device", "pt": "channelBinding"}]
+            })
+        );
+    }
 }

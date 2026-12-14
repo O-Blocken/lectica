@@ -675,27 +675,61 @@ async fn poll_server_errors_are_retried() {
     assert_eq!(transport.requests().len(), 6);
 }
 
+/// Consecutive transient poll failures `MitIdClient` tolerates (`MAX_POLL_RETRIES`): about three
+/// minutes with the backoff capped at two seconds, long enough for a phone to cut and restore
+/// the network of a backgrounded Lectica while the user approves in the MitID app.
+const POLL_RETRIES: usize = 90;
+
 #[tokio::test]
-async fn transient_poll_retries_are_bounded() {
+async fn transient_poll_retries_back_off_and_are_bounded() {
     let transport = MockTransport::new(vec![
         session_response(),
         json_response(200, json!({})),
         next_app_response(),
         init_auth_response(),
     ])
-    .with_errors([
+    .with_errors(std::iter::repeat_n(
         TransportErrorKind::Connect,
-        TransportErrorKind::Connect,
-        TransportErrorKind::Connect,
-    ]);
+        POLL_RETRIES + 1,
+    ));
     let mut client = MitIdClient::with_endpoints(transport.clone(), parameters(), endpoints());
     begin(&mut client).await;
-    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
-    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
+    let mut delays = Vec::new();
+    for _ in 0..POLL_RETRIES {
+        let Ok(PollOutcome::Pending(retry)) = client.poll().await else {
+            panic!("a transient failure within the budget must stay pending");
+        };
+        delays.push(retry.repoll_after.as_millis());
+    }
+    assert_eq!(delays[..5], [250, 500, 1000, 2000, 2000]);
+    assert!(delays.iter().all(|delay| *delay <= 2000));
     assert!(matches!(
         client.poll().await,
         Err(MitIdError::Transport(error)) if error.kind() == TransportErrorKind::Connect
     ));
+}
+
+#[tokio::test]
+async fn polling_resumes_after_transient_failures() {
+    let transport = MockTransport::new(vec![
+        session_response(),
+        json_response(200, json!({})),
+        next_app_response(),
+        init_auth_response(),
+        json_response(200, json!({"status": "timeout", "updateCount": 0})),
+    ])
+    .with_errors(std::iter::repeat_n(TransportErrorKind::Connect, 3));
+    let mut client = MitIdClient::with_endpoints(transport.clone(), parameters(), endpoints());
+    begin(&mut client).await;
+    let mut last = Duration::ZERO;
+    for _ in 0..3 {
+        let Ok(PollOutcome::Pending(retry)) = client.poll().await else {
+            panic!("expected a retry");
+        };
+        last = retry.repoll_after;
+    }
+    assert_eq!(last, Duration::from_millis(1000));
+    assert!(matches!(client.poll().await, Ok(PollOutcome::Pending(_))));
 }
 
 #[tokio::test]

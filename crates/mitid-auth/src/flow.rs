@@ -10,7 +10,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    api::{self, NextAuthenticator, NextResponse, RiskData},
+    api::{self, AppSwitchLink, NextAuthenticator, NextResponse, RiskData},
     broker::{AuthorizationCode, BrokerParameters},
     crypto::{FlowValues, app_password, create_flow_value_proof, encrypt_response_signature},
     error::{MitIdError, SchemaError},
@@ -20,8 +20,15 @@ use crate::{
 };
 
 const REPOLL_UNCHANGED: Duration = Duration::from_millis(500);
+/// First delay after a transient poll failure; it doubles per consecutive failure up to
+/// [`POLL_RETRY_MAX_DELAY`].
 const POLL_RETRY_DELAY: Duration = Duration::from_millis(250);
-const MAX_POLL_RETRIES: u8 = 2;
+const POLL_RETRY_MAX_DELAY: Duration = Duration::from_secs(2);
+/// Consecutive transient poll failures tolerated, about three minutes at the capped delay. A
+/// phone cuts the network of an app in the background, which is where Lectica is while the user
+/// approves in the MitID app; MitID keeps the approval until the next successful poll, so the
+/// poll must outlast that gap rather than fail the sign-in.
+const MAX_POLL_RETRIES: u8 = 90;
 const APP_COMBINATION_PREFERENCE: [&str; 3] = ["S3", "S4", "L2"];
 
 /// Service text retrieved from MitID. The same text is shown by the app so the
@@ -105,6 +112,9 @@ pub struct Pending {
     pub challenge: AppChallenge,
     pub update_count: u64,
     pub repoll_after: Duration,
+    /// Opens the MitID app on this device for this request, skipping its QR scan. `None` when
+    /// MitID sent no app-switch ticket.
+    pub app_switch: Option<AppSwitchLink>,
 }
 
 #[derive(Debug)]
@@ -148,6 +158,7 @@ struct AuthenticatorState {
     flow_key: String,
     eafe_hash: String,
     session_id: String,
+    app_switch_host: Option<Box<Url>>,
 }
 
 impl From<NextAuthenticator> for AuthenticatorState {
@@ -157,6 +168,10 @@ impl From<NextAuthenticator> for AuthenticatorState {
             flow_key: value.authenticator_session_flow_key,
             eafe_hash: value.eafe_hash,
             session_id: value.authenticator_session_id,
+            app_switch_host: AppSwitchLink::host(
+                value.additional_parameters.android_web_host_url.as_deref(),
+            )
+            .map(Box::new),
         }
     }
 }
@@ -170,6 +185,7 @@ struct AwaitingState {
     update_count: u64,
     challenge: AppChallenge,
     poll_retries: u8,
+    app_switch: Option<AppSwitchLink>,
 }
 
 #[derive(Clone)]
@@ -210,6 +226,14 @@ pub struct MitIdClient<T: HttpTransport> {
 }
 
 impl<T: HttpTransport> MitIdClient<T> {
+    /// The app-switch link for the app request in progress, if MitID sent a ticket for it.
+    pub fn app_switch(&self) -> Option<&AppSwitchLink> {
+        match &self.state {
+            State::Awaiting(awaiting) => awaiting.app_switch.as_ref(),
+            _ => None,
+        }
+    }
+
     /// Uses production MitID, or the API origin supplied in generic broker `aux` data.
     pub fn new(transport: T, parameters: BrokerParameters) -> Self {
         let endpoints = parameters
@@ -379,6 +403,12 @@ impl<T: HttpTransport> MitIdClient<T> {
         })?;
 
         let challenge = AppChallenge::OpenApp;
+        let app_switch = init
+            .channel_binding_value_app_switch
+            .as_deref()
+            .and_then(|ticket| {
+                AppSwitchLink::new(authenticator.app_switch_host.as_deref(), ticket)
+            });
         self.state = State::Awaiting(AwaitingState {
             context,
             authenticator,
@@ -387,6 +417,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             update_count: 0,
             challenge: challenge.clone(),
             poll_retries: 0,
+            app_switch,
         });
         Ok(challenge)
     }
@@ -423,6 +454,14 @@ impl<T: HttpTransport> MitIdClient<T> {
             Err(error) => return Err(error),
         };
         let poll: api::PollResponse = parse_response("polling app authentication", &response)?;
+        if let (State::Awaiting(awaiting), Some(ticket)) = (
+            &mut self.state,
+            poll.channel_binding_value_app_switch.as_deref(),
+        ) && let Some(link) =
+            AppSwitchLink::new(awaiting.authenticator.app_switch_host.as_deref(), ticket)
+        {
+            awaiting.app_switch = Some(link);
+        }
         let update_count = poll.update_count.unwrap_or(previous_count);
         let repoll_after = if update_count == previous_count {
             REPOLL_UNCHANGED
@@ -449,6 +488,16 @@ impl<T: HttpTransport> MitIdClient<T> {
                     field: "channelBindingValue",
                 })?;
                 let frames = QrFrames::new(&binding, update_count)?;
+                // MitID's web client moves the app-switch link to the QR binding value here,
+                // so the app opened from this device receives what the QR code would carry.
+                if let State::Awaiting(awaiting) = &mut self.state
+                    && let Some(link) = AppSwitchLink::new(
+                        awaiting.authenticator.app_switch_host.as_deref(),
+                        &binding,
+                    )
+                {
+                    awaiting.app_switch = Some(link);
+                }
                 self.update_pending(update_count, repoll_after, Some(AppChallenge::Qr(frames)))
             }
             "channel_verified" => self.update_pending(
@@ -659,10 +708,12 @@ impl<T: HttpTransport> MitIdClient<T> {
             attempt = awaiting.poll_retries,
             "retrying transient MitID app poll"
         );
+        let backoff = POLL_RETRY_DELAY.saturating_mul(1 << (awaiting.poll_retries - 1).min(3));
         Ok(PollOutcome::Pending(Pending {
             challenge: awaiting.challenge.clone(),
             update_count: awaiting.update_count,
-            repoll_after: POLL_RETRY_DELAY,
+            repoll_after: backoff.min(POLL_RETRY_MAX_DELAY),
+            app_switch: awaiting.app_switch.clone(),
         }))
     }
 
@@ -685,6 +736,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             challenge: awaiting.challenge.clone(),
             update_count,
             repoll_after,
+            app_switch: awaiting.app_switch.clone(),
         }))
     }
 
