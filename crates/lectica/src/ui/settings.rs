@@ -136,9 +136,12 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
         ))
         .child(session_section(s, tr, t, narrow))
         .child(microsoft_section(s, tr, t, narrow));
-    // Android has no file dialog for paths: the export is a desktop feature there.
+    // Android has no file dialog for paths: the export is a desktop feature there. Rune picks
+    // the renderer itself on Android, so the software-rendering switch is desktop-only too.
     if !cfg!(target_os = "android") {
-        page = page.child(calendar_section(s, tr, t, narrow));
+        page = page
+            .child(calendar_section(s, tr, t, narrow))
+            .child(graphics_section(s, tr, t));
     }
     let page = page.child(about_section(tr, t));
 
@@ -301,6 +304,24 @@ fn calendar_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
         );
     }
     section(t, "calendar", &i18n::t(tr, k::SETTINGS_CALENDAR), rows)
+}
+
+/// Software rendering (desktop). Rune reads it once at launch, so the description says it
+/// applies from the next start.
+fn graphics_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    section(
+        t,
+        "graphics",
+        &i18n::t(tr, k::SETTINGS_GRAPHICS),
+        vec![toggle_row(
+            t,
+            "settings/software-renderer",
+            &i18n::t(tr, k::SETTINGS_SOFTWARE_RENDERER),
+            &i18n::t(tr, k::SETTINGS_SOFTWARE_RENDERER_DESC),
+            s.settings.software_renderer,
+            |s: &mut App| s.settings.software_renderer = !s.settings.software_renderer,
+        )],
+    )
 }
 
 /// System, Dark or Light: a radio group that restyles the whole app at once.

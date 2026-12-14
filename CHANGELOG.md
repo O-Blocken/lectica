@@ -6,6 +6,7 @@ Entries are maintained for user-visible changes and contributor-relevant improve
 
 ### Added
 
+- A desktop **Use software rendering** switch under Settings → Graphics keeps the window on the CPU renderer instead of the graphics card, for machines whose GPU driver flickers, shows a blank window or crashes. It applies from the next start; `RUNE_CPU_FIRST` still overrides it for one run.
 - Desktop Calendar settings can now save open assignment and homework deadlines to a separate .ics file with events marked private. Export counts reflect the events written after duplicate lessons are removed.
 - Greenlandic (Kalaallisut) and Faroese interface languages, as machine-assisted drafts awaiting fluent-speaker review (like the other community translations).
 - Sign in through the Studica MitID route and sync the real schedule, with school selection, refresh handling, and offline replay coverage.

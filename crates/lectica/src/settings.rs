@@ -74,6 +74,9 @@ pub struct Settings {
     pub notify_weekly: bool,
     /// Start Lectica when the user logs in. Opt-in: off until the user turns it on.
     pub start_with_os: bool,
+    /// Draw the window with Rune's CPU renderer instead of the GPU (desktop only; the setting is
+    /// hidden on Android). Read once at launch, so a change applies on the next start.
+    pub software_renderer: bool,
     /// Sidebar collapsed to the 56 px icon rail.
     pub sidebar_collapsed: bool,
     /// Schedule opens in week view (`true`) or day view (`false`); remembered between launches.
@@ -218,6 +221,7 @@ impl Default for Settings {
             notify_grade_values: false,
             notify_weekly: true,
             start_with_os: false,
+            software_renderer: false,
             sidebar_collapsed: false,
             // A phone is too narrow for five day columns: Android opens in Day view.
             week_view: !cfg!(target_os = "android"),
@@ -283,6 +287,7 @@ mod tests {
             notify_grade_values: true,
             notify_weekly: false,
             start_with_os: true,
+            software_renderer: true,
             sidebar_collapsed: true,
             week_view: false,
             language: LanguagePref::Danish,
@@ -313,6 +318,7 @@ mod tests {
         assert!(!loaded.week_view);
         assert!(!loaded.notifications_paused);
         assert!(!loaded.start_with_os);
+        assert!(!loaded.software_renderer, "the GPU stays the default");
     }
 
     #[test]

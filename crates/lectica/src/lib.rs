@@ -149,6 +149,12 @@ fn run_native() {
         if std::env::args_os().any(|argument| argument == "--hidden") {
             app = app.windowless();
         }
+        // Software rendering keeps the window on Rune's CPU painter instead of handing over to
+        // the GPU. `RUNE_CPU_FIRST` still overrides it for one run.
+        if settings.software_renderer {
+            tracing::info!("software rendering selected in settings");
+            app = app.cpu_first(rune::CpuFirst::Only);
+        }
         app
     };
     #[cfg(target_os = "android")]

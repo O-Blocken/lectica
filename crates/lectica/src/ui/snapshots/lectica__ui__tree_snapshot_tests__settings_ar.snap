@@ -89,6 +89,9 @@ window
             button "حفظ ملف .ics" #settings/calendar-export
             label "احفظ الواجبات والتكليفات غير المكتملة المستحقة هذا الأسبوع أو خلال الأسابيع السبعة التالية في ملف \u{200e}.ics منفصل. يتضمن أسماء الصفوف والعناوين ونص الواجبات."
             button "حفظ المواعيد" #settings/calendar-deadlines
+          heading "الرسوميات" level=2
+          group "الرسوميات" #settings/section/graphics
+            switch "استخدام العرض البرمجي" #settings/software-renderer [unchecked]
           heading "حول" level=2
           group "حول" #settings/section/about
             group #settings/version
