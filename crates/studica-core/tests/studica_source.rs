@@ -167,6 +167,10 @@ async fn source_maps_captured_sessions_to_lessons_and_caches_lookups_across_poll
         assert_eq!(lesson.id.0, session.session_id);
         assert_eq!(lesson.subject, session.title);
         assert_eq!(lesson.time.date(), session.date);
+        assert_eq!(
+            lesson.note, session.description,
+            "descriptions become notes"
+        );
         assert!(!lesson.has_homework);
         if session.is_cancelled {
             assert_eq!(lesson.status, LessonStatus::Cancelled);
@@ -842,6 +846,19 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
                     "endTime": "2026-11-20T09:00:00Z"
                 }
             ]
+        },
+        {
+            "examTeamId": "exam-team-4",
+            "subjectCourseId": course.id,
+            "examType": "InternalTest",
+            "evaluationForm": "Written",
+            "activities": [
+                {
+                    "activityType": "Exam",
+                    "startTime": "2026-11-21T08:00:00Z",
+                    "endTime": "2026-11-21T09:00:00Z"
+                }
+            ]
         }
     ]);
 
@@ -882,7 +899,7 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
 
     assert_eq!(
         snapshot.exams.len(),
-        2,
+        3,
         "the exam without scheduled activities is dropped"
     );
     let exam = &snapshot.exams[0];
@@ -906,5 +923,92 @@ async fn exam_rooms_resolve_through_the_room_lookups_and_unknown_values_map_to_u
     assert_eq!(unknown.evaluation_form, EvaluationForm::Unknown);
     assert!(unknown.examination_rooms.is_empty());
     assert!(unknown.preparation_rooms.is_empty());
+
+    let internal = &snapshot.exams[2];
+    assert_eq!(internal.id.0, "exam-team-4");
+    assert_eq!(
+        internal.subject, course.name,
+        "the subject course id resolves to the course name"
+    );
+    assert_eq!(internal.exam_type, ExamType::InternalTest);
+    assert_eq!(internal.evaluation_form, EvaluationForm::Written);
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn an_unknown_room_does_not_refetch_the_room_table_within_one_process() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            single_room_plan("session-a", "2026-11-17", "room-missing-from-table"),
+            "application/json",
+        ))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_empty_calendar_and_exams(&server, 2).await;
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let source = StudicaSource::new(client, "student-entity-id");
+    for _ in 0..2 {
+        let snapshot = source
+            .fetch(date("2026-11-16"), date("2026-11-22"))
+            .await
+            .expect("snapshot");
+        assert!(snapshot.lessons[0].rooms.is_empty());
+    }
+    server.verify().await;
+}
+
+#[tokio::test]
+async fn a_recently_fetched_persisted_room_table_is_trusted_after_a_restart() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api-programmes/SessionPlan"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            single_room_plan("session-a", "2026-11-17", "room-missing-from-table"),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api-school-administration/RoomDesignations"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(ROOM_DESIGNATIONS, "application/json"),
+        )
+        .expect(0)
+        .mount(&server)
+        .await;
+    mount_empty_calendar_and_exams(&server, 1).await;
+
+    let database = TestDb::new();
+    {
+        // An earlier run fetched the whole table moments ago; the room was not in it.
+        let cache = Cache::open(database.path()).expect("cache");
+        let now = jiff::ZonedDateTime::now()
+            .with_time_zone(TimeZone::get("Europe/Copenhagen").expect("zone"))
+            .datetime();
+        cache.store_rooms(&room_entries(), now).expect("seed rooms");
+    }
+
+    let client =
+        StudicaClient::new(config(&server), Session::with_bearer("test-token")).expect("client");
+    let cache = Cache::open(database.path()).expect("cache");
+    let snapshot = StudicaSource::with_cache(client, "student-entity-id", cache)
+        .fetch(date("2026-11-16"), date("2026-11-22"))
+        .await
+        .expect("snapshot");
+    assert!(snapshot.lessons[0].rooms.is_empty());
     server.verify().await;
 }

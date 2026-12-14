@@ -426,3 +426,45 @@ pub struct Grade {
     /// Teacher comment, when present.
     pub comment: Option<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::{date, datetime};
+
+    fn activity(day: i8) -> ExamActivity {
+        ExamActivity {
+            kind: ExamActivityKind::Exam,
+            time: TimeRange::new(
+                datetime(2026, 12, day, 8, 0, 0, 0),
+                datetime(2026, 12, day, 9, 0, 0, 0),
+            ),
+        }
+    }
+
+    fn exam(activities: Vec<ExamActivity>) -> Exam {
+        Exam {
+            id: ExamId("exam-1".to_owned()),
+            subject: "Matematik A".to_owned(),
+            exam_type: ExamType::Exam,
+            evaluation_form: EvaluationForm::Oral,
+            examination_rooms: Vec::new(),
+            preparation_rooms: Vec::new(),
+            activities,
+        }
+    }
+
+    #[test]
+    fn an_exam_spans_its_earliest_to_its_latest_activity_in_any_order() {
+        let expected = Some((date(2026, 12, 8), date(2026, 12, 12)));
+        assert_eq!(exam(Vec::new()).span(), None);
+        assert_eq!(
+            exam(vec![activity(10), activity(8), activity(12)]).span(),
+            expected
+        );
+        assert_eq!(
+            exam(vec![activity(12), activity(10), activity(8)]).span(),
+            expected
+        );
+    }
+}

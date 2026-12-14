@@ -125,6 +125,11 @@ fn jitter_is_seeded_deterministic_and_stays_within_twenty_percent() {
         assert!(jittered <= Duration::from_secs(360));
         samples.push(jittered);
     }
+    let (shortest, longest) = (samples.iter().min(), samples.iter().max());
+    assert!(
+        shortest < Some(&Duration::from_secs(250)) && longest > Some(&Duration::from_secs(350)),
+        "the jitter spreads over the whole range: {shortest:?}..{longest:?}"
+    );
     for expected in samples {
         assert_eq!(with_jitter(base, &mut second), expected);
     }
@@ -416,6 +421,31 @@ async fn sync_now_and_wake_from_sleep_trigger_immediate_fetches() {
     wait_for_calls(&observer, 3).await;
     command_tx.send(PollCommand::Shutdown).await.unwrap();
     task.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_running_loop_fetches_the_window_around_the_current_danish_date() {
+    let source = FakeSource::default();
+    let observer = source.clone();
+    let (message_tx, _message_rx) = mpsc::channel(8);
+    let (command_tx, command_rx) = mpsc::channel(8);
+    let poller = Poller::new(source, Cache::open_in_memory().unwrap(), message_tx);
+    let mut rng = StdRng::seed_from_u64(7);
+    let task = tokio::spawn(async move { poller.run(command_rx, &mut rng).await });
+
+    wait_for_calls(&observer, 1).await;
+    command_tx.send(PollCommand::Shutdown).await.unwrap();
+    task.await.unwrap().unwrap();
+
+    let today = jiff::ZonedDateTime::now()
+        .with_time_zone(jiff::tz::TimeZone::get("Europe/Copenhagen").unwrap())
+        .date();
+    let (from, to) = observer.windows()[0];
+    // A day of slack either side in case the clock crossed midnight during the test.
+    assert!(
+        from <= today.tomorrow().unwrap() && today.yesterday().unwrap() <= to,
+        "{from}..{to} does not cover {today}"
+    );
 }
 
 #[tokio::test]
@@ -799,6 +829,28 @@ async fn only_the_uncovered_days_of_a_partly_cached_window_are_fetched() {
         .load_snapshot(date("2026-12-14"), date("2026-12-20"))
         .unwrap();
     assert_eq!(kept.lessons, lessons);
+}
+
+#[tokio::test]
+async fn the_uncovered_days_before_a_cached_window_are_fetched() {
+    let source = FakeSource::with_responses(vec![
+        Ok(snapshot(POLL_FROM, POLL_TO, vec![])),
+        Ok(snapshot("2026-11-30", "2026-12-06", vec![])),
+    ]);
+    let (mut poller, _messages) = baseline_poller(source.clone(), vec![]).await;
+    let (from, to) = (date("2026-11-30"), date("2026-12-13"));
+
+    assert!(!poller.window_covered(from, to).unwrap());
+    assert_eq!(
+        poller.load_window(from, to).await.unwrap(),
+        WindowOutcome::Fetched
+    );
+    assert_eq!(
+        source.windows()[1..],
+        [(date("2026-11-30"), date("2026-12-06"))],
+        "only the week before the scheduled window is requested"
+    );
+    assert!(poller.window_covered(from, to).unwrap());
 }
 
 #[tokio::test]

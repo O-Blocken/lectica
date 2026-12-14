@@ -515,6 +515,7 @@ async fn microsoft_unauthorized_pauses_work_once_and_keeps_the_schedule_syncing(
     );
     let mut rng = StdRng::seed_from_u64(7);
     let mut poller = Poller::new(source.clone(), cache, messages);
+    assert!(!poller.is_work_paused());
 
     let outcome = poller.sync(now(), &mut rng).await.unwrap();
     assert!(matches!(outcome, PollOutcome::Baseline { .. }));
@@ -544,6 +545,7 @@ async fn microsoft_unauthorized_pauses_work_once_and_keeps_the_schedule_syncing(
 
     // Re-authentication re-enables work syncing on the next step.
     poller.resume_work();
+    assert!(!poller.is_work_paused());
     let outcome = poller.sync(now(), &mut rng).await.unwrap();
     assert!(matches!(outcome, PollOutcome::Synced { .. }));
     assert_eq!(poller.cache().load_assignments().unwrap().len(), 2);

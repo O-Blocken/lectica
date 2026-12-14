@@ -384,6 +384,24 @@ mod tests {
     }
 
     #[test]
+    fn the_summed_total_skips_negative_and_non_finite_subject_hours() {
+        // Only Dansk's 6 h count: 6 h at 5 % is 120 h held. Missing 2 h of it gives 8/122.
+        let s = summary(
+            Some(5.0),
+            vec![
+                row("Dansk", Some(6.0), Some(6.0)),
+                row("Fysik", Some(4.0), Some(-2.0)),
+                row("Kemi", Some(4.0), Some(f64::INFINITY)),
+            ],
+        );
+        let o = project(&s, &[planned("Dansk", 2.0, true)])
+            .overall
+            .expect("derivable");
+        near(o.attend_all, 6.0 / 122.0 * 100.0);
+        near(o.with_missed, 8.0 / 122.0 * 100.0);
+    }
+
+    #[test]
     fn unmatched_lessons_still_count_towards_the_total_only() {
         let s = summary(Some(5.0), vec![row("Dansk", Some(5.0), Some(5.0))]);
         let window = [planned("Samfundsfag", 2.0, true)];

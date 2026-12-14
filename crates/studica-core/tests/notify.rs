@@ -234,6 +234,66 @@ fn summaries_carry_the_day_beyond_tomorrow() {
 }
 
 #[test]
+fn one_lessons_events_are_summarised_in_the_fixed_variant_order() {
+    let current = lesson("ma-1", START, END);
+    let old_time = TimeRange::new(
+        datetime("2026-12-07T07:00:00"),
+        datetime("2026-12-07T08:30:00"),
+    );
+    let cancelled = ScheduleEvent::LessonCancelled {
+        lesson: current.clone(),
+    };
+    let shifted = ScheduleEvent::TimeShifted {
+        lesson: current.clone(),
+        from: old_time,
+        to: current.time,
+    };
+    let added = ScheduleEvent::LessonAdded { lesson: current };
+
+    let notifications = coalesce(
+        &[added.clone(), shifted.clone(), cancelled.clone()],
+        datetime(NOW),
+    );
+
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(notifications[0].events, [cancelled, shifted, added]);
+    let Content::Summary(summary) = &notifications[0].content else {
+        panic!("three events become a summary");
+    };
+    assert_eq!(
+        (
+            summary.cancelled,
+            summary.time_shifted,
+            summary.room_changed,
+            summary.added
+        ),
+        (1, 1, 0, 1)
+    );
+}
+
+#[test]
+fn repeated_room_changes_of_one_lesson_are_ordered_by_their_rooms() {
+    let current = lesson("ma-1", START, END);
+    let room_change = |from: &str, to: &str| ScheduleEvent::RoomChanged {
+        lesson: current.clone(),
+        from: vec![from.to_owned()],
+        to: vec![to.to_owned()],
+    };
+    let expected = [
+        room_change("214", "Lab 2"),
+        room_change("214", "Lab 3"),
+        room_change("300", "Lab 1"),
+    ];
+    let mut reversed = expected.to_vec();
+    reversed.reverse();
+
+    let notifications = coalesce(&reversed, datetime(NOW));
+
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(notifications[0].events, expected);
+}
+
+#[test]
 fn every_toast_variant_carries_the_fields_the_renderer_needs() {
     let current = lesson("ma-1", START, END);
     let old_time = TimeRange::new(
