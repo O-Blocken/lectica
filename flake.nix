@@ -174,6 +174,8 @@
             packages = [
               ((toolchain pkgs).override { targets = [ "x86_64-pc-windows-gnu" ]; })
               cc
+              # dlltool (the wrapper leaves it out): windows-sys links its import libraries with it.
+              cc.bintools.bintools
               pkgs.nsis
               pkgs.python3
             ];
@@ -182,6 +184,13 @@
               CC_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}cc";
               CXX_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}c++";
               AR_x86_64_pc_windows_gnu = "${cc}/bin/${cc.targetPrefix}ar";
+              # The cross compiler's setup hook exports CC=x86_64-w64-mingw32-gcc for
+              # everything, so build scripts' C code for the Linux host needs its own.
+              CC_x86_64_unknown_linux_gnu = "${pkgs.stdenv.cc}/bin/cc";
+              CXX_x86_64_unknown_linux_gnu = "${pkgs.stdenv.cc}/bin/c++";
+              AR_x86_64_unknown_linux_gnu = "${pkgs.stdenv.cc.bintools.bintools}/bin/ar";
+              # aws-lc's jitterentropy includes <sched.h>, which MinGW ships with winpthreads.
+              CFLAGS_x86_64_pc_windows_gnu = "-I${mingw.windows.pthreads}/include";
               # Rust's std links libpthread on windows-gnu.
               CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS = "-L native=${mingw.windows.pthreads}/lib";
               RUST_BACKTRACE = "1";

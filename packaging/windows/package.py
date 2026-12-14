@@ -76,13 +76,13 @@ def run_makensis(version: str, exe: Path, dist: Path) -> Path:
     out = dist / f"lectica-{version}-windows-{host_arch()}-setup.exe"
     command = [
         makensis,
-        f"/DLECTICA_VERSION={version}",
-        f"/DLECTICA_VERSION_4={version_4(version)}",
-        f"/DLECTICA_EXE={exe}",
-        f"/DLECTICA_ICO={REPO_ROOT / 'assets' / 'icons' / 'lectica.ico'}",
-        f"/DLECTICA_LICENSE={REPO_ROOT / 'LICENSE'}",
-        f"/DLECTICA_README={REPO_ROOT / 'README.md'}",
-        f"/DLECTICA_OUT={out}",
+        f"-DLECTICA_VERSION={version}",
+        f"-DLECTICA_VERSION_4={version_4(version)}",
+        f"-DLECTICA_EXE={exe}",
+        f"-DLECTICA_ICO={REPO_ROOT / 'assets' / 'icons' / 'lectica.ico'}",
+        f"-DLECTICA_LICENSE={REPO_ROOT / 'LICENSE'}",
+        f"-DLECTICA_README={REPO_ROOT / 'README.md'}",
+        f"-DLECTICA_OUT={out}",
         str(NSI),
     ]
     print("+", " ".join(command))

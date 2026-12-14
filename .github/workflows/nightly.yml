@@ -226,7 +226,7 @@ jobs:
             day=$(date -u +%Y-%m-%d)
             tag="nightly-$(date -u +%Y%m%d)-$short"
             cd dist
-            sha256sum -- * > SHA256SUMS.txt
+            sha256sum ./* | sed "s| \./| |" > SHA256SUMS.txt
             {
               echo "Automated nightly build of \`nightly\` at $GITHUB_SHA."
               echo
@@ -243,11 +243,12 @@ jobs:
                 echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
               fi
             } > "$RUNNER_TEMP/notes.md"
-            gh release create "$tag" -- * \
+            gh release create "$tag" \
               --target "$GITHUB_SHA" \
               --title "Nightly $day ($short)" \
               --notes-file "$RUNNER_TEMP/notes.md" \
-              --prerelease --latest=false
+              --prerelease --latest=false \
+              ./*
             gh release list --limit 200 --json tagName,isPrerelease,createdAt \
               --jq "[.[] | select(.isPrerelease and (.tagName | startswith(\"nightly-\")))]
                     | sort_by(.createdAt) | reverse | .[$KEEP_NIGHTLIES:] | .[].tagName" \
