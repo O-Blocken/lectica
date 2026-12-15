@@ -553,7 +553,7 @@ fn today_row(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, events: &[Schedul
             // Times read left to right in every language (DESIGN §2a).
             text(timeline::clock_range(&lesson.time))
                 .dir(Direction::Ltr)
-                .font(ty::sized(m.meta_px, 600.0))
+                .font(ty::tabular(ty::sized(m.meta_px, 600.0)))
                 .color(ink)
                 .min_w(88.0),
         )

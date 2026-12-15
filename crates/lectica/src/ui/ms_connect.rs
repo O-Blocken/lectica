@@ -125,7 +125,7 @@ impl MsPanel {
     }
 }
 
-/// `m:ss`, tabular figures come from the type style.
+/// `m:ss`; the countdown sets it with tabular figures so it does not shift each second.
 pub fn clock(left: i64) -> String {
     format!("{}:{:02}", left / 60, left % 60)
 }
@@ -441,7 +441,7 @@ fn code_steps(s: &App, t: &Theme, phone: bool) -> El {
         .key("ms/countdown")
         .live_text(&s.ms.countdown)
         .a11y_hidden()
-        .font(ty::sm(500.0))
+        .font(ty::tabular(ty::sm(500.0)))
         .color(t.text_secondary)
         .w_full()
         .h(18.0);

@@ -16,6 +16,7 @@ mod android_widget_cache;
 mod app;
 mod backend;
 mod demo;
+mod focus;
 mod i18n;
 mod links;
 mod lock;
@@ -205,7 +206,7 @@ fn on_quit(app: &mut App, _: &mut rune::Tx) {
 
 fn init_logging() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new("lectica=info,studica_core=info,rune=warn,rune_notify=warn")
+        EnvFilter::new("lectica=info,studica_core=info,mitid_auth=info,rune=warn,rune_notify=warn")
     });
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)

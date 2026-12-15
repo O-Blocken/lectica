@@ -764,7 +764,7 @@ fn gauge(t: &Theme, tr: &I18n, percent: f64) -> El {
                 .pr(space::S1)
                 .child(
                     text(percent_whole(tr, MARK_PERCENT))
-                        .font(ty::xs(500.0))
+                        .font(ty::tabular(ty::xs(500.0)))
                         .color(t.text_secondary),
                 ),
         )
@@ -935,7 +935,10 @@ fn subject_spoken(tr: &I18n, row: &SubjectAbsence) -> String {
 
 fn cell(t: &Theme, m: &Metrics, width: f32, label: String, strong: bool) -> El {
     text(label)
-        .font(ty::sized(m.meta_px, if strong { 650.0 } else { 500.0 }))
+        .font(ty::tabular(ty::sized(
+            m.meta_px,
+            if strong { 650.0 } else { 500.0 },
+        )))
         .color(if strong {
             t.text_primary
         } else {
@@ -948,7 +951,7 @@ fn cell(t: &Theme, m: &Metrics, width: f32, label: String, strong: bool) -> El {
 
 fn head_cell(t: &Theme, m: &Metrics, width: f32, label: String) -> El {
     text(label)
-        .font(ty::sized(m.meta_px - 1.0, 600.0))
+        .font(ty::tabular(ty::sized(m.meta_px - 1.0, 600.0)))
         .color(t.text_secondary)
         .align(Align::End)
         .w(width)
@@ -1092,7 +1095,7 @@ fn subject_row(s: &App, t: &Theme, m: &Metrics, index: usize, entry: &SubjectAbs
         figure = figure.children(flag);
         figure = figure.child(
             text(percent_label)
-                .font(ty::sized(m.title_px, 700.0))
+                .font(ty::tabular(ty::sized(m.title_px, 700.0)))
                 .color(if marked {
                     t.status_changed_text
                 } else {
@@ -1121,7 +1124,7 @@ fn subject_row(s: &App, t: &Theme, m: &Metrics, index: usize, entry: &SubjectAbs
         percent_cell = percent_cell.children(flag);
         percent_cell = percent_cell.child(
             text(percent_label)
-                .font(ty::sized(m.meta_px, 700.0))
+                .font(ty::tabular(ty::sized(m.meta_px, 700.0)))
                 .color(if marked {
                     t.status_changed_text
                 } else {

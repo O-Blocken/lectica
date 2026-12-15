@@ -15,8 +15,9 @@ use crate::settings::LanguagePref;
 use crate::timeline;
 use crate::ui::assignments::due_line;
 use jiff::civil::{Date, DateTime};
+use parking_lot::Mutex;
 use rune::{TextEdit, Tx};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use studica_core::model::{AssignmentId, HomeworkId, LessonId};
 
 /// Results shown for a query: more than a screenful is noise, refining the query is quicker.
@@ -546,11 +547,7 @@ impl App {
         self.palette.open = false;
         self.palette.query = TextEdit::default();
         self.palette.active = 0;
-        *self
-            .palette
-            .cache
-            .get_mut()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+        *self.palette.cache.get_mut() = None;
     }
 
     /// The corpus and the ranked indices into it for the palette's current query. Listing every
@@ -559,11 +556,7 @@ impl App {
     /// query only re-ranks.
     pub fn palette_results(&self) -> (Arc<Vec<Entry>>, Arc<Vec<usize>>) {
         let fingerprint = Fingerprint::of(self);
-        let mut guard = self
-            .palette
-            .cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.palette.cache.lock();
         let query = &self.palette.query.text;
         let cache = match guard.take() {
             Some(mut cache) if cache.fingerprint == fingerprint => {
@@ -594,11 +587,7 @@ impl App {
     /// How many times the corpus was listed and ranked since the palette opened.
     #[cfg(test)]
     pub fn palette_builds(&self) -> (u32, u32) {
-        let guard = self
-            .palette
-            .cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let guard = self.palette.cache.lock();
         guard
             .as_ref()
             .map_or((0, 0), |c| (c.entry_builds, c.rank_builds))

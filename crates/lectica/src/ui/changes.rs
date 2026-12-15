@@ -327,7 +327,9 @@ fn entry_row(s: &App, t: &Theme, index: usize, entry: &ChangeEntry, phone: bool)
         } else {
             t.text_secondary
         }));
-    let stamp_text = text(stamp).font(ty::xs(500.0)).color(t.text_secondary);
+    let stamp_text = text(stamp)
+        .font(ty::tabular(ty::xs(500.0)))
+        .color(t.text_secondary);
     let (stamp_below, stamp_beside) = if phone {
         (Some(stamp_text), None)
     } else {

@@ -264,8 +264,11 @@ impl RealControl {
                 Ok(None) => (None, AppSession::SignedOut),
                 Ok(Some(token)) if token.is_expired() => (Some(token), AppSession::Expired),
                 Ok(Some(token)) => (Some(token), AppSession::Active),
-                Err(_) => {
-                    tracing::warn!("stored refresh token could not be read; login is required");
+                Err(error) => {
+                    tracing::warn!(
+                        kind = %error.diagnostic(),
+                        "stored refresh token could not be read; login is required"
+                    );
                     (None, AppSession::Expired)
                 }
             }
@@ -823,7 +826,17 @@ impl LoginDriveError {
 fn mitid_diagnostic(error: &MitIdError) -> String {
     match error {
         MitIdError::Transport(error) => {
-            format!("step=MitID transport; error={:?}", error.kind())
+            let cause = error
+                .cause()
+                .map_or_else(String::new, |cause| match cause.io {
+                    Some(io) => format!("; cause={}/{io:?}", cause.class),
+                    None => format!("; cause={}", cause.class),
+                });
+            format!(
+                "step=MitID transport ({}); error={:?}{cause}",
+                error.step(),
+                error.kind()
+            )
         }
         MitIdError::HttpStatus {
             step,
@@ -1071,6 +1084,17 @@ where
         }
     }
     emit_login(&events, &wake, BackendEvent::LoginApproved { attempt }).await;
+    // On a phone the approval usually arrives while the MitID app is in front, and Android
+    // restricts the network of an app behind it: the requests below then failed or stalled and
+    // lost an approved sign-in. MitID keeps the approval, so they wait until Lectica is back in
+    // front, which Lectica asks for itself (closing the MitID screen) so the person need not
+    // know to press Back. The login's overall deadline still bounds the wait.
+    #[cfg(target_os = "android")]
+    if !crate::focus::in_front() {
+        tracing::info!("MitID approved behind another app; finishing once Lectica is in front");
+        crate::android::return_from_mitid_app();
+        crate::focus::wait_until_in_front().await;
+    }
     let response = login.finish().await?;
     if !constant_time_eq(response.state(), authorize.state()) {
         tracing::warn!("oauth callback state mismatch; authorization code rejected locally");

@@ -8,8 +8,8 @@
 //! The school calendar uses the lesson window. Published exams have their own rolling window
 //! so exams announced months ahead ride along in the [`ScheduleSnapshot`].
 
+use parking_lot::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
@@ -425,25 +425,16 @@ impl StudicaSource {
     }
 
     fn persisted(&self) -> Option<MutexGuard<'_, Cache>> {
-        let store = self.persistence.as_ref()?;
-        Some(match store.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        })
+        // `parking_lot` locks do not poison: a panic while holding one never locks others out.
+        Some(self.persistence.as_ref()?.lock())
     }
 
     fn read_lookups(&self) -> RwLockReadGuard<'_, LookupCache> {
-        match self.lookups.read() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        }
+        self.lookups.read()
     }
 
     fn write_lookups(&self) -> RwLockWriteGuard<'_, LookupCache> {
-        match self.lookups.write() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        }
+        self.lookups.write()
     }
 }
 

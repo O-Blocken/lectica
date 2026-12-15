@@ -15,11 +15,13 @@
 //!   store and the biometric prompt).
 //! - `LecticaNative.backgroundSync()`: one background sync pass for `LecticaSyncJob`.
 //! - `LecticaNative.widgetSnapshot()`: the home-screen widget's content as JSON, for `LecticaWidget`.
+//! - `LecticaNative.setInFront(inFront)`: `LecticaActivity`'s resume and pause, for work that waits
+//!   until Lectica is in front again (`lectica::android::set_in_front`).
 #![cfg(target_os = "android")]
 
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JObject, JString};
-use jni::sys::jint;
+use jni::sys::{jboolean, jint};
 use jni::{EnvUnowned, jni_sig, jni_str};
 use std::path::PathBuf;
 use std::sync::Once;
@@ -101,6 +103,22 @@ pub extern "system" fn Java_dk_lectica_app_LecticaNative_widgetSnapshot<'caller>
     unowned
         .with_env(|env| -> jni::errors::Result<JString<'caller>> {
             JString::from_str(env, lectica::android::widget::snapshot_json())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `LecticaNative.setInFront(Boolean)`, called from `LecticaActivity.onResume` and `onPause`.
+#[allow(unsafe_code)] // `no_mangle` exports the JNI symbol; the body is safe code.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dk_lectica_app_LecticaNative_setInFront<'caller>(
+    mut unowned: EnvUnowned<'caller>,
+    _class: JClass<'caller>,
+    in_front: jboolean,
+) {
+    unowned
+        .with_env(|_env| -> jni::errors::Result<()> {
+            lectica::android::set_in_front(in_front);
+            Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

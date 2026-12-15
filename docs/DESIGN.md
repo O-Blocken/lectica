@@ -75,7 +75,7 @@ flip from pastel in Dark to deep in Light: `status_cancelled_text` (`#FECACA` / 
 ## 3. Typography & Spacing
 
 - **UI Font:** System sans-serif (`Segoe UI` / `SF Pro` / bundled `Inter` fallback); overridable via theme config.
-- **Monospace / Tabular Numbers:** Use tabular figures (`tnum`) for all timestamps (`08:15–09:45`), room codes, and absence percentages so columns align vertically.
+- **Monospace / Tabular Numbers:** Use tabular figures (`tnum`, `ty::tabular`) for timestamps (`08:15–09:45`), grade values, absence percentages and counts, date numbers and live counters, so columns align vertically and changing figures do not shift. Everything else, including names, room codes and running text, keeps proportional figures: Inter's tabular set also widens the hyphen to a digit's width, which opens visible gaps in words such as `A-level` and rooms such as `CAR-K204`.
 - **Scale:**
   - `xs` (`11px`): Timestamps, badges, grid hour markers
   - `sm` (`13px`): Room numbers, teacher initials, secondary metadata
@@ -215,7 +215,7 @@ Two columns (lessons, today and sync on the left; deadlines, changes and exams o
 - **Week Grid (Default on desktop):** 5-column Mon–Fri time grid (`08:00–16:00`, auto-expanding if early/late modules exist).
 - **Day View:** A single full-width column for one day, using the same time axis, with each lesson block expanded to show teacher name, full notes and attached homework inline.
 - **Lesson Block Anatomy:**
-  1. Top row: Subject name (bold) + right-aligned room code (tabular).
+  1. Top row: Subject name (bold) + right-aligned room code.
   2. Second row: Teacher initials + time range (if non-standard).
   3. Bottom/badge row: Change delta (`Room: 2.14`) or homework indicator.
 - **Detail Slide-Over:** Clicking any lesson opens a lightweight side panel showing full notes, attached homework, teacher name, and change history without leaving the week grid.

@@ -351,7 +351,7 @@ fn grade_disc(t: &Theme, m: &Metrics, grade: &Grade, key: String) -> El {
         .child(
             text(label)
                 .key(key)
-                .font(ty::sized(px, 700.0))
+                .font(ty::tabular(ty::sized(px, 700.0)))
                 .color(if on_scale {
                     t.text_primary
                 } else {
@@ -476,7 +476,7 @@ fn history_row(t: &Theme, m: &Metrics, tr: &I18n, index: usize, n: usize, grade:
     let label = grade_text(&grade.grade_label);
     let on_scale = grade_value(&grade.grade_label).is_some();
     let value = text(label)
-        .font(ty::sized(m.title_px + 2.0, 700.0))
+        .font(ty::tabular(ty::sized(m.title_px + 2.0, 700.0)))
         .color(if on_scale {
             t.text_primary
         } else {

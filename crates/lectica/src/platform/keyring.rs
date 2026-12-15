@@ -6,6 +6,7 @@
 //! the Keystore-backed store in `crate::android::credentials`. Every operation blocks and belongs
 //! on the backend thread.
 
+use parking_lot::{Mutex, MutexGuard};
 use rune::credentials::{CredentialError, Credentials};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -250,6 +251,17 @@ impl Backend {
     }
 }
 
+/// Serialises every save, load and delete of credential records in this process. A record is
+/// several entries (chunks, then a header that commits them), so two writers interleaving, or a
+/// reader between them, would see chunks that do not match the header's checksum and lose the
+/// sign-in. Android can briefly run two activities, and with them two backends, in one process.
+/// `parking_lot`'s mutex does not poison, so a panic in one holder never locks the others out.
+static STORE_LOCK: Mutex<()> = Mutex::new(());
+
+fn store_lock() -> MutexGuard<'static, ()> {
+    STORE_LOCK.lock()
+}
+
 /// Chunked refresh-token persistence. No token bytes are written to SQLite or settings.toml.
 /// Each [`TokenNamespace`] (Studica session, Microsoft session) has its own store instance and
 /// its own credential names, so both tokens can coexist and sign-out can clear both.
@@ -301,6 +313,7 @@ impl TokenStore {
     }
 
     pub fn save(&self, token: &SessionToken) -> Result<(), TokenStoreError> {
+        let _guard = store_lock();
         let secret = token.secret.expose_secret().as_bytes();
         if secret.is_empty() {
             return Err(TokenStoreError::InvalidFormat);
@@ -347,6 +360,7 @@ impl TokenStore {
     }
 
     pub fn load(&self) -> Result<Option<SessionToken>, TokenStoreError> {
+        let _guard = store_lock();
         if let Some(credential) = self.credentials.read(self.namespace.header_service())? {
             let header: ChunkHeader = serde_json::from_slice(credential.secret())
                 .map_err(|_| TokenStoreError::InvalidFormat)?;
@@ -421,6 +435,7 @@ impl TokenStore {
     }
 
     pub fn delete(&self) -> Result<(), TokenStoreError> {
+        let _guard = store_lock();
         #[cfg(test)]
         if self.fail_delete.load(Ordering::Relaxed) {
             return Err(TokenStoreError::DeleteFailedForTest);
@@ -475,6 +490,37 @@ mod tests {
                 "chunk {index} survived deletion"
             );
         }
+    }
+
+    #[test]
+    fn concurrent_saves_and_loads_never_see_a_mixed_record() {
+        // Two backends (two Android activities in one process) save different multi-chunk
+        // tokens over each other while a third thread reads: every read is one whole token.
+        let store = TokenStore::in_memory();
+        let a = "a".repeat(CHUNK_SIZE * 3);
+        let b = "b".repeat(CHUNK_SIZE * 3);
+        store
+            .save(&SessionToken::new(a.clone()))
+            .expect("first save");
+        let (a, b) = (a.as_str(), b.as_str());
+        std::thread::scope(|scope| {
+            for token in [a, b] {
+                let store = store.clone();
+                scope.spawn(move || {
+                    for _ in 0..200 {
+                        store.save(&SessionToken::new(token)).expect("save");
+                    }
+                });
+            }
+            let store = store.clone();
+            scope.spawn(move || {
+                for _ in 0..400 {
+                    let loaded = store.load().expect("a whole record").expect("a token");
+                    let secret = loaded.expose_secret();
+                    assert!(secret == a || secret == b, "a mixed record was read");
+                }
+            });
+        });
     }
 
     #[test]
