@@ -264,8 +264,11 @@ impl RealControl {
                 Ok(None) => (None, AppSession::SignedOut),
                 Ok(Some(token)) if token.is_expired() => (Some(token), AppSession::Expired),
                 Ok(Some(token)) => (Some(token), AppSession::Active),
-                Err(_) => {
-                    tracing::warn!("stored refresh token could not be read; login is required");
+                Err(error) => {
+                    tracing::warn!(
+                        kind = %error.diagnostic(),
+                        "stored refresh token could not be read; login is required"
+                    );
                     (None, AppSession::Expired)
                 }
             }
