@@ -221,6 +221,8 @@ pub struct MitIdClient<T: HttpTransport> {
     random_source: RandomSource,
     risk_data: RiskData,
     rejection_kind: Option<RejectionKind>,
+    /// The last poll status logged, so each change is logged once rather than every poll.
+    logged_status: Option<(&'static str, bool)>,
     state: State,
     service_provider: Option<ServiceProvider>,
 }
@@ -272,6 +274,7 @@ impl<T: HttpTransport> MitIdClient<T> {
             random_source: Box::new(random_source),
             risk_data: RiskData::default(),
             rejection_kind: None,
+            logged_status: None,
             state: State::New,
             service_provider: None,
         }
@@ -463,6 +466,19 @@ impl<T: HttpTransport> MitIdClient<T> {
             awaiting.app_switch = Some(link);
         }
         let update_count = poll.update_count.unwrap_or(previous_count);
+        // Value-free: a fixed status name, the confirmation flag and the update count; never the
+        // ticket, binding values or payload. The failure statuses have not been seen in a real
+        // trace yet, so this is how a wrong mapping shows up.
+        let seen = (status_label(&poll.status), poll.confirmation);
+        if self.logged_status != Some(seen) {
+            self.logged_status = Some(seen);
+            tracing::info!(
+                status = seen.0,
+                confirmation = seen.1,
+                update_count,
+                "MitID app poll status"
+            );
+        }
         let repoll_after = if update_count == previous_count {
             REPOLL_UNCHANGED
         } else {
@@ -704,8 +720,9 @@ impl<T: HttpTransport> MitIdClient<T> {
             return Err(error);
         }
         awaiting.poll_retries += 1;
-        tracing::debug!(
+        tracing::info!(
             attempt = awaiting.poll_retries,
+            error = poll_error_kind(&error),
             "retrying transient MitID app poll"
         );
         let backoff = POLL_RETRY_DELAY.saturating_mul(1 << (awaiting.poll_retries - 1).min(3));
@@ -812,6 +829,38 @@ impl<T: HttpTransport> MitIdClient<T> {
             });
         }
         Ok(response)
+    }
+}
+
+/// A poll status as a fixed name for logs: the statuses this client knows, `unrecognised` for
+/// anything else, so a log line never carries text the server chose.
+fn status_label(status: &str) -> &'static str {
+    match status {
+        "timeout" => "timeout",
+        "channel_validation_otp" => "channel_validation_otp",
+        "channel_validation_tqr" => "channel_validation_tqr",
+        "channel_verified" => "channel_verified",
+        "channel_appswitch_renewed" => "channel_appswitch_renewed",
+        "OK" => "OK",
+        "rejected" => "rejected",
+        "denied" => "denied",
+        "cancelled" => "cancelled",
+        "canceled" => "canceled",
+        "expired" => "expired",
+        _ => "unrecognised",
+    }
+}
+
+/// A retried poll failure as a value-free kind for logs.
+fn poll_error_kind(error: &MitIdError) -> &'static str {
+    match error {
+        MitIdError::Transport(error) => match error.kind() {
+            crate::transport::TransportErrorKind::Timeout => "timeout",
+            crate::transport::TransportErrorKind::Connect => "connect",
+            _ => "transport",
+        },
+        MitIdError::HttpStatus { .. } => "server-error",
+        _ => "other",
     }
 }
 

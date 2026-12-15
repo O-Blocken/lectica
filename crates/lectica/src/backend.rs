@@ -870,7 +870,7 @@ where
                 let category = real::login_error(&error);
                 let login_error = login_error(&error);
                 let detail = error.diagnostic();
-                tracing::debug!(attempt, category = ?category, detail = %detail, "login driver failed");
+                tracing::info!(attempt, category = ?category, detail = %detail, "login driver failed");
                 self.emit(BackendEvent::LoginFailed {
                     attempt,
                     error: login_error,
