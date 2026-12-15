@@ -579,7 +579,7 @@ async fn homework_descriptions_are_mapped_to_readable_plain_text() {
         ),
         (
             "Se <a href=\"https://example.invalid/side\">denne side</a> for &aelig;ldre noter.",
-            "Se denne side for ældre noter.",
+            "Se denne side (https://example.invalid/side) for ældre noter.",
         ),
         (
             "<p>Linje et<br>Linje to</p><script>var skjult = \"<b>hemmelig</b>\";</script><style>p { color: red }</style>",

@@ -175,7 +175,7 @@ fn notes_trim_and_none_equals_empty() {
 #[test]
 fn a_cached_html_note_and_its_plain_text_are_the_same_note() {
     let mut before = lesson("ma-1", START, END);
-    before.note = Some("<p>Read <a href=\"https://example.org/k3\">chapter 3</a></p>".to_owned());
+    before.note = Some("<p>Read <b>chapter 3</b></p><p><br></p>".to_owned());
     let mut after = before.clone();
     after.note = Some("Read chapter 3".to_owned());
 

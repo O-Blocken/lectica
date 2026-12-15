@@ -16,6 +16,8 @@
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 
 const MAX_HOMEWORK_HTML_BYTES: usize = 256 * 1024;
+/// Longer link targets are dropped rather than kept as text.
+const MAX_HREF_BYTES: usize = 2048;
 
 /// Element types whose text content is never shown to the reader.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,8 @@ pub fn to_plain_text(html: &str) -> String {
     emitter.naively_switch_states(true);
     let tokenizer = Tokenizer::new_with_emitter(html, emitter);
     let mut dropped: Option<Dropped> = None;
+    // The open link's web address and where its wording starts in the output.
+    let mut anchor: Option<(String, usize)> = None;
     for token in tokenizer.flatten() {
         match token {
             Token::StartTag(tag) => {
@@ -83,6 +87,7 @@ pub fn to_plain_text(html: &str) -> String {
                     continue;
                 }
                 match tag.name.as_slice() {
+                    b"a" => anchor = web_href(&tag).map(|href| (href, out.raw.len())),
                     b"br" => out.line_break(),
                     b"li" => out.list_item(),
                     name if is_block(name) => out.line_break(),
@@ -96,6 +101,11 @@ pub fn to_plain_text(html: &str) -> String {
                     }
                     continue;
                 }
+                if tag.name.as_slice() == b"a"
+                    && let Some((href, start)) = anchor.take()
+                {
+                    out.link_target(&href, start);
+                }
                 if is_block(&tag.name) {
                     out.end_block();
                 }
@@ -107,6 +117,18 @@ pub fn to_plain_text(html: &str) -> String {
         }
     }
     out.finish()
+}
+
+/// A link's `href` when it is an `http:` or `https:` address: the only targets worth keeping in plain
+/// text (a reader can open them), and never `javascript:`, `data:` or relative paths.
+fn web_href<S: html5gum::SpanBound>(tag: &html5gum::StartTag<S>) -> Option<String> {
+    let value = tag.attributes.get(b"href".as_slice())?;
+    let href = std::str::from_utf8(&value.value).ok()?.trim();
+    let lower = href.get(..8)?.to_ascii_lowercase();
+    let web = lower.starts_with("https://") || lower.starts_with("http://");
+    let clean =
+        href.len() <= MAX_HREF_BYTES && !href.chars().any(|c| c.is_whitespace() || c.is_control());
+    (web && clean).then(|| href.to_owned())
 }
 
 /// Accumulates the pieces so block breaks never leave blank lines or stray bullets behind: a
@@ -141,6 +163,27 @@ impl Writer {
         }
         self.raw.push_str(text);
         self.content = true;
+    }
+
+    /// A link closed. Its address follows the wording in parentheses unless the wording already
+    /// shows it (`<a href="https://x.dk/a">x.dk/a</a>`), so the target survives as text a reader can
+    /// open; a link with no wording (an image) leaves just the address.
+    fn link_target(&mut self, href: &str, start: usize) {
+        let bare = |url: &str| {
+            let url = url.trim().trim_end_matches('/');
+            url.split_once("://")
+                .map_or(url, |(_, rest)| rest)
+                .to_owned()
+        };
+        let wording = self.raw.get(start..).unwrap_or_default();
+        if wording.contains(&bare(href)) {
+            return;
+        }
+        if wording.trim().is_empty() {
+            self.text(href);
+        } else {
+            self.text(&format!(" ({href})"));
+        }
     }
 
     fn line_break(&mut self) {
@@ -313,12 +356,30 @@ mod tests {
     }
 
     #[test]
-    fn links_keep_their_wording_but_not_their_target() {
+    fn links_keep_their_wording_and_a_web_target() {
         assert_eq!(
             to_plain_text(
                 "Se <a href=\"https://example.invalid/side\" title=\"Synthetic\">denne side</a>."
             ),
-            "Se denne side."
+            "Se denne side (https://example.invalid/side)."
+        );
+        assert_eq!(
+            to_plain_text("<a href=\"https://example.invalid/side/\">example.invalid/side</a>"),
+            "example.invalid/side",
+            "wording that already shows the address is not repeated"
+        );
+        assert_eq!(
+            to_plain_text("<a href=\"https://example.invalid/x\"><img alt=\"x\"></a>"),
+            "https://example.invalid/x",
+            "a link with no wording leaves its address"
+        );
+        assert_eq!(
+            to_plain_text(
+                "<a href=\"javascript:alert(1)\">a</a> <a href=\"/relative\">b</a> \
+                 <a href=\"https://x.invalid/a b\">c</a>"
+            ),
+            "a b c",
+            "only clean http(s) targets are kept"
         );
         assert_eq!(
             to_plain_text("<p title=\"a > b\">Citattegn i attributten</p>"),
@@ -429,7 +490,7 @@ mod tests {
             note_text(
                 "<p>List of devices: <a href=\"https://example.org/bog\" rel=\"noopener\">bogen</a></p>"
             ),
-            "List of devices: bogen"
+            "List of devices: bogen (https://example.org/bog)"
         );
         assert_eq!(
             note_text("R&amp;D"),
