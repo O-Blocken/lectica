@@ -163,13 +163,24 @@ async fn source_maps_captured_sessions_to_lessons_and_caches_lookups_across_poll
     assert_eq!(first.from, date("2026-11-16"));
     assert_eq!(first.to, date("2026-11-22"));
     assert_eq!(first.lessons.len(), 3);
+    assert!(
+        first
+            .lessons
+            .iter()
+            .any(|lesson| lesson.note.as_deref() == Some("Lorem ipsum & dolor")),
+        "an HTML description loses its markup"
+    );
     for (lesson, session) in first.lessons.iter().zip(&plan.sessions) {
         assert_eq!(lesson.id.0, session.session_id);
         assert_eq!(lesson.subject, session.title);
         assert_eq!(lesson.time.date(), session.date);
         assert_eq!(
-            lesson.note, session.description,
-            "descriptions become notes"
+            lesson.note,
+            session
+                .description
+                .as_deref()
+                .map(studica_core::html::note_text),
+            "descriptions become notes, as plain text"
         );
         assert!(!lesson.has_homework);
         if session.is_cancelled {

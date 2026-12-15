@@ -1558,3 +1558,35 @@ fn migration_0003_applies_without_0002_objects() {
         assert_eq!(count, 0, "{table} exists and is empty");
     }
 }
+
+#[test]
+fn change_log_reads_older_html_note_updates_as_plain_text() {
+    let cache = Cache::open_in_memory().unwrap();
+    let lesson = lesson("ma-1", "2026-12-07T08:15:00", "2026-12-07T09:45:00");
+    let note = |text: &str| Some(text.to_owned());
+    // Recorded before notes were converted: one real edit, one that only appended an empty line.
+    let edit = ScheduleEvent::NoteUpdated {
+        lesson: lesson.clone(),
+        from: note("<p>Read page 10</p>"),
+        to: note("<p>Read page <b>12</b></p>"),
+    };
+    let markup_only = ScheduleEvent::NoteUpdated {
+        lesson: lesson.clone(),
+        from: note("<p>Snak om opgaver</p><p><br></p>"),
+        to: note("<p>Snak om opgaver</p>"),
+    };
+    cache
+        .append_events(&[edit, markup_only], datetime("2026-12-07T06:00:00"))
+        .unwrap();
+
+    let entries = cache.recent_events(10).unwrap();
+    assert_eq!(
+        entries.iter().map(|entry| &entry.event).collect::<Vec<_>>(),
+        vec![&ScheduleEvent::NoteUpdated {
+            lesson,
+            from: note("Read page 10"),
+            to: note("Read page 12"),
+        }],
+        "the real edit reads as plain text and the markup-only one is gone"
+    );
+}

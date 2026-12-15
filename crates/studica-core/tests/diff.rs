@@ -173,6 +173,36 @@ fn notes_trim_and_none_equals_empty() {
 }
 
 #[test]
+fn a_cached_html_note_and_its_plain_text_are_the_same_note() {
+    let mut before = lesson("ma-1", START, END);
+    before.note = Some("<p>Read <a href=\"https://example.org/k3\">chapter 3</a></p>".to_owned());
+    let mut after = before.clone();
+    after.note = Some("Read chapter 3".to_owned());
+
+    assert!(
+        diff(
+            &snapshot(MON, MON, vec![before.clone()]),
+            &snapshot(MON, MON, vec![after.clone()]),
+        )
+        .is_empty()
+    );
+
+    after.note = Some("Read chapter 4".to_owned());
+    assert_eq!(
+        diff(
+            &snapshot(MON, MON, vec![before.clone()]),
+            &snapshot(MON, MON, vec![after.clone()]),
+        ),
+        vec![ScheduleEvent::NoteUpdated {
+            lesson: after.clone(),
+            from: before.note,
+            to: after.note,
+        }],
+        "a real edit still shows"
+    );
+}
+
+#[test]
 fn sliding_windows_only_compare_the_overlap() {
     let monday = lesson("mon", START, END);
     let tuesday = lesson("tue", "2026-12-08T08:15:00", "2026-12-08T09:45:00");

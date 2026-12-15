@@ -166,8 +166,29 @@ fn sorted_values(values: &[String]) -> Vec<&str> {
     normalized
 }
 
-fn normalized_note(value: Option<&str>) -> &str {
-    value.map_or("", str::trim)
+/// A change-log event as it should read today. Note updates recorded before notes were
+/// converted at the mapping boundary carry raw HTML: their notes are converted here, and an
+/// update whose old and new note now read the same (an empty `<p><br></p>` appended, say) is
+/// dropped, as the diff would no longer report it. Every other event passes through unchanged.
+pub(crate) fn readable_history_event(event: ScheduleEvent) -> Option<ScheduleEvent> {
+    match event {
+        ScheduleEvent::NoteUpdated { lesson, from, to } => {
+            let readable = |note: Option<String>| {
+                note.map(|note| crate::html::note_text(&note))
+                    .filter(|note| !note.is_empty())
+            };
+            let (from, to) = (readable(from), readable(to));
+            (from != to).then_some(ScheduleEvent::NoteUpdated { lesson, from, to })
+        }
+        other => Some(other),
+    }
+}
+
+/// A note as the reader sees it. Snapshots cached before notes were converted at the mapping
+/// boundary still hold the raw HTML; reading both sides through [`crate::html::note_text`] keeps
+/// that one-time conversion from showing up as an edit to every such note.
+fn normalized_note(value: Option<&str>) -> String {
+    value.map_or_else(String::new, crate::html::note_text)
 }
 
 pub(crate) fn compare_events(left: &ScheduleEvent, right: &ScheduleEvent) -> Ordering {
