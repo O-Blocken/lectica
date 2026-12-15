@@ -310,15 +310,15 @@ fn gw() -> Runtime<App> {
 }
 
 #[test]
-fn the_grade_calculator_shows_the_current_average_and_says_it_is_unweighted() {
+fn the_grade_calculator_shows_the_current_average_and_says_how_it_weighs() {
     let rt = gw();
     assert!(has(&rt, "grades/whatif"));
     assert!(has(&rt, "grades/whatif/hint"));
     assert!(!has(&rt, "grades/whatif/with"));
     assert_eq!(text_of(&rt, "grades/whatif/now"), "7.9");
     assert!(
-        text_of(&rt, "grades/whatif/intro").contains("Studica sends no weights"),
-        "unweighted is stated"
+        text_of(&rt, "grades/whatif/intro").contains("weighted by level"),
+        "the weighting is stated"
     );
     assert!(text_of(&rt, "grades/whatif/basis").contains("grades on the 7-step scale"));
     assert!(
@@ -383,7 +383,8 @@ fn adding_and_removing_grades_updates_the_polite_status_live() {
     click(&mut rt, "grades/whatif/add");
     assert_eq!(rt.state.grade_whatif.added.len(), 1);
     assert_eq!(rt.state.grade_whatif.added[0].1, 12);
-    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.3");
+    // A 12 in Dansk A, an A-level subject: (75 + 12 * 2) / (9.5 + 2) = 8.6.
+    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.6");
     click(&mut rt, "grades/whatif/subject/2");
     click(&mut rt, "grades/whatif/value/-3");
     click(&mut rt, "grades/whatif/add");
@@ -400,7 +401,8 @@ fn adding_and_removing_grades_updates_the_polite_status_live() {
     );
     click(&mut rt, "grades/whatif/remove/1");
     assert_eq!(rt.state.grade_whatif.added.len(), 1);
-    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.3");
+    // A 12 in Dansk A, an A-level subject: (75 + 12 * 2) / (9.5 + 2) = 8.6.
+    assert_eq!(text_of(&rt, "grades/whatif/with"), "8.6");
     click(&mut rt, "grades/whatif/clear");
     assert!(rt.state.grade_whatif.added.is_empty());
     assert!(has(&rt, "grades/whatif/hint"));

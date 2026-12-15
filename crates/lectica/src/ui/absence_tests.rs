@@ -405,8 +405,9 @@ fn the_average_is_labelled_for_what_it_is() {
     let t = rt.accessibility_json();
     assert_eq!(
         name(node(&t, "grades/average")),
-        "Average of latest grades: 7.5. A simple average of the latest 7-step grade in each \
-         subject. It is not weighted and not an official average."
+        "Estimated exam average: 7.9. Weighted like the exam result: A-level subjects count 2, \
+         B 1.5 and C 1, using each subject's newest standing grade and any exam grades. An \
+         estimate, not your official result."
     );
     // One subject shows no average at all.
     let mut rt = tall(scenes::grades_history);
@@ -424,7 +425,7 @@ fn grades_read_in_danish() {
         name(node(&t, "grades/0/latest")),
         "Seneste karakter: 12. Standpunktskarakter. 18. nov. 2026. Kommentar: Meget sikker analyse og et stærkt sprog."
     );
-    assert!(name(node(&t, "grades/average")).starts_with("Gennemsnit af seneste karakterer: 7,5."));
+    assert!(name(node(&t, "grades/average")).starts_with("Anslået eksamensgennemsnit: 7,9."));
     assert_eq!(
         name(node(&t, "grades/0/history")),
         "Tidligere karakterer i Dansk A, nyeste først"

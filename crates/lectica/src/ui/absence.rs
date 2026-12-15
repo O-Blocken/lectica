@@ -27,6 +27,7 @@ use crate::timeline;
 use jiff::civil::{Date, DateTime};
 use rune::{Align, El, ScrollSpec, col, el, row, text};
 use std::cmp::Ordering;
+use studica_core::grade_whatif;
 use studica_core::model::{
     AbsenceSummary, EvaluationForm, Exam, ExamType, Grade, GradeKind, SubjectAbsence, TimeRange,
 };
@@ -158,16 +159,7 @@ pub fn ranked(absence: &AbsenceSummary) -> Vec<(usize, &SubjectAbsence)> {
 /// The value of a Danish 7-step grade label, or `None` for anything else (pass/fail words,
 /// an empty label, a number off the scale).
 pub fn grade_value(label: &str) -> Option<i32> {
-    match label.trim().replace('\u{2212}', "-").as_str() {
-        "12" => Some(12),
-        "10" => Some(10),
-        "7" | "07" => Some(7),
-        "4" | "04" => Some(4),
-        "2" | "02" => Some(2),
-        "0" | "00" => Some(0),
-        "-3" => Some(-3),
-        _ => None,
-    }
+    grade_whatif::step_of(label)
 }
 
 /// The label as the scale writes it (`02`, `00`, `-3`); a label off the scale is shown as sent,
@@ -229,18 +221,19 @@ pub fn by_subject(grades: &[Grade]) -> Vec<SubjectGrades<'_>> {
     groups
 }
 
-/// The simple average of the newest 7-step grade in each subject, rounded to one decimal; `None`
-/// below two subjects with such a grade (one number is not an average).
-pub fn average(groups: &[SubjectGrades<'_>]) -> Option<f64> {
-    let values: Vec<i32> = groups
-        .iter()
-        .filter_map(|g| g.grades.iter().find_map(|gr| grade_value(&gr.grade_label)))
-        .collect();
-    if values.len() < 2 {
+/// The exam-result estimate: the weighted average of the grades the diploma would count
+/// ([`grade_whatif::diploma_entries`]: by level, the newest standing grade and every exam grade
+/// per subject), rounded to one decimal; `None` below two subjects with such a grade (one number
+/// is not an average).
+pub fn average(grades: &[Grade]) -> Option<f64> {
+    let entries = grade_whatif::diploma_entries(grades);
+    let mut subjects: Vec<String> = entries.iter().map(|e| e.subject.to_lowercase()).collect();
+    subjects.sort();
+    subjects.dedup();
+    if subjects.len() < 2 {
         return None;
     }
-    let sum: i32 = values.iter().sum();
-    let mean = f64::from(sum) / values.len() as f64;
+    let mean = grade_whatif::mean(&entries)?;
     Some((mean * 10.0).round() / 10.0)
 }
 
@@ -1437,19 +1430,15 @@ mod tests {
     }
 
     #[test]
-    fn the_average_covers_only_scale_grades_and_needs_two_subjects() {
+    fn the_average_weighs_levels_and_needs_two_subjects() {
         let work = demo::statistics(jiff::civil::date(2026, 12, 7));
-        let groups = by_subject(&work.grades);
-        // 10 (Matematik), 12 (Dansk), 10 (Engelsk), 4 (Fysik), 2 (Historie), 7 (Kemi: the newest
-        // grade has no label, the one before it counts).
-        assert_eq!(average(&groups), Some(7.5));
+        // Matematik A: the newest term grade 10 and the exam 10 share weight 2; Dansk A: the
+        // newest term grade 12, weight 2; Engelsk B 10, Fysik B 4, Historie B 02 at 1.5 each;
+        // Kemi C 7 at 1 (its newest grade has no label). 75 / 9.5 = 7.89.
+        assert_eq!(average(&work.grades), Some(7.9));
 
         let one: Vec<Grade> = work.grades.iter().take(1).cloned().collect();
-        assert_eq!(
-            average(&by_subject(&one)),
-            None,
-            "one subject is no average"
-        );
+        assert_eq!(average(&one), None, "one subject is no average");
 
         let words = vec![
             Grade {
@@ -1463,7 +1452,7 @@ mod tests {
                 ..work.grades[0].clone()
             },
         ];
-        assert_eq!(average(&by_subject(&words)), None);
+        assert_eq!(average(&words), None);
     }
 
     #[test]
