@@ -6,7 +6,9 @@
 use super::assignments::due_line;
 use super::changes::{describe, when_detected};
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{Glyph, badge, eyebrow_at, glyph, icon_button, muted_badge, rule};
+use super::widgets::{
+    Glyph, badge, eyebrow_at, glyph, icon_button, linked_text, muted_badge, rule,
+};
 use crate::app::App;
 use crate::i18n::{self, I18n, k};
 use crate::timeline::{self, Marks};
@@ -161,11 +163,11 @@ fn panel(s: &App, t: &Theme, lesson: &Lesson, phone: bool) -> El {
         t,
         &i18n::t(tr, k::LESSON_NOTE),
         match &lesson.note {
-            Some(n) => text(n.clone())
+            Some(n) => linked_text(t, n.clone())
                 .dir(Direction::Auto)
                 .font(ty::base(400.0))
                 .color(t.text_primary)
-                .wrap(),
+                .wrap_anywhere(),
             None => text(i18n::t(tr, k::DETAIL_NO_NOTE))
                 .font(ty::sm(400.0))
                 .color(t.text_secondary),
@@ -297,6 +299,22 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
             )
         };
         let due = h.due.map(|due| due_line(tr, s.now, Some(due)));
+        // Links take focus, so text that has any stays in the accessibility tree and speaks for
+        // itself; otherwise the row's label carries it.
+        let linked = !crate::links::find(&h.text).is_empty();
+        let spoken_text = if linked {
+            String::new()
+        } else {
+            format!("{}. ", h.text)
+        };
+        let mut body = linked_text(t, h.text.clone())
+            .dir(Direction::Auto)
+            .font(ty::base(400.0))
+            .color(t.text_primary)
+            .wrap_anywhere();
+        if !linked {
+            body = body.a11y_hidden();
+        }
         let mut meta = row()
             .gap(space::S2)
             .center_y()
@@ -314,8 +332,8 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
                 .key(format!("detail/homework/{i}"))
                 .role("listitem")
                 .label(match &due {
-                    Some(due) => format!("{}. {status}. {due}", h.text),
-                    None => format!("{}. {status}", h.text),
+                    Some(due) => format!("{spoken_text}{status}. {due}"),
+                    None => format!("{spoken_text}{status}"),
                 })
                 .w_full()
                 .gap(space::S2)
@@ -325,14 +343,7 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(
-                            text(h.text.clone())
-                                .dir(Direction::Auto)
-                                .a11y_hidden()
-                                .font(ty::base(400.0))
-                                .color(t.text_primary)
-                                .wrap(),
-                        )
+                        .child(body)
                         .child(meta.a11y_hidden()),
                 ),
         );

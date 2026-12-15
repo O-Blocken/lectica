@@ -17,6 +17,7 @@ mod app;
 mod backend;
 mod demo;
 mod i18n;
+mod links;
 mod lock;
 mod microsoft;
 mod palette;

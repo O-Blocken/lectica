@@ -3,7 +3,9 @@
 
 use super::theme::{Theme, radius, space, ty};
 use rune::tok::TextStyle;
-use rune::{Color, El, LineCap, Shape, canvas, col, el, row, text};
+use rune::{
+    Color, El, LineCap, Link, LinkPaint, Shape, Span, Tx, canvas, col, el, rich, row, text,
+};
 
 /// Line glyphs on a 24×24 grid (Lucide-style geometry), drawn as stroked vector paths so they
 /// stay crisp at any scale and take any colour.
@@ -460,4 +462,37 @@ pub fn toggle_row(
                 ),
         )
         .child(switch)
+}
+
+/// `content` as text whose web addresses ([`crate::links`]) are links: in the accent colour,
+/// underlined while hovered, focused or pressed, and opened in the browser (Android: the app
+/// that handles the address). Callers style and wrap it like any [`text`].
+pub fn linked_text(t: &Theme, content: String) -> El {
+    let found = crate::links::find(&content);
+    if found.is_empty() {
+        return text(content);
+    }
+    let spans = found
+        .iter()
+        .map(|f| Span::new(f.range.start, f.range.end).color(t.accent_primary))
+        .collect();
+    let mut linked = rich(content, spans);
+    for f in found {
+        let hover = LinkPaint::new().underline(t.accent_primary);
+        let pressed = LinkPaint::new()
+            .underline(t.accent_primary)
+            .bg(t.border_subtle);
+        linked = linked.link(
+            Link::new(f.range, f.url.clone())
+                .href(f.url)
+                .hover(hover)
+                .pressed(pressed),
+        );
+    }
+    linked.on_link(|_: &mut crate::app::App, url: &str, tx: &mut Tx| {
+        // The address can carry personal tokens: only the failure is logged, never the URL.
+        if let Err(error) = tx.open_url(url) {
+            tracing::warn!(%error, "opening a link failed");
+        }
+    })
 }
