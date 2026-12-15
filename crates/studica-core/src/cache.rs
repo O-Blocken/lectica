@@ -516,7 +516,9 @@ impl Cache {
         Ok(())
     }
 
-    /// Return newest change-log entries first, with insertion id breaking timestamp ties.
+    /// Return newest change-log entries first, with insertion id breaking timestamp ties. Note
+    /// updates recorded with raw HTML come back as plain text, and those that only changed
+    /// markup are left out, so fewer than `limit` entries can come back.
     pub fn recent_events(&self, limit: usize) -> Result<Vec<ChangeLogEntry>, CoreError> {
         let limit = i64::try_from(limit).map_err(|_| CoreError::InvalidLimit)?;
         let mut statement = self.connection.prepare_cached(
@@ -537,10 +539,16 @@ impl Cache {
         let mut entries = Vec::new();
         for row in rows {
             let (id, detected_at, event_json, seen) = row?;
+            // Older note updates hold raw HTML; read them as the diff would report them now.
+            let Some(event) =
+                crate::diff::readable_history_event(serde_json::from_str(&event_json)?)
+            else {
+                continue;
+            };
             entries.push(ChangeLogEntry {
                 id,
                 detected_at: detected_at.parse()?,
-                event: serde_json::from_str(&event_json)?,
+                event,
                 seen: seen != 0,
             });
         }
