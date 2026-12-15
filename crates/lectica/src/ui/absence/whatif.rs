@@ -243,7 +243,7 @@ fn lesson_chip(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, day: &str, firs
         .child(
             text(timeline::clock(lesson.time.start))
                 .a11y_hidden()
-                .font(ty::sized(m.meta_px, 600.0))
+                .font(ty::tabular(ty::sized(m.meta_px, 600.0)))
                 .color(t.text_primary),
         )
         .child(
@@ -300,7 +300,7 @@ fn figure_block(t: &Theme, m: &Metrics, key: &str, label: String, value: f64, tr
         .child(
             text(percent_text(tr, value))
                 .key(key.to_owned())
-                .font(ty::sized(m.stat_px, 700.0))
+                .font(ty::tabular(ty::sized(m.stat_px, 700.0)))
                 .color(if marked {
                     t.status_changed_text
                 } else {

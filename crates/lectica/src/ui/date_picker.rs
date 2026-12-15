@@ -405,7 +405,11 @@ fn day_cell(s: &App, t: &Theme, date: Date, phone: bool) -> El {
         .on_press(move |s: &mut App| s.pick_date(date))
         .child(
             text(date.day().to_string())
-                .font(ty::sm(if today || selected { 700.0 } else { 500.0 }))
+                .font(ty::tabular(ty::sm(if today || selected {
+                    700.0
+                } else {
+                    500.0
+                })))
                 .color(number_ink),
         );
     if today {

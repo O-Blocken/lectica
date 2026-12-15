@@ -190,7 +190,7 @@ impl Metrics {
         ty::sized(self.room_px(), 500.0)
     }
     fn meta(&self) -> TextStyle {
-        ty::sized(self.meta_px(), 500.0)
+        ty::tabular(ty::sized(self.meta_px(), 500.0))
     }
     fn note(&self) -> TextStyle {
         ty::sized(self.note_px(), 400.0)
@@ -222,8 +222,8 @@ impl Metrics {
     }
 }
 
-/// A rough width of `text` in points, for deciding where a room goes before layout (tabular
-/// figures run about 0.62 em a character).
+/// A rough width of `text` in points, for deciding where a room goes before layout (a generous
+/// 0.62 em a character, so a room is never judged narrower than it draws).
 fn est_w(text: &str, px: f32) -> f32 {
     text.chars().count() as f32 * px * 0.62
 }
@@ -358,13 +358,13 @@ fn day_headers(s: &App, t: &Theme, days: &[Date], m: &Metrics) -> El {
                 .fill(t.accent_solid)
                 .child(
                     text(d.day().to_string())
-                        .font(ty::sized(number_px, 700.0))
+                        .font(ty::tabular(ty::sized(number_px, 700.0)))
                         .color(t.on_accent),
                 )
         } else {
             row().size(disc, disc).center().child(
                 text(d.day().to_string())
-                    .font(ty::sized(number_px, 600.0))
+                    .font(ty::tabular(ty::sized(number_px, 600.0)))
                     .color(t.text_primary),
             )
         };
@@ -445,7 +445,7 @@ fn grid<'a>(
     for h in h0..=h1 {
         gutter = gutter.child(
             text(format!("{h:02}:00"))
-                .font(ty::sized(m.hour_px(), 500.0))
+                .font(ty::tabular(ty::sized(m.hour_px(), 500.0)))
                 .color(t.text_secondary)
                 .pin(
                     None,
@@ -468,7 +468,7 @@ fn grid<'a>(
                 .pin(None, Some(now_y - pill_h / 2.0), Some(4.0), None)
                 .child(
                     text(timeline::clock(s.now))
-                        .font(ty::sized(m.hour_px(), 700.0))
+                        .font(ty::tabular(ty::sized(m.hour_px(), 700.0)))
                         .color(t.on_accent),
                 ),
         );

@@ -511,7 +511,7 @@ fn day_strip(s: &App, t: &Theme) -> El {
                     .a11y_hidden()
                     .child(
                         text(d.day().to_string())
-                            .font(ty::sized(15.0, 650.0))
+                            .font(ty::tabular(ty::sized(15.0, 650.0)))
                             .color(number_ink),
                     ),
             );
@@ -653,7 +653,7 @@ fn now_line(s: &App, t: &Theme) -> El {
                 .fill(t.accent_solid)
                 .child(
                     text(timeline::clock(s.now))
-                        .font(ty::sized(12.0, 700.0))
+                        .font(ty::tabular(ty::sized(12.0, 700.0)))
                         .color(t.on_accent),
                 ),
         )
@@ -681,12 +681,12 @@ fn lesson_row(s: &App, t: &Theme, lesson: &Lesson, marks: &Marks) -> El {
         .a11y_hidden()
         .child(
             text(timeline::clock(lesson.time.start))
-                .font(ty::sized(14.0, 650.0))
+                .font(ty::tabular(ty::sized(14.0, 650.0)))
                 .color(time_ink),
         )
         .child(
             text(timeline::clock(lesson.time.end))
-                .font(ty::sized(12.0, 500.0))
+                .font(ty::tabular(ty::sized(12.0, 500.0)))
                 .color(t.text_secondary),
         );
 

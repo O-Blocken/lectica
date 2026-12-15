@@ -149,7 +149,7 @@ pub(super) fn bar(
 pub(super) fn axis_labels(t: &Theme, tr: &I18n, m: &Metrics, axis: f64) -> El {
     let label = |value: f64| {
         text(percent_whole(tr, value))
-            .font(ty::sized(m.meta_px - 2.0, 500.0))
+            .font(ty::tabular(ty::sized(m.meta_px - 2.0, 500.0)))
             .color(t.text_secondary)
     };
     row()
@@ -299,7 +299,7 @@ pub fn subject_chart(
             bars
         };
         let figure = text(row_figure(tr, r))
-            .font(ty::sized(m.meta_px, 650.0))
+            .font(ty::tabular(ty::sized(m.meta_px, 650.0)))
             .color(if r.with.or(r.now).is_some_and(is_marked) {
                 t.status_changed_text
             } else {
@@ -542,7 +542,7 @@ pub fn trend_chart(
     };
     let axis_text = |v: i32| {
         text(grade_text(&v.to_string()))
-            .font(ty::xs(500.0))
+            .font(ty::tabular(ty::xs(500.0)))
             .color(t.text_secondary)
     };
     // The scale's ends, then the plot: held left to right whatever the language reads in.

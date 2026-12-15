@@ -303,7 +303,7 @@ fn added_row(s: &App, t: &Theme, m: &Metrics, index: usize, subject: &str, value
             text(grade)
                 .a11y_hidden()
                 .dir(Direction::Ltr)
-                .font(ty::sized(m.title_px, 700.0))
+                .font(ty::tabular(ty::sized(m.title_px, 700.0)))
                 .color(t.text_primary),
         )
         .child(
@@ -342,7 +342,7 @@ fn figure_block(t: &Theme, m: &Metrics, key: &str, words: String, value: String)
             text(value)
                 .key(key.to_owned())
                 .dir(Direction::Ltr)
-                .font(ty::sized(m.stat_px, 700.0))
+                .font(ty::tabular(ty::sized(m.stat_px, 700.0)))
                 .color(t.text_primary),
         )
 }
@@ -653,7 +653,7 @@ fn inverse_card(s: &App, t: &Theme, m: &Metrics, current: &[Entry]) -> El {
             text(tenths_text(tr, w.target_tenths))
                 .key("grades/whatif/target")
                 .dir(Direction::Ltr)
-                .font(ty::sized(m.stat_px, 700.0))
+                .font(ty::tabular(ty::sized(m.stat_px, 700.0)))
                 .color(t.text_primary),
         )
         .child(nudge(
@@ -684,7 +684,7 @@ fn inverse_card(s: &App, t: &Theme, m: &Metrics, current: &[Entry]) -> El {
             text(w.count.to_string())
                 .key("grades/whatif/count")
                 .dir(Direction::Ltr)
-                .font(ty::sized(m.stat_px, 700.0))
+                .font(ty::tabular(ty::sized(m.stat_px, 700.0)))
                 .color(t.text_primary),
         )
         .child(nudge(

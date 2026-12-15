@@ -171,29 +171,34 @@ pub mod radius {
     pub const LG: f32 = 10.0;
 }
 
-/// Type scale (DESIGN §3): `xs` 11, `sm` 13, `base` 14, `lg` 18. Every style turns on tabular
-/// figures so timestamps, rooms and counts line up vertically.
+/// Type scale (DESIGN §3): `xs` 11, `sm` 13, `base` 14, `lg` 18, set with proportional figures.
+/// Wrap a style in [`ty::tabular`] where figures must line up (times, grades, percentages,
+/// counts and dates that stack in a column). Prose stays proportional: the font's tabular set
+/// also gives the hyphen a figure's width, which opens gaps in words such as `A-level`.
 pub mod ty {
     use super::TextStyle;
 
     const TNUM: &str = "'tnum' 1";
 
-    /// An off-scale size for the large-window classes (a maximised window on a big display);
-    /// tabular figures like the rest of the scale.
+    /// An off-scale size for the large-window classes (a maximised window on a big display).
     pub const fn sized(size: f32, weight: f32) -> TextStyle {
-        TextStyle::new(size, weight).features(TNUM)
+        TextStyle::new(size, weight)
     }
     pub const fn xs(weight: f32) -> TextStyle {
-        TextStyle::new(11.0, weight).features(TNUM)
+        TextStyle::new(11.0, weight)
     }
     pub const fn sm(weight: f32) -> TextStyle {
-        TextStyle::new(13.0, weight).features(TNUM)
+        TextStyle::new(13.0, weight)
     }
     pub const fn base(weight: f32) -> TextStyle {
-        TextStyle::new(14.0, weight).features(TNUM)
+        TextStyle::new(14.0, weight)
     }
     pub const fn lg(weight: f32) -> TextStyle {
-        TextStyle::new(18.0, weight).features(TNUM)
+        TextStyle::new(18.0, weight)
+    }
+    /// `style` with tabular figures, for numbers that line up vertically.
+    pub const fn tabular(style: TextStyle) -> TextStyle {
+        style.features(TNUM)
     }
 }
 

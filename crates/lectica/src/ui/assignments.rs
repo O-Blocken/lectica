@@ -800,7 +800,7 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
         };
         let mut due_col = col().w(m.due_w).min_w(m.due_w).gap(2.0).child(
             text(when)
-                .font(ty::sized(m.meta_px, 500.0))
+                .font(ty::tabular(ty::sized(m.meta_px, 500.0)))
                 .color(t.text_primary)
                 .wrap(),
         );

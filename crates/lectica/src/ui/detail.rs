@@ -408,7 +408,7 @@ fn history(s: &App, t: &Theme, lesson: &Lesson) -> El {
                         )
                         .child(
                             text(when_detected(tr, s.now, entry.detected_at))
-                                .font(ty::xs(500.0))
+                                .font(ty::tabular(ty::xs(500.0)))
                                 .color(t.text_secondary),
                         ),
                 ),
