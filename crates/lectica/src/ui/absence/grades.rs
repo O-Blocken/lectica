@@ -5,9 +5,9 @@
 
 use super::{
     DASH, Empty, Metrics, SubjectGrades, average, by_subject, card, charts, comment_of,
-    empty_state, empty_view, exam_form_label, exam_subject, exam_type_label, expired_banner,
-    grade_date, grade_text, grade_value, grades_whatif, kind_label, missing_section, next_slot,
-    number, page, relative_text, scroller, section_heading, slot_text, surface,
+    empty_state, empty_view, exam_form_label, exam_heading, expired_banner, grade_date, grade_text,
+    grade_value, grades_whatif, kind_label, missing_section, next_slot, number, page,
+    relative_text, scroller, section_heading, slot_text, surface,
 };
 use crate::app::{App, MicrosoftStatus};
 use crate::i18n::{self, I18n, k};
@@ -95,9 +95,8 @@ fn exams_section(s: &App, t: &Theme, m: &Metrics, exams: &[&Exam]) -> El {
 /// line per slot with its date, time and activity, the rooms, and how far off the next slot is.
 fn exam_row(s: &App, t: &Theme, m: &Metrics, exam: &Exam) -> El {
     let tr = s.tr();
-    let subject = exam_subject(tr, exam);
+    let (subject, kind) = exam_heading(tr, exam);
     let next = next_slot(exam, s.now);
-    let kind = exam_type_label(tr, exam);
     let form = exam_form_label(tr, exam);
     let rooms = (!exam.examination_rooms.is_empty()).then(|| {
         i18n::fmt(
