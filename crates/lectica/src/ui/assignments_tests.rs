@@ -814,3 +814,46 @@ fn keys_do_not_leak_to_the_view_behind_an_open_sheet() {
     tab(&mut rt);
     assert!(focused_key(&rt).is_some_and(|k| k.starts_with("ms/")));
 }
+
+/// Every `link` node under `node` (depth first): its url.
+fn link_urls(node: &serde_json::Value) -> Vec<String> {
+    let mut found = Vec::new();
+    if node["role"] == "link" {
+        found.extend(node["url"].as_str().map(str::to_owned));
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        found.extend(link_urls(child));
+    }
+    found
+}
+
+#[test]
+fn a_web_address_in_homework_is_a_link_in_the_list_and_the_lesson() {
+    let mut rt = runtime_for(scenes::homework);
+    rt.update(|s, _| {
+        for h in &mut s.homework {
+            if h.id.0 == "demo-h-7" || h.id.0 == "demo-h-3" {
+                h.text = "Read https://example.com/lorem first.".to_owned();
+            }
+        }
+    });
+    settle(&mut rt);
+    let t = rt.accessibility_json();
+    let row = node(&t, "homework/demo-h-7");
+    assert_eq!(link_urls(row), ["https://example.com/lorem"]);
+    // The text speaks for itself through its own node, so the label does not repeat it.
+    assert_eq!(name(row), "Homework. Historie B. No due date. To do");
+    // A title without an address stays folded into the row's label.
+    let plain = node(&t, "homework/demo-h-5");
+    assert!(link_urls(plain).is_empty());
+    assert!(name(plain).starts_with("Homework: Read chapter 6"));
+
+    // The homework linked to a lesson shows the same link in the lesson's slide-over.
+    rt.update(|s, _| s.select(demo::lesson_id(2, 2)));
+    settle(&mut rt);
+    let t = rt.accessibility_json();
+    assert_eq!(
+        link_urls(node(&t, "detail/homework/0")),
+        ["https://example.com/lorem"]
+    );
+}

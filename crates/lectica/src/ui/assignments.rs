@@ -12,7 +12,9 @@
 
 use super::schedule::Size;
 use super::theme::{Theme, radius, space, ty};
-use super::widgets::{ButtonKind, Glyph, badge_sized, button, dot, glyph, muted_badge_sized};
+use super::widgets::{
+    ButtonKind, Glyph, badge_sized, button, dot, glyph, linked_text, muted_badge_sized,
+};
 use crate::app::{App, MicrosoftStatus};
 use crate::i18n::{self, I18n, k, p};
 use crate::timeline;
@@ -700,9 +702,18 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
         .filter(|id| s.snapshot.lessons.iter().any(|l| &l.id == *id))
         .cloned();
 
+    let (title, untitled) = shown_title(tr, &work);
+    // Web addresses in a homework text are links. Links take focus, so a title that has any stays
+    // in the accessibility tree and speaks for itself; otherwise the row's label carries it.
+    let has_links = matches!(work, Work::Homework(_)) && !crate::links::find(&title).is_empty();
+
     // The row in words, for assistive technology: kind and title, class, due, status, extras.
     let mut spoken = vec![
-        format!("{kind}: {}", shown_title(tr, &work).0),
+        if has_links {
+            kind.clone()
+        } else {
+            format!("{kind}: {title}")
+        },
         work.class_name().to_owned(),
         match work.due() {
             Some(_) => i18n::fmt(
@@ -740,11 +751,14 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
                 .font(ty::sized(m.meta_px, 500.0))
                 .color(t.text_secondary),
         );
-    let (title, untitled) = shown_title(tr, &work);
     // Homework titles are the whole homework text: a few lines here, the rest in the detail. A
     // pasted link has no spaces to wrap at, so it breaks anywhere instead of leaving the card.
-    let title = text(title)
-        .a11y_hidden()
+    let title = if has_links {
+        linked_text(t, title)
+    } else {
+        text(title).a11y_hidden()
+    };
+    let title = title
         .font(ty::sized(
             m.title_px,
             if done || untitled { 500.0 } else { 650.0 },
