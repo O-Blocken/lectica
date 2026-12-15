@@ -6,7 +6,7 @@
 use jiff::civil::Date;
 use studica_api::session::Session;
 use studica_api::teams::{TeamsClient, TeamsClientConfig};
-use studica_core::model::{AssignmentStatus, GradeKind, WorkUpdate};
+use studica_core::model::{AssignmentStatus, GradeKind, SubjectLevel, WorkUpdate};
 use studica_core::{SourceError, TeamsSource};
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -480,6 +480,7 @@ async fn statistics_response_tolerates_missing_null_and_unknown_fields() {
         "studentGradeDetails": [
             {
                 "subjectName": "Dansk",
+                "subjectLevel": "A-niveau",
                 "gradeDetails": [
                     {"grade": "02", "date": "2026-01-15", "examType": "XYZ", "comment": ""},
                     {"grade": null, "examType": "EKS"}
@@ -531,6 +532,13 @@ async fn statistics_response_tolerates_missing_null_and_unknown_fields() {
     assert_eq!(
         statistics.grades[1].grade_label, "",
         "a missing label stays empty"
+    );
+    assert!(
+        statistics
+            .grades
+            .iter()
+            .all(|g| g.level == Some(SubjectLevel::A)),
+        "'A-niveau' is level A on every grade of the subject"
     );
 }
 

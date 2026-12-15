@@ -4,12 +4,10 @@
 //!
 //! It is local to the screen: the hypothetical grades live in [`App::grade_whatif`], are never
 //! stored or sent, and are cleared when the student leaves the view. The arithmetic and its
-//! assumptions are in `studica_core::grade_whatif`. Studica sends no weights, so every real
-//! grade counts once; the screen says so and labels every figure as an estimate.
+//! assumptions are in `studica_core::grade_whatif`. Real grades count as the exam diploma does,
+//! weighted by level; the screen says so and labels every figure as an estimate.
 
-use super::{
-    DASH, Metrics, card, grade_subject, grade_text, grade_value, number, section_heading, surface,
-};
+use super::{DASH, Metrics, card, grade_text, number, section_heading, surface};
 use crate::app::{App, GradeWhatIf};
 use crate::i18n::{self, I18n, k, p};
 use crate::ui::theme::{Theme, space, ty};
@@ -17,21 +15,24 @@ use crate::ui::widgets::{ButtonKind, button, muted_badge_sized, segment, segment
 use rune::{Direction, El, col, row, text};
 use studica_core::grade_whatif::{self, Entry, Need, STEPS};
 
-/// The real grades the calculator starts from: every grade on the 7-step scale, weight one.
+/// The real grades the calculator starts from: those the exam diploma would count, weighted by
+/// level (`grade_whatif::diploma_entries`).
 pub fn current_entries(s: &App) -> Vec<Entry> {
-    s.grades
-        .iter()
-        .filter_map(|g| {
-            let value = grade_value(&g.grade_label)?;
-            Some(Entry::new(grade_subject(g), value))
-        })
-        .collect()
+    grade_whatif::diploma_entries(&s.grades)
 }
 
-fn added_entries(w: &GradeWhatIf) -> Vec<Entry> {
-    w.added
+/// The hypothetical grades, each with its subject's weight.
+fn added_entries(s: &App) -> Vec<Entry> {
+    s.grade_whatif
+        .added
         .iter()
-        .map(|(subject, value)| Entry::new(subject.clone(), *value))
+        .map(|(subject, value)| {
+            Entry::weighted(
+                subject.clone(),
+                *value,
+                grade_whatif::weight_in(&s.grades, subject),
+            )
+        })
         .collect()
 }
 
@@ -81,7 +82,7 @@ pub fn section(s: &App, t: &Theme, m: &Metrics) -> Option<El> {
     let names = subjects(s);
     let chosen = chosen_subject(&s.grade_whatif, &names);
     let current = current_entries(s);
-    let added = added_entries(&s.grade_whatif);
+    let added = added_entries(s);
     let projection = grade_whatif::project(&current, &added);
 
     let builder = builder_card(s, t, m, &names, chosen.as_deref());
@@ -617,8 +618,14 @@ fn inverse_card(s: &App, t: &Theme, m: &Metrics, current: &[Entry]) -> El {
     let tr = s.tr();
     let w = &s.grade_whatif;
     // `Need::Invalid` cannot come out of this call: the target is clamped to the 7-step scale,
-    // `count` to 1..=MAX_COUNT and the weight is 1.0.
-    let need = grade_whatif::needed(current, f64::from(w.target_tenths) / 10.0, w.count, 1.0);
+    // `count` to 1..=MAX_COUNT and the weight is positive. The next grades belong to no subject
+    // yet, so each counts like a C-level one.
+    let need = grade_whatif::needed(
+        current,
+        f64::from(w.target_tenths) / 10.0,
+        w.count,
+        grade_whatif::WEIGHT_C,
+    );
     let sentence = need_text(tr, need, w.target_tenths, w.count);
     let one = number(tr, 1.0, 0);
     let tenth = number(tr, 0.1, 1);
@@ -744,6 +751,7 @@ mod tests {
             exam_type: None,
             given_at: None,
             comment: None,
+            level: None,
         }
     }
 
@@ -761,7 +769,8 @@ mod tests {
         let rows = &grade_whatif::project(&current_entries(&app), &[]).subjects;
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].subject, "Dansk A");
-        assert_eq!((rows[0].grades, rows[0].added), (2, 0));
+        // One standing grade per subject counts, as on the exam diploma.
+        assert_eq!((rows[0].grades, rows[0].added), (1, 0));
         assert_eq!(rows[1].subject, "Matematik B");
     }
 

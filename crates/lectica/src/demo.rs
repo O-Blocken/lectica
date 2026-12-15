@@ -11,7 +11,7 @@ use studica_core::model::{
     AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId,
     EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Grade, GradeKind,
     Homework, HomeworkId, Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot,
-    StatisticsUpdate, SubjectAbsence, TimeRange, WorkUpdate,
+    StatisticsUpdate, SubjectAbsence, SubjectLevel, TimeRange, WorkUpdate,
 };
 
 /// The fixed "now" of every headless snapshot: Wednesday of ISO week 50, mid-morning, so the
@@ -322,6 +322,7 @@ pub fn statistics(monday: Date) -> StatisticsUpdate {
         exam_type: code.map(str::to_owned),
         given_at: Some(shift(monday, -days_back).at(0, 0, 0, 0)),
         comment: comment.map(str::to_owned),
+        level: SubjectLevel::from_subject_name(name),
     };
     use GradeKind::{Annual, Exam as ExamGrade, Other, Term};
     StatisticsUpdate {

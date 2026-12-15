@@ -1,6 +1,6 @@
 //! The Grades view (DESIGN §6.6): the upcoming tests and exams (from the Studica schedule, so
 //! they show without the Microsoft account), then the grades per subject with each subject's
-//! trend chart across the card's width, the unweighted average, and the "What if I get…"
+//! trend chart across the card's width, the weighted exam-average estimate, and the "What if I get…"
 //! calculator. Shares the statistics module's metrics, cards and empty states with Absence.
 
 use super::{
@@ -264,7 +264,7 @@ fn grades_section(s: &App, t: &Theme, m: &Metrics) -> El {
             "grades/heading",
             &i18n::t(tr, k::ABSENCE_GRADES_HEADING),
         ));
-    if let Some(mean) = average(&groups) {
+    if let Some(mean) = average(&s.grades) {
         section = section.child(average_card(s, t, m, mean));
     }
     let mut list = col()

@@ -27,7 +27,7 @@ pub use model::{
     AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId,
     EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Grade, GradeKind,
     Homework, HomeworkId, Lesson, LessonId, LessonStatus, Priority, ScheduleEvent,
-    ScheduleSnapshot, StatisticsUpdate, SubjectAbsence, TimeRange, WorkUpdate,
+    ScheduleSnapshot, StatisticsUpdate, SubjectAbsence, SubjectLevel, TimeRange, WorkUpdate,
 };
 pub use notify::{
     ChangeKind, Content, DayRelation, Notification, RoomDetail, SingleChange, Summary, coalesce,
