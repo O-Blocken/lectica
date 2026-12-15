@@ -127,6 +127,7 @@
   "assignments.status_todo": "Skal gerast",
   "assignments.status_done": "Gjørt",
   "assignments.no_due": "Eingin freist",
+  "homework.no_text": "Eingin lýsing",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "í morgin {{time}}",
   "assignments.in_days.one": "um {{count}} dag",

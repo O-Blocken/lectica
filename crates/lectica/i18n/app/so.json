@@ -132,6 +132,7 @@
   "assignments.status_todo": "Aan la samayn",
   "assignments.status_done": "La dhammeeyay",
   "assignments.no_due": "Taariikh dhiibis ma leh",
+  "homework.no_text": "Sharaxaad ma leh",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "Berri {{time}}",
   "assignments.in_days.one": "{{count}} maalin kadib",

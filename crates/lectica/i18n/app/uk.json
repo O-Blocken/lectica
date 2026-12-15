@@ -138,6 +138,7 @@
   "assignments.status_todo": "Зробити",
   "assignments.status_done": "Виконано",
   "assignments.no_due": "Без терміну",
+  "homework.no_text": "Без опису",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "Завтра {{time}}",
   "assignments.in_days.one": "через {{count}} день",

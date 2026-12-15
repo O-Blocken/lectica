@@ -347,6 +347,16 @@ pub fn exam_subject(tr: &I18n, exam: &Exam) -> String {
     }
 }
 
+/// An exam's title and the type chip beside it. An exam whose subject did not resolve is titled by
+/// its type ("Internal test"), so a chip would only repeat the title and is left out.
+pub fn exam_heading(tr: &I18n, exam: &Exam) -> (String, Option<String>) {
+    let kind = exam_type_label(tr, exam);
+    match kind {
+        Some(kind) if exam.subject.trim().is_empty() => (kind, None),
+        kind => (exam_subject(tr, exam), kind),
+    }
+}
+
 pub fn exam_type_label(tr: &I18n, exam: &Exam) -> Option<String> {
     match exam.exam_type {
         ExamType::Exam => Some(i18n::t(tr, k::ABSENCE_EXAM_TYPE_EXAM)),
@@ -368,7 +378,7 @@ pub fn exam_subjects_on(tr: &I18n, exams: &[Exam], day: Date) -> Vec<String> {
     exams
         .iter()
         .filter(|e| e.activities.iter().any(|a| a.time.start.date() == day))
-        .map(|e| exam_subject(tr, e))
+        .map(|e| exam_heading(tr, e).0)
         .collect()
 }
 

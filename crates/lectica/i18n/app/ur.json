@@ -132,6 +132,7 @@
   "assignments.status_todo": "باقی ہے",
   "assignments.status_done": "مکمل",
   "assignments.no_due": "کوئی آخری تاریخ نہیں",
+  "homework.no_text": "کوئی تفصیل نہیں",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "کل {{time}}",
   "assignments.in_days.one": "{{count}} دن میں",

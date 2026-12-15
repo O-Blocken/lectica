@@ -132,6 +132,7 @@
   "assignments.status_todo": "To do",
   "assignments.status_done": "Done",
   "assignments.no_due": "No due date",
+  "homework.no_text": "No description",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "Tomorrow {{time}}",
   "assignments.in_days.one": "in {{count}} day",
