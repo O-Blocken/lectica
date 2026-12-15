@@ -6,6 +6,7 @@
 //! the Keystore-backed store in `crate::android::credentials`. Every operation blocks and belongs
 //! on the backend thread.
 
+use parking_lot::{Mutex, MutexGuard};
 use rune::credentials::{CredentialError, Credentials};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -13,7 +14,6 @@ use std::fmt;
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use studica_api::session::{SecretString, scrub_bytes, sha256_hex};
 
@@ -255,11 +255,11 @@ impl Backend {
 /// several entries (chunks, then a header that commits them), so two writers interleaving, or a
 /// reader between them, would see chunks that do not match the header's checksum and lose the
 /// sign-in. Android can briefly run two activities, and with them two backends, in one process.
+/// `parking_lot`'s mutex does not poison, so a panic in one holder never locks the others out.
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
 fn store_lock() -> MutexGuard<'static, ()> {
-    // The guarded data is `()`: a panic while holding it leaves nothing inconsistent to protect.
-    STORE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+    STORE_LOCK.lock()
 }
 
 /// Chunked refresh-token persistence. No token bytes are written to SQLite or settings.toml.

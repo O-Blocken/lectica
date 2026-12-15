@@ -6,10 +6,11 @@
 //! registration, notification muting). Unknown or missing keys fall back to defaults.
 
 use crate::ui::theme::ThemeMode;
+use parking_lot::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 /// Preferences and non-secret session identity shared with the real backend source.
 pub type SharedSettings = Arc<Mutex<Settings>>;
@@ -18,12 +19,10 @@ pub fn shared(settings: Settings) -> SharedSettings {
     Arc::new(Mutex::new(settings))
 }
 
-/// Recover the values even if another backend component panicked while holding the lock.
+/// The settings, locked. `parking_lot`'s mutex does not poison, so a backend component that
+/// panicked while holding it never locks the others out.
 pub fn lock(settings: &SharedSettings) -> MutexGuard<'_, Settings> {
-    match settings.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
+    settings.lock()
 }
 
 /// Load preferences without letting a missing or damaged file prevent startup.
