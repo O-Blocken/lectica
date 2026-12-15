@@ -222,7 +222,7 @@ Two columns (lessons, today and sync on the left; deadlines, changes and exams o
 
 ### 6.3 Assignments (`3`) and Homework (`4`) Views
 - Two separate views with the same layout: **Assignments** lists the hand-ins, **Homework** the homework (mostly reading for a lesson). There is no mixed list.
-- Each list is grouped by urgency: **Overdue**, **Due Today**, **This Week**, **Upcoming**, **Done** (a group without items is left out).
+- Each list is grouped by urgency: **Overdue**, **Due Today**, **This Week**, **Upcoming**, **Earlier**, **Done** (a group without items is left out). Earlier holds homework whose lesson has passed without being ticked off: homework is reading for a lesson, few students tick it, and calling it overdue would fill the list with red all year. Hand-ins are never Earlier. Earlier and Done list the newest first and show the first eight behind a *Show N earlier* button.
 - A *Hide finished work* switch (shared by both views) sits above the list.
 - Each row shows due date/time, subject badge, title, and completion/submission status.
 

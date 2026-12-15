@@ -83,16 +83,16 @@ fn groups_and_rows_follow_urgency_then_due_date() {
     let rt = runtime_sized(scenes::homework, (1100.0, 1500.0));
     assert_eq!(
         headings(&rt, "homework-view"),
-        ["Overdue", "Due today", "This week", "Upcoming", "Done"]
+        ["Due today", "This week", "Upcoming", "Earlier", "Done"]
     );
-    // Overdue Monday 10:05; today 12:10; the week: Thursday; upcoming with the undated one last;
-    // done newest first.
+    // Today 12:10; the week: Thursday; upcoming with the undated one last; Monday 10:05's lesson
+    // has passed, so Earlier rather than overdue; done newest first.
     let expected = [
-        "homework/demo-h-1",
         "homework/demo-h-3",
         "homework/demo-h-4",
         "homework/demo-h-5",
         "homework/demo-h-7",
+        "homework/demo-h-1",
         "homework/demo-h-2",
         "homework/demo-h-6",
     ];
@@ -149,7 +149,7 @@ fn the_list_reads_in_danish() {
     let rt = runtime_in(LanguagePref::Danish, scenes::homework);
     assert_eq!(
         headings(&rt, "homework-view"),
-        ["Overskredet", "I dag", "I denne uge", "Kommende", "Færdige"]
+        ["I dag", "I denne uge", "Kommende", "Tidligere", "Færdige"]
     );
     let t = rt.accessibility_json();
     assert!(name(node(&t, "homework/demo-h-3")).contains("Skal laves"));

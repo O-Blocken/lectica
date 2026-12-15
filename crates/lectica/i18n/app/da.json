@@ -114,6 +114,7 @@
   "assignments.due_today": "I dag",
   "assignments.this_week": "I denne uge",
   "assignments.upcoming": "Kommende",
+  "assignments.earlier": "Tidligere",
   "assignments.done": "Færdige",
   "assignments.list_label": "Afleveringer sorteret efter frist",
   "assignments.hide_done": "Skjul færdige",

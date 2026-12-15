@@ -1,7 +1,9 @@
 //! The Assignments and Homework views (DESIGN §6.3): two separate lists, hand-ins under
 //! Assignments and homework (mostly reading for a lesson) under Homework, never mixed. Each is
-//! grouped by urgency (overdue, due today, this week, upcoming, done) and sorted by the actual
-//! due date inside each group. Each row says the class, the title, the due date (absolute and
+//! grouped by urgency (overdue, due today, this week, upcoming, earlier, done) and sorted by the
+//! actual due date inside each group. Homework whose lesson has passed is Earlier, not Overdue:
+//! it was reading for that lesson, and few students tick it off, so it would otherwise pile up
+//! as red alarms all year. Each row says the class, the title, the due date (absolute and
 //! relative, localized), the status and whether the hand-in has attachments. A switch hides
 //! finished work.
 //!
@@ -22,7 +24,7 @@ use jiff::civil::{Date, DateTime};
 use rune::{Align, El, ScrollSpec, col, el, row, text};
 use studica_core::model::{Assignment, AssignmentStatus, Homework, LessonId};
 
-/// How many finished items the Done group lists before "Show N earlier".
+/// How many items the Earlier and Done groups list before "Show N earlier".
 pub const DONE_CAP: usize = 8;
 
 /// Which list a view shows: the Assignments view lists hand-ins, the Homework view homework.
@@ -65,17 +67,25 @@ pub enum Group {
     DueToday,
     ThisWeek,
     Upcoming,
+    /// Homework for lessons that have passed, not ticked off.
+    Earlier,
     Done,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
         Group::Overdue,
         Group::DueToday,
         Group::ThisWeek,
         Group::Upcoming,
+        Group::Earlier,
         Group::Done,
     ];
+
+    /// Listed newest first and capped at [`DONE_CAP`] behind a "Show N earlier" button.
+    fn looks_back(self) -> bool {
+        matches!(self, Group::Earlier | Group::Done)
+    }
 
     fn key(self) -> &'static str {
         match self {
@@ -83,6 +93,7 @@ impl Group {
             Group::DueToday => "today",
             Group::ThisWeek => "week",
             Group::Upcoming => "upcoming",
+            Group::Earlier => "earlier",
             Group::Done => "done",
         }
     }
@@ -95,6 +106,7 @@ impl Group {
                 Group::DueToday => k::ASSIGNMENTS_DUE_TODAY,
                 Group::ThisWeek => k::ASSIGNMENTS_THIS_WEEK,
                 Group::Upcoming => k::ASSIGNMENTS_UPCOMING,
+                Group::Earlier => k::ASSIGNMENTS_EARLIER,
                 Group::Done => k::ASSIGNMENTS_DONE,
             },
         )
@@ -153,6 +165,15 @@ impl Work<'_> {
         }
     }
 
+    /// The group this work is in at `now`: [`group_of`], except that homework past its lesson
+    /// is [`Group::Earlier`] rather than overdue.
+    pub fn group(&self, now: DateTime) -> Group {
+        match group_of(self.is_done(), self.due(), now) {
+            Group::Overdue if matches!(self, Work::Homework(_)) => Group::Earlier,
+            group => group,
+        }
+    }
+
     fn matches(&self, kind: Kind) -> bool {
         matches!(
             (kind, self),
@@ -183,7 +204,7 @@ pub fn group_of(done: bool, due: Option<DateTime>, now: DateTime) -> Group {
 }
 
 /// Every item of `kind` (hand-ins or homework), grouped and sorted: ascending by due date inside
-/// the open groups (no due date last), newest first inside Done. Empty groups are left out, and
+/// the open groups (no due date last), newest first inside Earlier and Done. Empty groups are left out, and
 /// so is Done when `hide_done`.
 pub fn grouped<'a>(
     assignments: &'a [Assignment],
@@ -197,13 +218,13 @@ pub fn grouped<'a>(
         .map(Work::HandIn)
         .chain(homework.iter().map(Work::Homework))
         .filter(|w| w.matches(kind))
-        .map(|w| (group_of(w.is_done(), w.due(), now), w))
+        .map(|w| (w.group(now), w))
         .filter(|(g, _)| !(hide_done && *g == Group::Done))
         .collect();
     all.sort_by(|(ga, a), (gb, b)| {
         ga.cmp(gb).then_with(|| {
             let by_due = match (a.due(), b.due()) {
-                (Some(x), Some(y)) if *ga == Group::Done => y.cmp(&x),
+                (Some(x), Some(y)) if ga.looks_back() => y.cmp(&x),
                 (Some(x), Some(y)) => x.cmp(&y),
                 (Some(_), None) => std::cmp::Ordering::Less,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
@@ -606,7 +627,11 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)], kind
         .gap(space::S4);
     let mut first = true;
     for (group, items) in groups {
-        let hidden = if *group == Group::Done && !s.assignments_done_expanded {
+        let expanded = match group {
+            Group::Earlier => s.assignments_earlier_expanded,
+            _ => s.assignments_done_expanded,
+        };
+        let hidden = if group.looks_back() && !expanded {
             items.len().saturating_sub(DONE_CAP)
         } else {
             0
@@ -626,19 +651,25 @@ fn list(s: &App, t: &Theme, m: &Metrics, groups: &[(Group, Vec<Work<'_>>)], kind
             .gap(space::S2)
             .child(group_heading(tr, t, m, *group, items.len(), prefix))
             .child(rows);
-        if *group == Group::Done && items.len() > DONE_CAP {
-            let label = if s.assignments_done_expanded {
+        if group.looks_back() && items.len() > DONE_CAP {
+            let label = if expanded {
                 i18n::t(tr, k::ASSIGNMENTS_SHOW_FEWER)
             } else {
                 i18n::count(tr, p::ASSIGNMENTS_SHOW_EARLIER, hidden as u64, &[])
             };
+            let (more, toggle): (&str, fn(&mut App)) = match group {
+                Group::Earlier => ("earlier-more", |s: &mut App| {
+                    s.assignments_earlier_expanded = !s.assignments_earlier_expanded;
+                }),
+                _ => ("done-more", |s: &mut App| {
+                    s.assignments_done_expanded = !s.assignments_done_expanded;
+                }),
+            };
             section = section.child(
-                row().key(format!("{prefix}/done-more-row")).child(
-                    button(t, &format!("{prefix}/done-more"), &label, ButtonKind::Ghost)
+                row().key(format!("{prefix}/{more}-row")).child(
+                    button(t, &format!("{prefix}/{more}"), &label, ButtonKind::Ghost)
                         .border(1.0, t.border_subtle)
-                        .on_press(|s: &mut App| {
-                            s.assignments_done_expanded = !s.assignments_done_expanded;
-                        }),
+                        .on_press(toggle),
                 ),
             );
         }
@@ -1068,6 +1099,43 @@ mod tests {
     }
 
     #[test]
+    fn homework_past_its_lesson_is_earlier_not_overdue() {
+        let assignments = vec![hand_in("late", at(7, 16, 0), AssignmentStatus::NotHandedIn)];
+        let homework = vec![
+            homework("aug", Some(datetime(2026, 8, 20, 8, 0, 0, 0)), false),
+            homework("mon", Some(at(7, 8, 0)), false),
+            homework("this-morning", Some(at(9, 8, 0)), false),
+            homework("later", Some(at(9, 12, 0)), false),
+        ];
+        let groups = |kind| -> Vec<(Group, Vec<String>)> {
+            grouped(&assignments, &homework, now(), kind, false)
+                .into_iter()
+                .map(|(g, items)| (g, items.iter().map(|w| w.title().to_owned()).collect()))
+                .collect()
+        };
+        // A hand-in not handed in on time is still overdue.
+        assert_eq!(
+            groups(Kind::HandIns),
+            [(Group::Overdue, vec!["Aflevering late".to_owned()])]
+        );
+        // Homework for a lesson that has passed, even this morning, is Earlier, newest first.
+        assert_eq!(
+            groups(Kind::Homework),
+            [
+                (Group::DueToday, vec!["Lektie later".to_owned()]),
+                (
+                    Group::Earlier,
+                    vec![
+                        "Lektie this-morning".to_owned(),
+                        "Lektie mon".to_owned(),
+                        "Lektie aug".to_owned()
+                    ]
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn each_list_is_sorted_by_actual_due_date_and_never_mixes_kinds() {
         let assignments = vec![
             hand_in("late-fri", at(11, 12, 0), AssignmentStatus::NotHandedIn),
@@ -1152,8 +1220,18 @@ mod tests {
                 .map(|(g, _)| *g)
                 .collect()
         };
-        // Homework fills every group; the demo has no hand-in due later this week.
-        assert_eq!(seen(Kind::Homework), Group::ALL);
+        // Homework fills every group but Overdue (past homework is Earlier); the demo has no
+        // hand-in due later this week, and hand-ins are never Earlier.
+        assert_eq!(
+            seen(Kind::Homework),
+            [
+                Group::DueToday,
+                Group::ThisWeek,
+                Group::Upcoming,
+                Group::Earlier,
+                Group::Done
+            ]
+        );
         assert_eq!(
             seen(Kind::HandIns),
             [

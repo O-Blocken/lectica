@@ -114,6 +114,7 @@
   "assignments.due_today": "Due today",
   "assignments.this_week": "This week",
   "assignments.upcoming": "Upcoming",
+  "assignments.earlier": "Earlier",
   "assignments.done": "Done",
   "assignments.list_label": "Assignments, sorted by due date",
   "assignments.hide_done": "Hide done",

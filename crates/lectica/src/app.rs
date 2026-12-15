@@ -297,6 +297,8 @@ pub struct App {
     /// Assignments and Homework views: the Done group lists every finished item, not just the
     /// newest few.
     pub assignments_done_expanded: bool,
+    /// The Homework view lists every item of its Earlier group, not only the newest.
+    pub assignments_earlier_expanded: bool,
     /// The phone layout's "More" sheet (the views the tab bar has no room for) is open.
     pub more_open: bool,
     /// The sidebar's "Log out?" confirmation is open.
@@ -392,6 +394,7 @@ impl App {
             ms: MsPanel::new(clock == Clock::System),
             hide_done: false,
             assignments_done_expanded: false,
+            assignments_earlier_expanded: false,
             more_open: false,
             logout_confirm: false,
             whatif_missed: BTreeSet::new(),
