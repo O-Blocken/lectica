@@ -1,8 +1,9 @@
-//! HTML-to-plain-text conversion for Studica homework descriptions.
+//! HTML-to-plain-text conversion for Teams homework descriptions and Studica lesson notes.
 //!
-//! Teams sends a lesson's homework `description` as an HTML fragment. The domain model (and with
-//! it the SQLite cache and every view) must only ever see readable text, so the mapping boundary
-//! in [`crate::teams_source`] converts the description here.
+//! Teams sends a lesson's homework `description` as an HTML fragment, and a Studica session's
+//! `description` (the lesson note) is HTML whenever the teacher used the rich-text editor. The
+//! domain model (and with it the SQLite cache and every view) must only ever see readable text, so
+//! the mapping boundaries in [`crate::teams_source`] and [`crate::studica_source`] convert here.
 //!
 //! The conversion is lossy by design and in one direction only: element markup, attributes and
 //! the contents of `script`/`style` are dropped, block boundaries and `<br>` become line breaks,
@@ -21,6 +22,42 @@ const MAX_HOMEWORK_HTML_BYTES: usize = 256 * 1024;
 enum Dropped {
     Script,
     Style,
+}
+
+/// Readable text for a field that is sometimes an HTML fragment and sometimes plain text (a
+/// Studica lesson's `description`): markup goes through [`to_plain_text`], anything else is only
+/// trimmed, so the line breaks and blank lines a teacher typed survive. Idempotent: the result of
+/// a converted fragment carries no markup, so a second pass only trims it.
+pub fn note_text(value: &str) -> String {
+    if looks_like_markup(value) {
+        to_plain_text(value)
+    } else {
+        value.trim().to_owned()
+    }
+}
+
+/// Whether `value` contains a tag (`<p>`, `</a>`, `<br/>`, `<!-- -->`) or a character reference
+/// (`&amp;`, `&#39;`). A lone `<` or `&` in prose ("a < b", "R & D") is not markup.
+fn looks_like_markup(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.iter().enumerate().any(|(index, &byte)| {
+        let rest = &bytes[index + 1..];
+        match byte {
+            b'<' => {
+                matches!(rest.first(), Some(b'a'..=b'z' | b'A'..=b'Z' | b'/' | b'!'))
+                    && rest.contains(&b'>')
+            }
+            b'&' => {
+                let name = rest
+                    .iter()
+                    .take(32)
+                    .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'#')
+                    .count();
+                name > 0 && rest.get(name) == Some(&b';')
+            }
+            _ => false,
+        }
+    })
 }
 
 /// Converts an HTML fragment into the plain text the domain model stores.
@@ -216,7 +253,7 @@ fn normalize(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::to_plain_text;
+    use super::{note_text, to_plain_text};
 
     #[test]
     fn plain_text_is_kept_unchanged_apart_from_whitespace() {
@@ -384,5 +421,44 @@ mod tests {
             "Åbent fed tekst",
             "an unclosed inline tag leaves its text"
         );
+    }
+
+    #[test]
+    fn notes_convert_only_when_they_carry_markup() {
+        assert_eq!(
+            note_text(
+                "<p>List of devices: <a href=\"https://example.org/bog\" rel=\"noopener\">bogen</a></p>"
+            ),
+            "List of devices: bogen"
+        );
+        assert_eq!(
+            note_text("R&amp;D"),
+            "R&D",
+            "a character reference alone is markup"
+        );
+        assert_eq!(
+            note_text("  Husk bog\n\nog lommeregner  "),
+            "Husk bog\n\nog lommeregner",
+            "plain text keeps its blank lines and is only trimmed"
+        );
+        assert_eq!(
+            note_text("a < b & c > d"),
+            "a < b & c > d",
+            "prose comparisons are not tags"
+        );
+        assert_eq!(note_text("R & D; 5<6"), "R & D; 5<6");
+        assert_eq!(note_text(""), "");
+    }
+
+    #[test]
+    fn note_text_is_idempotent() {
+        for raw in [
+            "<p>Et</p><p>To &amp; tre</p>",
+            "Plain\n\ntext",
+            "<ul><li>a</li></ul>",
+        ] {
+            let once = note_text(raw);
+            assert_eq!(note_text(&once), once, "{raw}");
+        }
     }
 }

@@ -527,11 +527,12 @@ fn map_lesson(
         .filter_map(|identifier| lookups.teachers.get(identifier).cloned())
         .filter(|teacher| !teacher.trim().is_empty())
         .collect();
+    // Teachers write these in Studica's rich-text editor, so some arrive as HTML fragments.
     let note = session
         .description
-        .as_ref()
-        .filter(|description| !description.trim().is_empty())
-        .cloned();
+        .as_deref()
+        .map(crate::html::note_text)
+        .filter(|note| !note.is_empty());
     Ok(Lesson {
         id: LessonId(session.session_id.clone()),
         subject,

@@ -166,8 +166,11 @@ fn sorted_values(values: &[String]) -> Vec<&str> {
     normalized
 }
 
-fn normalized_note(value: Option<&str>) -> &str {
-    value.map_or("", str::trim)
+/// A note as the reader sees it. Snapshots cached before notes were converted at the mapping
+/// boundary still hold the raw HTML; reading both sides through [`crate::html::note_text`] keeps
+/// that one-time conversion from showing up as an edit to every such note.
+fn normalized_note(value: Option<&str>) -> String {
+    value.map_or_else(String::new, crate::html::note_text)
 }
 
 pub(crate) fn compare_events(left: &ScheduleEvent, right: &ScheduleEvent) -> Ordering {

@@ -61,7 +61,7 @@
       "teacherIds": [],
       "individualStudentIds": [],
       "absenceRegistered": false,
-      "description": "Lorem ipsum",
+      "description": "<p>Lorem <strong>ipsum</strong> &amp; dolor</p>",
       "title": "Engelsk A",
       "isPrivate": false,
       "isMandatory": true,
