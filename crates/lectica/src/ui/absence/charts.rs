@@ -632,6 +632,7 @@ mod tests {
             exam_type: None,
             given_at: day.map(|d| d.at(0, 0, 0, 0)),
             comment: None,
+            level: None,
         }
     }
 

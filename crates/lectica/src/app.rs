@@ -2378,6 +2378,7 @@ mod tests {
                 exam_type: Some("EKS".to_owned()),
                 given_at: Some(now),
                 comment: None,
+                level: None,
             }],
         };
         events
@@ -2427,6 +2428,7 @@ mod tests {
                 exam_type: Some("EKS".to_owned()),
                 given_at: Some(now),
                 comment: None,
+                level: None,
             }],
         };
         let mut app = App::with_backend(

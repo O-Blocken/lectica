@@ -2412,6 +2412,7 @@ mod tests {
                         exam_type: Some("EKS".to_owned()),
                         given_at: Some(from.at(12, 0, 0, 0)),
                         comment: None,
+                        level: None,
                     }],
                 }),
             })

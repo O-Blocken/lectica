@@ -61,6 +61,7 @@ fn grade(subject: &str, label: &str, given: Option<&str>) -> Grade {
         exam_type: Some("EKS".to_owned()),
         given_at: given.map(datetime),
         comment: None,
+        level: None,
     }
 }
 
@@ -477,6 +478,7 @@ fn grade_full(
         exam_type: exam_type.map(str::to_owned),
         given_at: given.map(datetime),
         comment: comment.map(str::to_owned),
+        level: None,
     }
 }
 

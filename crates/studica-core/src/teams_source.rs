@@ -41,7 +41,7 @@ use studica_api::teams::{TeamsClient, TeamsError};
 
 use crate::model::{
     AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Grade, GradeKind, Homework,
-    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, WorkUpdate,
+    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, SubjectLevel, WorkUpdate,
 };
 use crate::poller::SourceError;
 
@@ -301,6 +301,11 @@ fn map_grades(details: &[StudentGradeDetail]) -> Vec<Grade> {
     let mut grades = Vec::new();
     for detail in details {
         let subject = detail.subject_name.clone().unwrap_or_default();
+        let level = detail
+            .subject_level
+            .as_deref()
+            .and_then(SubjectLevel::parse)
+            .or_else(|| SubjectLevel::from_subject_name(&subject));
         for entry in detail.grade_details.iter().chain(&detail.grades_history) {
             grades.push(Grade {
                 class_name: subject.clone(),
@@ -313,6 +318,7 @@ fn map_grades(details: &[StudentGradeDetail]) -> Vec<Grade> {
                 exam_type: entry.exam_type.clone(),
                 given_at: entry.date.as_deref().and_then(parse_civil),
                 comment: (!entry.comment.is_empty()).then(|| entry.comment.clone()),
+                level,
             });
         }
     }

@@ -135,6 +135,7 @@ fn danish_seven_step_grade_labels_round_trip_without_normalization() {
             exam_type: Some("EKS".into()),
             given_at: None,
             comment: None,
+            level: None,
         };
         let round_trip: Grade =
             serde_json::from_str(&serde_json::to_string(&grade).unwrap()).unwrap();

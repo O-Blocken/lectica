@@ -406,6 +406,43 @@ impl From<&str> for GradeKind {
     }
 }
 
+/// A subject's level in the Danish upper-secondary programmes (stx, hhx, htx, hf).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SubjectLevel {
+    A,
+    B,
+    C,
+}
+
+impl SubjectLevel {
+    /// A level as Studica's `subjectLevel` might spell it: `A`, `a`, `A-niveau`, `Niveau A`,
+    /// `A niveau`. Anything else (including `D`, empty, or several letters) is `None`.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let letters: Vec<char> = raw
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.eq_ignore_ascii_case("niveau"))
+            .flat_map(str::chars)
+            .collect();
+        match letters.as_slice() {
+            ['A' | 'a'] => Some(Self::A),
+            ['B' | 'b'] => Some(Self::B),
+            ['C' | 'c'] => Some(Self::C),
+            _ => None,
+        }
+    }
+
+    /// The level a subject name ends in, as in `Dansk A` or `Engelsk B`: the last word must be
+    /// exactly the capital letter, so `Fysik` or `Matematik Ab` give `None`.
+    pub fn from_subject_name(name: &str) -> Option<Self> {
+        match name.split_whitespace().last()? {
+            "A" => Some(Self::A),
+            "B" => Some(Self::B),
+            "C" => Some(Self::C),
+            _ => None,
+        }
+    }
+}
+
 /// One grade as the user sees it. Values are personal data; never log them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grade {
@@ -425,6 +462,10 @@ pub struct Grade {
     pub given_at: Option<DateTime>,
     /// Teacher comment, when present.
     pub comment: Option<String>,
+    /// The subject's level, from the wire's `subjectLevel` or else the subject name's last word.
+    /// Absent from grades cached before it was read.
+    #[serde(default)]
+    pub level: Option<SubjectLevel>,
 }
 
 #[cfg(test)]

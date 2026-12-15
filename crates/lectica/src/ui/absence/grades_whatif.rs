@@ -744,6 +744,7 @@ mod tests {
             exam_type: None,
             given_at: None,
             comment: None,
+            level: None,
         }
     }
 

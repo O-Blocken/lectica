@@ -4,21 +4,23 @@
 //!
 //! # What the data says, and what is assumed
 //!
-//! * Studica's grades carry a label on the 7-step scale and a kind (term, annual, exam) but
-//!   **no weights** (no ECTS, no exam-versus-year factor). Callers therefore pass every real
-//!   grade with weight `1.0`: an unweighted mean in which each grade counts once. The maths
-//!   still honours any weight a caller supplies, so a future source that does carry weights
-//!   needs no change here.
+//! * Studica's grades carry a label on the 7-step scale, a kind (term, annual, exam) and the
+//!   subject's level (A, B, C) but **no weights**. [`diploma_entries`] weights them the way the
+//!   exam result does: by level (A 2, B 1.5, C 1, the large written project 2), counting per
+//!   subject the newest standing grade and every exam grade, the subject's weight split between
+//!   them. A hypothetical grade counts with its subject's weight ([`weight_in`]).
 //! * The average is `sum(value * weight) / sum(weight)` over the **valid** entries. An entry is
 //!   valid when its value is on the scale ([`STEPS`]) and its weight is finite and positive;
 //!   anything else is skipped rather than poisoning the result, and never panics.
 //! * Per-subject averages use the same rule over that subject's entries (names compared
 //!   ignoring case and surrounding space).
-//! * Every figure is an **estimate**: the school's own rules for the final mark (rounding,
-//!   which grades count) are not known to the app.
+//! * Every figure is an **estimate**: the diploma is the school's, an unknown level counts as
+//!   C, and the bonus for extra A-level subjects is not applied.
 //!
 //! The inverse is [`needed`]: the lowest average the next `count` grades must reach for the
 //! overall average to land on or above a target, rounded **up** to the next step of the scale.
+
+use crate::model::{Grade, GradeKind, SubjectLevel};
 
 /// The Danish 7-step scale, lowest first.
 pub const STEPS: [i32; 7] = [-3, 0, 2, 4, 7, 10, 12];
@@ -171,7 +173,7 @@ pub enum Need {
     Unreachable,
     /// The target is not a number, `count` is zero, or `weight` is not positive and finite.
     /// Unreachable from Lectica's calculator, which clamps the target to the scale, keeps
-    /// `count` at one or more and passes weight `1.0`; the variant exists for callers that
+    /// `count` at one or more and passes a positive weight; the variant exists for callers that
     /// pass their own parameters.
     Invalid,
 }
@@ -200,6 +202,131 @@ pub fn needed(current: &[Entry], target: f64, count: u32, weight: f64) -> Need {
     }
 }
 
+// --- the exam diploma's weighting ---------------------------------------------------------------
+
+/// The weight of an A-level subject in the exam result.
+pub const WEIGHT_A: f64 = 2.0;
+/// The weight of a B-level subject.
+pub const WEIGHT_B: f64 = 1.5;
+/// The weight of a C-level subject, and of a subject whose level is not known.
+pub const WEIGHT_C: f64 = 1.0;
+/// The weight of the large written project (SRP in stx, SOP in hhx and htx).
+pub const WEIGHT_PROJECT: f64 = 2.0;
+
+/// A 7-step label as a step of the scale: `12`, `10`, `7`/`07`, `4`/`04`, `02`, `00`, `-3`
+/// (also with a Unicode minus). Anything else is `None`.
+pub fn step_of(label: &str) -> Option<i32> {
+    match label.trim().replace('\u{2212}', "-").as_str() {
+        "12" => Some(12),
+        "10" => Some(10),
+        "7" | "07" => Some(7),
+        "4" | "04" => Some(4),
+        "2" | "02" => Some(2),
+        "0" | "00" => Some(0),
+        "-3" => Some(-3),
+        _ => None,
+    }
+}
+
+/// The name a grade is grouped under: its subject, else its class.
+pub fn subject_of(grade: &Grade) -> &str {
+    let subject = grade.subject.trim();
+    if subject.is_empty() {
+        grade.class_name.trim()
+    } else {
+        subject
+    }
+}
+
+/// Whether `subject` names the large written project: a word `SRP` or `SOP`, or a name with
+/// `studieretningsprojekt` or `studieområdeprojekt` in it.
+fn is_project(subject: &str) -> bool {
+    let lower = subject.to_lowercase();
+    lower.contains("studieretningsprojekt")
+        || lower.contains("studieområdeprojekt")
+        || lower
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word == "srp" || word == "sop")
+}
+
+/// The weight a subject carries in the exam result: the project 2, then A 2, B 1.5, C 1, and 1
+/// when the level is not known.
+pub fn subject_weight(subject: &str, level: Option<SubjectLevel>) -> f64 {
+    if is_project(subject) {
+        return WEIGHT_PROJECT;
+    }
+    match level {
+        Some(SubjectLevel::A) => WEIGHT_A,
+        Some(SubjectLevel::B) => WEIGHT_B,
+        Some(SubjectLevel::C) | None => WEIGHT_C,
+    }
+}
+
+/// The weight the subject named `subject` carries among `grades` (its level from the first of
+/// its grades that has one): what a hypothetical grade in that subject counts with.
+pub fn weight_in(grades: &[Grade], subject: &str) -> f64 {
+    let level = grades
+        .iter()
+        .filter(|g| same_subject(subject_of(g), subject))
+        .find_map(|g| g.level);
+    subject_weight(subject, level)
+}
+
+/// The real grades as the exam diploma counts them, each weighted by its subject's level.
+///
+/// The rules (bekendtgørelse om prøver og eksamen i de gymnasiale uddannelser): the exam result
+/// is the weighted average of the grades on the diploma; A-level subjects weigh 2, B 1.5, C 1
+/// and the large written project 2; a subject that ends with more than one grade splits its
+/// weight equally between them. Per subject this takes:
+///
+/// * the **standing grade**: the newest annual or term grade (the final year grade once the
+///   subject has ended, the latest term grade while it runs), else the newest grade of another
+///   kind;
+/// * every **exam grade**.
+///
+/// Every figure is still an estimate: the diploma is the school's, and the bonus for extra
+/// A-level subjects (×1.03 or ×1.06) is not applied.
+pub fn diploma_entries(grades: &[Grade]) -> Vec<Entry> {
+    let mut subjects: Vec<&str> = Vec::new();
+    for grade in grades {
+        let name = subject_of(grade);
+        if !subjects.iter().any(|n| same_subject(n, name)) {
+            subjects.push(name);
+        }
+    }
+    let mut entries = Vec::new();
+    for subject in subjects {
+        let mine: Vec<(&Grade, i32)> = grades
+            .iter()
+            .filter(|g| same_subject(subject_of(g), subject))
+            .filter_map(|g| step_of(&g.grade_label).map(|step| (g, step)))
+            .collect();
+        let newest = |kinds: &[GradeKind]| {
+            mine.iter()
+                .filter(|(g, _)| kinds.contains(&g.kind))
+                .max_by_key(|(g, _)| g.given_at)
+                .map(|(_, step)| *step)
+        };
+        let standing =
+            newest(&[GradeKind::Annual, GradeKind::Term]).or_else(|| newest(&[GradeKind::Other]));
+        let exams = mine
+            .iter()
+            .filter(|(g, _)| g.kind == GradeKind::Exam)
+            .map(|(_, step)| *step);
+        let counted: Vec<i32> = standing.into_iter().chain(exams).collect();
+        if counted.is_empty() {
+            continue;
+        }
+        let share = weight_in(grades, subject) / counted.len() as f64;
+        entries.extend(
+            counted
+                .into_iter()
+                .map(|step| Entry::weighted(subject, step, share)),
+        );
+    }
+    entries
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +345,90 @@ mod tests {
             Need::Needed { exact, step } => (exact, step),
             other => panic!("{other:?}"),
         }
+    }
+
+    fn grade(subject: &str, label: &str, kind: GradeKind, day: i8) -> Grade {
+        Grade {
+            class_name: subject.to_owned(),
+            subject: subject.to_owned(),
+            grade_label: label.to_owned(),
+            kind,
+            exam_type: None,
+            given_at: Some(jiff::civil::date(2026, 6, day).at(0, 0, 0, 0)),
+            comment: None,
+            level: SubjectLevel::from_subject_name(subject),
+        }
+    }
+
+    #[test]
+    fn levels_weigh_two_one_and_a_half_and_one() {
+        let grades = [
+            grade("Dansk A", "12", GradeKind::Term, 1),
+            grade("Engelsk B", "4", GradeKind::Term, 1),
+            grade("Kemi C", "2", GradeKind::Term, 1),
+        ];
+        let entries = diploma_entries(&grades);
+        // (12 * 2 + 4 * 1.5 + 2 * 1) / 4.5 = 32 / 4.5
+        close(mean(&entries), 32.0 / 4.5);
+        assert_eq!(weight_in(&grades, "dansk a"), WEIGHT_A);
+        assert_eq!(
+            weight_in(&grades, "Fysik"),
+            WEIGHT_C,
+            "an unknown level counts as C"
+        );
+    }
+
+    #[test]
+    fn the_newest_standing_grade_and_every_exam_grade_count_with_a_split_weight() {
+        let grades = [
+            grade("Matematik A", "4", GradeKind::Term, 1),
+            grade("Matematik A", "7", GradeKind::Annual, 20),
+            grade("Matematik A", "10", GradeKind::Term, 10),
+            grade("Matematik A", "12", GradeKind::Exam, 25),
+            grade("Matematik A", "02", GradeKind::Other, 26),
+        ];
+        let entries = diploma_entries(&grades);
+        assert_eq!(
+            entries,
+            vec![
+                Entry::weighted("Matematik A", 7, 1.0),
+                Entry::weighted("Matematik A", 12, 1.0),
+            ],
+            "the June 20 annual grade and the exam share A's weight; older terms and the internal test do not count"
+        );
+    }
+
+    #[test]
+    fn the_project_weighs_two_and_unscaled_grades_are_ignored() {
+        let grades = [
+            grade("Studieretningsprojekt", "10", GradeKind::Exam, 1),
+            grade("SOP", "7", GradeKind::Exam, 1),
+            grade("Idræt C", "Bestået", GradeKind::Annual, 1),
+        ];
+        let entries = diploma_entries(&grades);
+        assert_eq!(
+            entries,
+            vec![
+                Entry::weighted("Studieretningsprojekt", 10, WEIGHT_PROJECT),
+                Entry::weighted("SOP", 7, WEIGHT_PROJECT),
+            ]
+        );
+    }
+
+    #[test]
+    fn levels_parse_from_the_wire_and_from_subject_names() {
+        for raw in ["A", "a", "A-niveau", "Niveau A", " A niveau "] {
+            assert_eq!(SubjectLevel::parse(raw), Some(SubjectLevel::A), "{raw}");
+        }
+        for raw in ["", "D", "AB", "Lorem ipsum", "niveau"] {
+            assert_eq!(SubjectLevel::parse(raw), None, "{raw}");
+        }
+        assert_eq!(
+            SubjectLevel::from_subject_name("Engelsk B"),
+            Some(SubjectLevel::B)
+        );
+        assert_eq!(SubjectLevel::from_subject_name("S 3o MA"), None);
+        assert_eq!(SubjectLevel::from_subject_name("Matematik Ab"), None);
     }
 
     #[test]

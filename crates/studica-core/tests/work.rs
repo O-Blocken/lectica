@@ -84,6 +84,7 @@ fn statistics() -> StatisticsUpdate {
                 exam_type: Some("EKS".to_owned()),
                 given_at: Some(datetime("2026-05-20T00:00:00")),
                 comment: Some("Flot indsats".to_owned()),
+                level: None,
             },
             Grade {
                 class_name: "Dansk A".to_owned(),
@@ -93,6 +94,7 @@ fn statistics() -> StatisticsUpdate {
                 exam_type: Some("STA".to_owned()),
                 given_at: None,
                 comment: None,
+                level: None,
             },
         ],
     }
