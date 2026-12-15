@@ -316,7 +316,18 @@ and a live owner probe (2026-12):
     `IPR`) stays "other" and the raw code is kept on the domain grade. `evaluationType` (0/1/2)
     and `markTypeDescription` are not interpreted.
 
-Not live-verified yet: tolerance of reduced request bodies (empty `ClassIds`, fewer class-object
+- **Attachments:** assignments, hand-ins, homework and topics carry `attachments[]` with `id`,
+  `fileName`, `url`, `createdAt`, `resourceType`, `size` (a fraction, unit unconfirmed) and
+  flags (`isFileCopy`, `isAttachToCurriculum`, `isSecondaryMaterial`, `quickXorHash`). Folders
+  are described by `{id, driveId, driveName, driveType}` objects (`topicDirectory`,
+  `assignmentDirectory`), which suggests SharePoint/OneDrive drive items. Lectica keeps the id
+  and file name of homework and assignment attachments and opens `url` in the browser only when
+  it is an `https://` address; the address is held in memory, never cached or logged. The
+  anonymised fixtures replace every `url`, so whether it opens directly in a browser signed in
+  to the school account (rather than needing a Graph token or the web app's `FileViewer` call)
+  is an assumption, not live-verified.
+
+Not live-verified yet: the attachment `url` shape (see above), tolerance of reduced request bodies (empty `ClassIds`, fewer class-object
 fields than the web app echoes), including the Lectica CalandersFunction request's omission of
 `students` and `teachers`; this privacy-minimal shape is an implementation choice, not a confirmed
 live contract. Also unverified are the exact meaning of the numeric hand-in
