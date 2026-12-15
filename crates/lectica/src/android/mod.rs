@@ -173,6 +173,22 @@ pub(crate) fn open_mitid_app(app_switch: Option<&mitid_auth::AppSwitchLink>) -> 
     launch
 }
 
+/// Brings Lectica back in front after MitID approved a sign-in in the MitID app, closing the
+/// MitID screen that [`open_mitid_app`] put on top of it. Whether Android allowed it shows in the
+/// in-front state (`crate::focus`), not here: a blocked start can still return true.
+pub(crate) fn return_from_mitid_app() {
+    let started = with_platform(|env, context, platform| {
+        env.call_static_method(
+            platform,
+            jni_str!("returnFromMitIdApp"),
+            jni_sig!("(Landroid/content/Context;)Z"),
+            &[JValue::Object(context)],
+        )?
+        .z()
+    });
+    tracing::info!(started = started.unwrap_or(false), "return from MitID app");
+}
+
 /// Schedules (or cancels) the periodic background sync job through `LecticaPlatform`.
 pub(crate) fn set_background_sync(enabled: bool) {
     let _ = with_platform(|env, context, platform| {

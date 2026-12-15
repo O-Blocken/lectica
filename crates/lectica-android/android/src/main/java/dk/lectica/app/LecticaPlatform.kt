@@ -130,6 +130,22 @@ object LecticaPlatform {
         return MITID_FAILED
     }
 
+    /**
+     * Brings Lectica back in front once MitID has approved a sign-in, so the person does not have
+     * to leave the MitID app by hand. [openMitIdApp] starts MitID inside Lectica's task, on top of
+     * the (`singleTask`) activity; relaunching that activity with `CLEAR_TOP` closes the MitID
+     * screen above it. Returns false when Android refused the start.
+     */
+    @JvmStatic
+    fun returnFromMitIdApp(context: Context): Boolean {
+        val launcher = activity?.get()
+        val from: Context = launcher ?: context
+        val intent = Intent(from, LecticaActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (launcher == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return start(from, intent)
+    }
+
     private fun start(from: Context, intent: Intent): Boolean = try {
         from.startActivity(intent)
         true

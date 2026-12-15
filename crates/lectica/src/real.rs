@@ -1087,10 +1087,12 @@ where
     // On a phone the approval usually arrives while the MitID app is in front, and Android
     // restricts the network of an app behind it: the requests below then failed or stalled and
     // lost an approved sign-in. MitID keeps the approval, so they wait until Lectica is back in
-    // front. The login's overall deadline still bounds the wait.
+    // front, which Lectica asks for itself (closing the MitID screen) so the person need not
+    // know to press Back. The login's overall deadline still bounds the wait.
     #[cfg(target_os = "android")]
     if !crate::focus::in_front() {
         tracing::info!("MitID approved behind another app; finishing once Lectica is in front");
+        crate::android::return_from_mitid_app();
         crate::focus::wait_until_in_front().await;
     }
     let response = login.finish().await?;
