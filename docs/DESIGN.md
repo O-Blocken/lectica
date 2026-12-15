@@ -196,7 +196,7 @@ h = 5
 ### 6.0 Dashboard (`1`, start view)
 A fixed overview (no customising; the configurable Space of §4 is v1.1+). Six cards, each a named group with a level-2 heading and a link that opens its full view (focus moves to that view's navigation item):
 - **Now and next:** the lesson running now (*Now · until 11:35*) and the next one, large, with time, room, teacher and the change badges; a press opens the lesson slide-over. Links to Schedule (today).
-- **Rest of today:** the remaining lessons of the day after those two, with time, subject and room (`+N more` past five). Links to Schedule.
+- **Rest of today:** the remaining lessons of the day after those two, with time, subject and room (`+N more` past five). The subject takes the row's width (at most two lines) and the room and change marks sit on a muted line under it, like the deadlines' class line, so a long room never squeezes a long subject. Links to Schedule.
 - **Upcoming deadlines:** open hand-ins, soonest first (up to four), with the due date tinted by urgency; a press opens Assignments on that row. Without the school Microsoft account it says how to connect instead. Links to Assignments.
 - **Recent changes:** the three newest high-priority changes, an unread dot on the unseen ones, and `+N more`. Links to Changes.
 - **Upcoming tests and exams:** up to three: subject, exam or internal test, written or oral, the next slot and how far off it is. Links to Grades.

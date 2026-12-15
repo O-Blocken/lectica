@@ -101,6 +101,36 @@ fn a_lesson_on_the_dashboard_opens_its_details() {
 }
 
 #[test]
+fn a_long_room_never_squeezes_a_long_subject_on_a_phone() {
+    // Real names from a school: side by side, the room squeezed the subject to a word per line.
+    let rt = runtime_sized(
+        |s| {
+            scenes::dashboard(s);
+            for lesson in s.snapshot.lessons.iter_mut() {
+                if lesson.subject == "Idræt C" {
+                    lesson.subject = "SOP - info om mundtlig eksamen".to_owned();
+                    lesson.rooms = vec!["CAR-C304-stort lokale".to_owned()];
+                }
+            }
+        },
+        PHONE,
+    );
+    let row = rt
+        .elements()
+        .into_iter()
+        .find(|e| {
+            e.key.as_deref().is_some_and(|k| k.starts_with("lesson/"))
+                && e.label.as_deref().is_some_and(|l| l.contains("SOP - info"))
+        })
+        .map(|e| e.rect);
+    let Some([_, _, _, height]) = row else {
+        panic!("the lesson is in Rest of today");
+    };
+    // Two subject lines and the room line under them, not four or more lines of subject.
+    assert!(height <= 64.0, "the row is {height} px tall");
+}
+
+#[test]
 fn a_deadline_opens_the_assignment_in_its_list() {
     let mut rt = runtime_for(scenes::dashboard);
     let deadline = rt

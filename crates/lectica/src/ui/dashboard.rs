@@ -31,8 +31,6 @@ use studica_core::model::{
 
 /// Rows a list card shows before "+N more".
 const LIST_MAX: usize = 5;
-/// The widest a room column gets in the "rest of today" rows (a plain "CAR-K204" fits whole).
-const ROOM_MAX_W: f32 = 120.0;
 /// Hand-ins the deadline card lists.
 const DEADLINES_MAX: usize = 4;
 /// Changes the change card lists.
@@ -557,32 +555,40 @@ fn today_row(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, events: &[Schedul
                 .color(ink)
                 .min_w(88.0),
         )
-        .child(dot(8.0, t.subject_hue(&lesson.subject)))
-        .child(
-            text(lesson.subject.clone())
-                .font(ty::sized(m.meta_px + 1.0, 600.0))
-                .color(ink)
-                .grow(1.0)
-                .min_w(0.0)
-                .wrap(),
-        );
-    for (badge, _) in change_badges(tr, t, &marks, off, false, m.chip_px) {
-        line = line.child(badge);
-    }
+        .child(dot(8.0, t.subject_hue(&lesson.subject)));
+    // The subject gets the row's whole width and the room and change marks go on a muted line
+    // under it, like the deadlines below: side by side, a long room ("CAR-C304-stort lokale")
+    // squeezed a long subject ("SOP - info om mundtlig eksamen") down to a word per line.
+    let mut meta = row().w_full().min_w(0.0).gap(space::S2).center_y().wrap();
     let rooms = timeline::rooms(&lesson.rooms);
-    if !rooms.is_empty() {
-        // Capped and cut short: a long room name ("CAR-C304-stort lok") must not squeeze the
-        // subject down to a word per line. The detail and the spoken label carry it in full.
-        line = line.child(
+    let has_rooms = !rooms.is_empty();
+    if has_rooms {
+        meta = meta.child(
             text(rooms)
                 .font(ty::sized(m.meta_px, 500.0))
                 .color(t.text_secondary)
-                .max_w(ROOM_MAX_W)
                 .min_w(0.0)
                 .shrink()
                 .truncate(),
         );
     }
+    let badges = change_badges(tr, t, &marks, off, false, m.chip_px);
+    let has_badges = !badges.is_empty();
+    for (badge, _) in badges {
+        meta = meta.child(badge);
+    }
+    let mut what = col().grow(1.0).min_w(0.0).gap(2.0).child(
+        text(lesson.subject.clone())
+            .font(ty::sized(m.meta_px + 1.0, 600.0))
+            .color(ink)
+            .w_full()
+            .wrap()
+            .max_lines(2),
+    );
+    if has_rooms || has_badges {
+        what = what.child(meta);
+    }
+    line = line.child(what);
     let id = lesson.id.clone();
     col().role("listitem").w_full().child(
         row()
