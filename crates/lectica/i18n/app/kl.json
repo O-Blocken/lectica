@@ -124,6 +124,7 @@
   "assignments.status_todo": "Suliarineqassaaq",
   "assignments.status_done": "Naammassineqartoq",
   "assignments.no_due": "Piffissaliussaqanngilaq",
+  "homework.no_text": "Nassuiaateqanngilaq",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "aqagu {{time}}",
   "assignments.in_days.other": "ullut {{count}} qaangiuppata",

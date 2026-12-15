@@ -144,6 +144,7 @@
   "assignments.status_todo": "للإنجاز",
   "assignments.status_done": "منجز",
   "assignments.no_due": "بلا موعد تسليم",
+  "homework.no_text": "بلا وصف",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "غدًا {{time}}",
   "assignments.in_days.zero": "اليوم",

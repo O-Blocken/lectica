@@ -297,6 +297,17 @@ pub fn due_parts(tr: &I18n, now: DateTime, due: DateTime) -> (String, Option<Str
 }
 
 /// The due line on one line: "Fri Dec 11, 12:00 · in 2 days".
+/// The title a work row shows, and whether it is the placeholder: homework whose text is blank
+/// (Teams allows that) reads "No description" instead of leaving an empty first line.
+fn shown_title(tr: &I18n, work: &Work<'_>) -> (String, bool) {
+    let title = work.title().trim();
+    if title.is_empty() {
+        (i18n::t(tr, k::HOMEWORK_NO_TEXT), true)
+    } else {
+        (title.to_owned(), false)
+    }
+}
+
 pub fn due_line(tr: &I18n, now: DateTime, due: Option<DateTime>) -> String {
     let Some(due) = due else {
         return i18n::t(tr, k::ASSIGNMENTS_NO_DUE);
@@ -691,7 +702,7 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
 
     // The row in words, for assistive technology: kind and title, class, due, status, extras.
     let mut spoken = vec![
-        format!("{kind}: {}", work.title()),
+        format!("{kind}: {}", shown_title(tr, &work).0),
         work.class_name().to_owned(),
         match work.due() {
             Some(_) => i18n::fmt(
@@ -729,15 +740,22 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
                 .font(ty::sized(m.meta_px, 500.0))
                 .color(t.text_secondary),
         );
-    let title = text(work.title().to_owned())
+    let (title, untitled) = shown_title(tr, &work);
+    // Homework titles are the whole homework text: a few lines here, the rest in the detail. A
+    // pasted link has no spaces to wrap at, so it breaks anywhere instead of leaving the card.
+    let title = text(title)
         .a11y_hidden()
-        .font(ty::sized(m.title_px, if done { 500.0 } else { 650.0 }))
-        .color(if done {
+        .font(ty::sized(
+            m.title_px,
+            if done || untitled { 500.0 } else { 650.0 },
+        ))
+        .color(if done || untitled {
             t.text_secondary
         } else {
             t.text_primary
         })
-        .wrap();
+        .wrap_anywhere()
+        .max_lines(3);
 
     // Overdue and due-today dates are tinted so the urgency reads before the words do.
     let due_ink = match group {

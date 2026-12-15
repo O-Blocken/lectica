@@ -132,6 +132,7 @@
   "assignments.status_todo": "Skal laves",
   "assignments.status_done": "Lavet",
   "assignments.no_due": "Ingen frist",
+  "homework.no_text": "Ingen beskrivelse",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "i morgen {{time}}",
   "assignments.in_days.one": "om {{count}} dag",

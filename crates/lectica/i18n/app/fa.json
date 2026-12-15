@@ -132,6 +132,7 @@
   "assignments.status_todo": "انجام نشده",
   "assignments.status_done": "انجام‌شده",
   "assignments.no_due": "بدون مهلت",
+  "homework.no_text": "بدون توضیحات",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "فردا {{time}}",
   "assignments.in_days.one": "{{count}} روز دیگر",

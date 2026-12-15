@@ -132,6 +132,7 @@
   "assignments.status_todo": "Yapılacak",
   "assignments.status_done": "Tamamlandı",
   "assignments.no_due": "Teslim tarihi yok",
+  "homework.no_text": "Açıklama yok",
   "assignments.due_when": "{{when}} · {{relative}}",
   "assignments.stamp_tomorrow": "Yarın {{time}}",
   "assignments.in_days.one": "{{count}} gün sonra",

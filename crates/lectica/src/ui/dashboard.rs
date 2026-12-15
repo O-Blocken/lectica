@@ -31,6 +31,8 @@ use studica_core::model::{
 
 /// Rows a list card shows before "+N more".
 const LIST_MAX: usize = 5;
+/// The widest a room column gets in the "rest of today" rows (a plain "CAR-K204" fits whole).
+const ROOM_MAX_W: f32 = 120.0;
 /// Hand-ins the deadline card lists.
 const DEADLINES_MAX: usize = 4;
 /// Changes the change card lists.
@@ -569,10 +571,16 @@ fn today_row(s: &App, t: &Theme, m: &Metrics, lesson: &Lesson, events: &[Schedul
     }
     let rooms = timeline::rooms(&lesson.rooms);
     if !rooms.is_empty() {
+        // Capped and cut short: a long room name ("CAR-C304-stort lok") must not squeeze the
+        // subject down to a word per line. The detail and the spoken label carry it in full.
         line = line.child(
             text(rooms)
                 .font(ty::sized(m.meta_px, 500.0))
-                .color(t.text_secondary),
+                .color(t.text_secondary)
+                .max_w(ROOM_MAX_W)
+                .min_w(0.0)
+                .shrink()
+                .truncate(),
         );
     }
     let id = lesson.id.clone();
@@ -834,8 +842,7 @@ fn exams_card(s: &App, t: &Theme, m: &Metrics) -> El {
             .w_full()
             .gap(space::S2);
         for exam in exams.iter().take(EXAMS_MAX) {
-            let subject = absence::exam_subject(tr, exam);
-            let kind = absence::exam_type_label(tr, exam);
+            let (subject, kind) = absence::exam_heading(tr, exam);
             let form = absence::exam_form_label(tr, exam);
             let next = absence::next_slot(exam, s.now);
             let when = next.map(|slot| absence::slot_text(tr, slot));
