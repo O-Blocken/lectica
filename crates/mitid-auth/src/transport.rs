@@ -156,15 +156,76 @@ pub enum TransportErrorKind {
 pub struct TransportError {
     step: &'static str,
     kind: TransportErrorKind,
+    cause: Option<Cause>,
+}
+
+/// Why a request failed, without values: the client error's class and the I/O error kind in its
+/// source chain, when there is one (a reset or closed connection, say).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cause {
+    pub class: &'static str,
+    pub io: Option<std::io::ErrorKind>,
+}
+
+impl Cause {
+    fn of(error: &reqwest::Error) -> Self {
+        let class = if error.is_timeout() {
+            "timeout"
+        } else if error.is_connect() {
+            "connect"
+        } else if error.is_redirect() {
+            "redirect"
+        } else if error.is_body() {
+            "body"
+        } else if error.is_decode() {
+            "decode"
+        } else if error.is_request() {
+            "request"
+        } else {
+            "other"
+        };
+        let mut source = std::error::Error::source(error);
+        let mut io = None;
+        while let Some(current) = source {
+            if let Some(found) = current.downcast_ref::<std::io::Error>() {
+                io = Some(found.kind());
+                break;
+            }
+            source = current.source();
+        }
+        Self { class, io }
+    }
 }
 
 impl TransportError {
     pub fn new(step: &'static str, kind: TransportErrorKind) -> Self {
-        Self { step, kind }
+        Self {
+            step,
+            kind,
+            cause: None,
+        }
+    }
+
+    fn from_reqwest(step: &'static str, kind: TransportErrorKind, error: &reqwest::Error) -> Self {
+        Self {
+            step,
+            kind,
+            cause: Some(Cause::of(error)),
+        }
     }
 
     pub fn kind(&self) -> TransportErrorKind {
         self.kind
+    }
+
+    /// The request that failed, as a fixed description such as `polling app authentication`.
+    pub fn step(&self) -> &'static str {
+        self.step
+    }
+
+    /// Why it failed, when the HTTP client said.
+    pub fn cause(&self) -> Option<Cause> {
+        self.cause
     }
 }
 
@@ -269,7 +330,7 @@ impl HttpTransport for ReqwestTransport {
             } else {
                 TransportErrorKind::Other
             };
-            TransportError::new(step, kind)
+            TransportError::from_reqwest(step, kind, &error)
         })?;
         let mut response = response;
         let status = response.status().as_u16();
@@ -300,7 +361,7 @@ impl HttpTransport for ReqwestTransport {
             } else {
                 TransportErrorKind::Other
             };
-            TransportError::new(step, kind)
+            TransportError::from_reqwest(step, kind, &error)
         })? {
             if chunk.len() > response_limit.saturating_sub(body.len()) {
                 return Err(TransportError::new(

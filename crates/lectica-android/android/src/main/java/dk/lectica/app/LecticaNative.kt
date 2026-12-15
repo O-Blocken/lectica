@@ -35,6 +35,13 @@ object LecticaNative {
     @JvmStatic
     external fun widgetSnapshot(): String
 
+    /**
+     * Whether `LecticaActivity` is in front (resumed) or behind another app (paused), such as the
+     * MitID app during sign-in.
+     */
+    @JvmStatic
+    external fun setInFront(inFront: Boolean)
+
     /** Debug builds only: the on-device integration self-test (absent from release libraries). */
     @JvmStatic
     external fun selfTest(): String

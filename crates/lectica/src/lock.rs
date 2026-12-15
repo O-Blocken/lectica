@@ -190,6 +190,9 @@ impl App {
 
 /// `rune::App::on_focus` hook.
 pub fn on_focus(app: &mut App, focused: bool, tx: &mut Tx) {
+    // Android reports the activity's resume and pause instead (`android::set_in_front`): Rune's
+    // focus there follows the page's surface, not whether another app covers it.
+    #[cfg(not(target_os = "android"))]
     crate::focus::set_in_front(focused);
     app.lock_focus(focused, tx);
 }

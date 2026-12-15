@@ -5,7 +5,8 @@
 //! collected by a poll that keeps working, but the requests that finish the sign-in after it are
 //! held until Lectica is back in front ([`wait_until_in_front`]).
 //!
-//! Rune's focus callback ([`crate::lock::on_focus`]) sets the state. It starts as in front.
+//! On Android `LecticaActivity`'s resume and pause set the state (`android::set_in_front`); on the
+//! desktop Rune's focus callback ([`crate::lock::on_focus`]) does. It starts as in front.
 
 use std::sync::LazyLock;
 use tokio::sync::watch;
@@ -14,7 +15,9 @@ static APP: LazyLock<Focus> = LazyLock::new(Focus::new);
 
 /// Records whether the window is in front; a no-op when nothing changed.
 pub fn set_in_front(in_front: bool) {
-    APP.set(in_front);
+    if APP.set(in_front) {
+        tracing::info!(in_front, "window focus changed");
+    }
 }
 
 /// Whether the window is in front now.
@@ -37,12 +40,13 @@ impl Focus {
         Self(watch::Sender::new(true))
     }
 
-    fn set(&self, in_front: bool) {
+    /// Whether anything changed.
+    fn set(&self, in_front: bool) -> bool {
         self.0.send_if_modified(|current| {
             let changed = *current != in_front;
             *current = in_front;
             changed
-        });
+        })
     }
 
     fn in_front(&self) -> bool {

@@ -30,6 +30,13 @@ class LecticaActivity : RuneActivity() {
     override fun onResume() {
         super.onResume()
         LecticaPlatform.attach(this)
+        LecticaNative.setInFront(true)
+    }
+
+    override fun onPause() {
+        // The MitID app opens on top of this activity; the sign-in waits for it to come back.
+        LecticaNative.setInFront(false)
+        super.onPause()
     }
 
     override fun onDestroy() {

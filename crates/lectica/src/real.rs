@@ -826,7 +826,17 @@ impl LoginDriveError {
 fn mitid_diagnostic(error: &MitIdError) -> String {
     match error {
         MitIdError::Transport(error) => {
-            format!("step=MitID transport; error={:?}", error.kind())
+            let cause = error
+                .cause()
+                .map_or_else(String::new, |cause| match cause.io {
+                    Some(io) => format!("; cause={}/{io:?}", cause.class),
+                    None => format!("; cause={}", cause.class),
+                });
+            format!(
+                "step=MitID transport ({}); error={:?}{cause}",
+                error.step(),
+                error.kind()
+            )
         }
         MitIdError::HttpStatus {
             step,

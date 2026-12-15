@@ -131,6 +131,11 @@ pub(crate) fn request_notification_permission() {
     });
 }
 
+/// `LecticaActivity` resumed (`true`) or paused (`false`): see [`crate::focus`].
+pub fn set_in_front(in_front: bool) {
+    crate::focus::set_in_front(in_front);
+}
+
 /// What [`open_mitid_app`] did; mirrors the `MITID_*` codes in `LecticaPlatform.kt`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MitIdLaunch {
