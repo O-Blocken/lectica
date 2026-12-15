@@ -2356,7 +2356,7 @@ mod tests {
                 due: now,
                 status: studica_core::model::AssignmentStatus::NotHandedIn,
                 grade: None,
-                has_attachments: false,
+                attachments: Vec::new(),
             }],
             homework: vec![studica_core::model::Homework {
                 id: studica_core::model::HomeworkId("h-1".to_owned()),
@@ -2365,6 +2365,7 @@ mod tests {
                 completed: false,
                 lesson_id: None,
                 due: None,
+                attachments: Vec::new(),
             }],
             absence: Some(studica_core::model::AbsenceSummary {
                 overall_percent: Some(5.5),
@@ -2512,6 +2513,7 @@ mod tests {
             completed: false,
             lesson_id: None,
             due: Some(app.now),
+            attachments: Vec::new(),
         });
         app.open_settings();
         let env = rune::Env {

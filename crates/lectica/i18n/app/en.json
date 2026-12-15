@@ -89,6 +89,8 @@
   "detail.homework_attached": "Homework attached",
   "detail.homework_pending": "Connect your school Microsoft account under Assignments to read it.",
   "detail.no_homework": "No homework attached.",
+  "detail.attachment_unnamed": "Unnamed file",
+  "detail.attachment_pending": "Files open after the next sync.",
   "detail.history": "Change history",
   "detail.no_history": "No changes detected for this lesson.",
   "changes.feed_label": "Schedule changes, newest first",

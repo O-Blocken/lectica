@@ -194,6 +194,13 @@ pub fn detail(s: &mut App) {
     s.select(demo::lesson_id(2, 2));
 }
 
+/// Slide-over open on a lesson whose synced homework has attached files.
+pub fn homework_detail(s: &mut App) {
+    base(s);
+    connected_with_work(s);
+    s.select(demo::lesson_id(2, 2));
+}
+
 pub fn changes(s: &mut App) {
     base(s);
     s.set_view(View::Changes);
@@ -858,6 +865,7 @@ pub const ALL: &[(&str, fn(&mut App))] = &[
     ("picker-day", picker_day),
     ("picker-month-end", picker_month_end),
     ("detail", detail),
+    ("homework-detail", homework_detail),
     ("week-light", week_light),
     ("week-busy-light", week_busy_light),
     ("detail-light", detail_light),

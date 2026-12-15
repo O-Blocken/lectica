@@ -711,7 +711,7 @@ async fn hand_ins_after_the_deadline_are_late_and_on_time_ones_are_handed_in() {
     let statuses: Vec<(&str, AssignmentStatus, bool)> = update
         .assignments
         .iter()
-        .map(|a| (a.id.0.as_str(), a.status, a.has_attachments))
+        .map(|a| (a.id.0.as_str(), a.status, a.has_attachments()))
         .collect();
     assert_eq!(
         statuses,
@@ -778,4 +778,85 @@ async fn absence_durations_with_out_of_range_parts_are_not_guessed() {
         let absence = &update.statistics.expect("statistics").absence.per_subject[0];
         assert_eq!(absence.hours, expected, "duration {duration:?}");
     }
+}
+
+/// Homework attachments reach the domain with their file names; only `https://` addresses are
+/// kept as links, and an attachment without an id gets one derived from its homework.
+#[tokio::test]
+async fn homework_attachments_keep_names_and_only_https_links() {
+    let server = MockServer::start().await;
+    let calendars = serde_json::json!({
+        "ClassesWithHomeWorks": [{
+            "id": "class-1",
+            "displayName": "Synthetic class",
+            "HomeWorks": [{
+                "id": "homework-a",
+                "LessonEventId": "lesson-a",
+                "description": "Læs teksten",
+                "attachments": [
+                    {"id": "file-1", "fileName": " tekst.pdf ", "url": "https://files.example.org/tekst.pdf"},
+                    {"id": "file-2", "fileName": "noter.docx", "url": "http://files.example.org/noter.docx"},
+                    {"id": "file-3", "fileName": "script.txt", "url": "javascript:alert(1)"},
+                    {"fileName": "", "url": "HTTPS://files.example.org/x"},
+                    {"id": "file-5", "fileName": "tom.pdf", "url": null}
+                ]
+            }, {
+                "id": "homework-b",
+                "LessonEventId": "lesson-b",
+                "description": "Ingen filer",
+                "attachments": null
+            }]
+        }],
+        "EventCount": []
+    })
+    .to_string();
+    mount_teams_with(&server, empty_assignment_response(), &calendars).await;
+    let update = source(&server)
+        .fetch_work(date("2026-12-07"), date("2026-12-20"))
+        .await
+        .expect("work update");
+
+    let files: Vec<(&str, &str, Option<&str>)> = update.homework[0]
+        .attachments
+        .iter()
+        .map(|a| (a.id.as_str(), a.name.as_str(), a.url.as_deref()))
+        .collect();
+    assert_eq!(
+        files,
+        [
+            (
+                "file-1",
+                "tekst.pdf",
+                Some("https://files.example.org/tekst.pdf")
+            ),
+            ("file-2", "noter.docx", None),
+            ("file-3", "script.txt", None),
+            ("homework-a#3", "", Some("HTTPS://files.example.org/x")),
+            ("file-5", "tom.pdf", None),
+        ]
+    );
+    assert!(update.homework[1].attachments.is_empty());
+    // The address never shows up in debug output.
+    let debug = format!("{:?}", update.homework[0].attachments);
+    assert!(!debug.contains("files.example.org"), "{debug}");
+}
+
+/// The anonymised capture carries homework with attachments; their (pseudonymised) addresses
+/// are not `https://`, so the files map with names and without links.
+#[tokio::test]
+async fn the_fixture_homework_attachments_map_without_unsafe_links() {
+    let server = MockServer::start().await;
+    mount_teams(&server).await;
+    let update = source(&server)
+        .fetch_work(date("2026-07-01"), date("2026-12-31"))
+        .await
+        .expect("work update");
+    let attachments: Vec<_> = update
+        .homework
+        .iter()
+        .flat_map(|homework| &homework.attachments)
+        .collect();
+    assert!(!attachments.is_empty());
+    assert!(attachments.iter().all(|a| !a.id.is_empty()));
+    assert!(attachments.iter().all(|a| a.url.is_none()));
 }

@@ -8,10 +8,10 @@ use crate::timeline;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, datetime};
 use studica_core::model::{
-    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, CalendarEvent, CalendarEventId,
-    EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Grade, GradeKind,
-    Homework, HomeworkId, Lesson, LessonId, LessonStatus, ScheduleEvent, ScheduleSnapshot,
-    StatisticsUpdate, SubjectAbsence, SubjectLevel, TimeRange, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Attachment, CalendarEvent,
+    CalendarEventId, EvaluationForm, Exam, ExamActivity, ExamActivityKind, ExamId, ExamType, Grade,
+    GradeKind, Homework, HomeworkId, Lesson, LessonId, LessonStatus, ScheduleEvent,
+    ScheduleSnapshot, StatisticsUpdate, SubjectAbsence, SubjectLevel, TimeRange, WorkUpdate,
 };
 
 /// The fixed "now" of every headless snapshot: Wednesday of ISO week 50, mid-morning, so the
@@ -130,6 +130,15 @@ pub fn monday_for(now: DateTime) -> Date {
     }
 }
 
+/// A synthetic attachment whose address points at the reserved `example.org` domain.
+fn demo_file(item: &str, index: usize, name: &str) -> Attachment {
+    Attachment {
+        id: format!("{item}#{index}"),
+        name: name.to_owned(),
+        url: Some(format!("https://example.org/lectica-demo/{item}/{index}")),
+    }
+}
+
 /// Synthetic Teams work around the demo week starting at `monday`: hand-ins in every status
 /// and homework linked to the demo lessons that carry the homework marker. Relative to the
 /// demo week so every group of the Assignments view (overdue, today, this week, upcoming, done)
@@ -150,7 +159,11 @@ pub fn work(monday: Date, _now: DateTime) -> WorkUpdate {
         due,
         status,
         grade,
-        has_attachments: attachments,
+        attachments: if attachments {
+            vec![demo_file(id, 0, "Opgavebeskrivelse.pdf")]
+        } else {
+            Vec::new()
+        },
     };
     let homework = |id: &str,
                     class: &str,
@@ -164,6 +177,14 @@ pub fn work(monday: Date, _now: DateTime) -> WorkUpdate {
         completed,
         lesson_id: lesson,
         due,
+        attachments: match id {
+            "demo-h-1" => vec![demo_file(id, 0, "Opgaver kapitel 3.pdf")],
+            "demo-h-3" => vec![
+                demo_file(id, 0, "Forsøgsvejledning – pendul.pdf"),
+                demo_file(id, 1, "Måleskema.xlsx"),
+            ],
+            _ => Vec::new(),
+        },
     };
     use AssignmentStatus::{Graded, HandedIn, Late, NotHandedIn};
     WorkUpdate {

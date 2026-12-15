@@ -14,8 +14,8 @@ use jiff::civil::Date;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use studica_core::model::{
-    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Grade, GradeKind, Homework,
-    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Attachment, Grade, GradeKind,
+    Homework, HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, WorkUpdate,
 };
 use studica_core::{
     Cache, PollMessage, PollOutcome, Poller, ScheduleSnapshot, ScheduleSource, SourceError,
@@ -30,7 +30,7 @@ fn assignment(id: &str, due: &str) -> Assignment {
         due: datetime(due),
         status: AssignmentStatus::NotHandedIn,
         grade: None,
-        has_attachments: false,
+        attachments: Vec::new(),
     }
 }
 
@@ -42,6 +42,7 @@ fn homework(id: &str, lesson_id: Option<&str>, completed: bool) -> Homework {
         completed,
         lesson_id: lesson_id.map(|value| LessonId(value.to_owned())),
         due: Some(datetime("2026-12-08T08:00:00")),
+        attachments: Vec::new(),
     }
 }
 
@@ -129,6 +130,89 @@ fn work_roundtrips_through_the_cache_ordered_by_due() {
         .find(|entry| entry.id.0 == "h-2")
         .expect("h-2");
     assert_eq!(unlinked.lesson_id, None);
+}
+
+fn with_file(mut item: Homework, id: &str, url: &str) -> Homework {
+    item.attachments.push(Attachment {
+        id: id.to_owned(),
+        name: format!("{id}.pdf"),
+        url: Some(url.to_owned()),
+    });
+    item
+}
+
+/// Attachment names are cached so the files show offline; their addresses are not (they can
+/// grant access to the file), so a cached attachment has no link until a sync brings it back.
+#[test]
+fn attachment_names_are_cached_but_their_addresses_are_not() {
+    let db = TestDb::new();
+    let secret = "https://files.example.org/secret-token-123";
+    {
+        let cache = Cache::open(db.path()).unwrap();
+        let mut item = assignment("a-1", "2026-12-10T10:00:00");
+        item.attachments.push(Attachment {
+            id: "file-a".to_owned(),
+            name: "opgave.pdf".to_owned(),
+            url: Some(secret.to_owned()),
+        });
+        cache
+            .save_work(&WorkUpdate {
+                assignments: vec![item],
+                homework: vec![with_file(homework("h-1", None, false), "file-h", secret)],
+                statistics: None,
+            })
+            .unwrap();
+        let homework = cache.load_homeworks().unwrap();
+        assert_eq!(homework[0].attachments[0].name, "file-h.pdf");
+        assert_eq!(homework[0].attachments[0].url, None);
+        let assignments = cache.load_assignments().unwrap();
+        assert_eq!(assignments[0].attachments[0].id, "file-a");
+        assert_eq!(assignments[0].attachments[0].url, None);
+    }
+    let connection = rusqlite::Connection::open(db.path()).unwrap();
+    for table in ["assignments", "homeworks"] {
+        let payload: String = connection
+            .query_row(&format!("SELECT payload FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert!(payload.contains(".pdf"), "{table} keeps the file name");
+        assert!(
+            !payload.contains("secret-token"),
+            "{table} stores no address"
+        );
+    }
+}
+
+/// Payloads cached before attachments existed still load, with none.
+#[test]
+fn work_cached_before_attachments_loads_without_them() {
+    let db = TestDb::new();
+    Cache::open(db.path()).unwrap();
+    let connection = rusqlite::Connection::open(db.path()).unwrap();
+    connection
+        .execute(
+            "INSERT INTO homeworks (homework_id, lesson_id, due_date, payload) VALUES (?1, NULL, NULL, ?2)",
+            [
+                "h-old",
+                r#"{"id":"h-old","class_name":"Dansk A","text":"Læs","completed":false,"lesson_id":null,"due":null}"#,
+            ],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO assignments (assignment_id, due_date, payload) VALUES (?1, ?2, ?3)",
+            [
+                "a-old",
+                "2026-12-10T10:00:00",
+                r#"{"id":"a-old","class_name":"Dansk A","title":"Opgave","due":"2026-12-10T10:00:00","status":"NotHandedIn","grade":null,"has_attachments":true}"#,
+            ],
+        )
+        .unwrap();
+    drop(connection);
+    let cache = Cache::open(db.path()).unwrap();
+    assert!(cache.load_homeworks().unwrap()[0].attachments.is_empty());
+    assert!(cache.load_assignments().unwrap()[0].attachments.is_empty());
 }
 
 #[test]
@@ -625,6 +709,59 @@ async fn homework_links_set_the_lesson_homework_flag_and_survive_work_failures()
         ],
         "markers survive a failed work sync"
     );
+    let _ = drain(&mut receiver).await;
+}
+
+/// The poller keeps the addresses of the latest successful work sync in memory: they fill the
+/// attachments loaded from the cache, survive a failed work fetch like the cached work does,
+/// are replaced by the next successful one and dropped by `forget_attachment_links`.
+#[tokio::test]
+async fn the_poller_holds_attachment_links_from_the_latest_work_sync() {
+    let cache = Cache::open_in_memory().unwrap();
+    let (messages, mut receiver) = mpsc::channel(16);
+    let first = "https://files.example.org/first";
+    let second = "https://files.example.org/second";
+    let source = FakeSource::with(
+        Vec::new(),
+        vec![
+            Ok(WorkUpdate {
+                homework: vec![with_file(homework("h-1", None, false), "file-1", first)],
+                ..WorkUpdate::default()
+            }),
+            Err(SourceError::Transient),
+            Ok(WorkUpdate {
+                homework: vec![with_file(homework("h-1", None, false), "file-1", second)],
+                ..WorkUpdate::default()
+            }),
+        ],
+    );
+    let mut rng = StdRng::seed_from_u64(5);
+    let mut poller = Poller::new(source, cache, messages);
+    let link = |poller: &Poller<FakeSource>| {
+        let mut homework = poller.cache().load_homeworks().unwrap();
+        poller
+            .attachment_links()
+            .fill(homework.iter_mut().flat_map(|item| &mut item.attachments));
+        homework[0].attachments[0].url.clone()
+    };
+
+    assert!(poller.attachment_links().is_empty());
+    poller.sync(now(), &mut rng).await.unwrap();
+    assert_eq!(link(&poller).as_deref(), Some(first));
+    poller.sync(now(), &mut rng).await.unwrap();
+    assert_eq!(
+        link(&poller).as_deref(),
+        Some(first),
+        "kept across a failure"
+    );
+    poller.sync(now(), &mut rng).await.unwrap();
+    assert_eq!(
+        link(&poller).as_deref(),
+        Some(second),
+        "replaced by the next sync"
+    );
+    poller.forget_attachment_links();
+    assert_eq!(link(&poller), None);
     let _ = drain(&mut receiver).await;
 }
 

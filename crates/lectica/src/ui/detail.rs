@@ -13,10 +13,12 @@ use crate::app::App;
 use crate::i18n::{self, I18n, k};
 use crate::timeline::{self, Marks};
 use rune::{Direction, El, ScrollSpec, col, el, row, text};
-use studica_core::model::{Homework, Lesson};
+use studica_core::model::{Attachment, Homework, Lesson};
 
 pub const PANEL_W: f32 = 380.0;
 pub const CLOSE_SIZE: f32 = 32.0;
+/// Height of one attached file's row: the minimum target size of its link.
+const FILE_ROW_H: f32 = 24.0;
 
 /// The dimmed backdrop plus the panel, or nothing when no lesson is selected.
 /// `phone`: the phone layout, where the panel takes the whole width.
@@ -327,14 +329,18 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
                     .wrap(),
             );
         }
+        let mut spoken = match &due {
+            Some(due) => format!("{spoken_text}{status}. {due}"),
+            None => format!("{spoken_text}{status}"),
+        };
+        if !h.attachments.is_empty() {
+            spoken = format!("{spoken}. {}", i18n::t(tr, k::ASSIGNMENTS_A11Y_ATTACHMENTS));
+        }
         list = list.child(
             row()
                 .key(format!("detail/homework/{i}"))
                 .role("listitem")
-                .label(match &due {
-                    Some(due) => format!("{spoken_text}{status}. {due}"),
-                    None => format!("{spoken_text}{status}"),
-                })
+                .label(spoken)
                 .w_full()
                 .gap(space::S2)
                 .child(el().a11y_hidden().child(glyph(g, 15.0, g_ink)))
@@ -344,11 +350,74 @@ fn homework_list(s: &App, t: &Theme, items: &[&Homework]) -> El {
                         .min_w(0.0)
                         .gap(2.0)
                         .child(body)
-                        .child(meta.a11y_hidden()),
+                        .child(meta.a11y_hidden())
+                        .children(
+                            (!h.attachments.is_empty())
+                                .then(|| attachment_list(tr, t, &h.attachments)),
+                        ),
                 ),
         );
     }
     list
+}
+
+/// The files attached to one homework entry. A file whose address is known is a link (the
+/// whole row, so it is a big enough target) that opens it in the browser; files whose address is
+/// not known yet (the cache keeps none, so until the first work sync after a start) are listed
+/// as plain text, with a note saying when they open.
+fn attachment_list(tr: &I18n, t: &Theme, attachments: &[Attachment]) -> El {
+    let mut files = col().w_full().pt(space::S1);
+    let mut waiting = false;
+    for attachment in attachments {
+        let name = if attachment.name.is_empty() {
+            i18n::t(tr, k::DETAIL_ATTACHMENT_UNNAMED)
+        } else {
+            attachment.name.clone()
+        };
+        let (ink, weight) = if attachment.url.is_some() {
+            (t.accent_primary, 500.0)
+        } else {
+            waiting = true;
+            (t.text_secondary, 400.0)
+        };
+        let mut file = row()
+            .w_full()
+            .min_h(FILE_ROW_H)
+            .center_y()
+            .gap(space::S2)
+            .child(el().a11y_hidden().child(glyph(Glyph::Paperclip, 14.0, ink)))
+            .child(
+                text(name.clone())
+                    .a11y_hidden()
+                    .dir(Direction::Auto)
+                    .font(ty::sm(weight))
+                    .color(ink)
+                    .wrap_anywhere()
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        file = match &attachment.url {
+            // `href` opens the address with `Tx::open_url` and never logs it.
+            Some(url) => file
+                .href(url.clone())
+                .label(name)
+                .focusable(true)
+                .radius(radius::SM)
+                .hover_fill(t.bg_elevated)
+                .press_fill(t.border_subtle),
+            None => file.label(name),
+        };
+        files = files.child(file);
+    }
+    if waiting {
+        files = files.child(
+            text(i18n::t(tr, k::DETAIL_ATTACHMENT_PENDING))
+                .font(ty::sm(400.0))
+                .color(t.text_secondary)
+                .wrap(),
+        );
+    }
+    files
 }
 
 fn section(t: &Theme, title: &str, content: El) -> El {

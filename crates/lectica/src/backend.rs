@@ -31,8 +31,8 @@ use studica_core::Notification;
 use studica_core::alerts::{Alert, AlertOptions};
 use studica_core::cache::{Cache, ChangeLogEntry, CoreError};
 use studica_core::model::{
-    AbsenceSummary, Assignment, Grade, Homework, LessonId, LessonStatus, Priority, ScheduleEvent,
-    ScheduleSnapshot, WorkUpdate,
+    AbsenceSummary, Assignment, AttachmentLinks, Grade, Homework, LessonId, LessonStatus, Priority,
+    ScheduleEvent, ScheduleSnapshot, WorkUpdate,
 };
 use studica_core::poller::{
     PauseReason, PollMessage, PollOutcome, Poller, ScheduleSource, SourceError, WindowOutcome,
@@ -479,7 +479,7 @@ where
             Some((control, session)) => (Some(control), session),
             None => (None, Session::Active),
         };
-        let initial = read_snapshot(&cache, local_now()?)?;
+        let initial = read_snapshot(&cache, &AttachmentLinks::default(), local_now()?)?;
         let (poller_messages, message_receiver) = mpsc::channel(64);
         let mut poller = Poller::new(source, cache, poller_messages);
         match startup_session {
@@ -794,6 +794,7 @@ where
                     }
                     settings::lock(&self.settings).clear_session_identity();
                     self.save_settings().await;
+                    self.poller.forget_attachment_links();
                     if let Err(error) = self.poller.cache().purge() {
                         self.emit(BackendEvent::Error(format!(
                             "cached schedule could not be cleared: {error}"
@@ -936,13 +937,16 @@ where
             )))
             .await;
         }
+        self.poller.forget_attachment_links();
         if let Err(error) = self.poller.cache().clear_work() {
             self.emit(BackendEvent::Error(format!(
                 "cached Teams data could not be cleared: {error}"
             )))
             .await;
         }
-        match local_now().and_then(|now| read_snapshot(self.poller.cache(), now)) {
+        match local_now()
+            .and_then(|now| read_snapshot(self.poller.cache(), self.poller.attachment_links(), now))
+        {
             Ok(data) => self.publish_snapshot(data).await,
             Err(error) => {
                 self.emit(BackendEvent::Error(format!(
@@ -1088,7 +1092,7 @@ where
             &outcome,
             PollOutcome::Baseline { .. } | PollOutcome::Synced { .. }
         ) {
-            match read_snapshot(self.poller.cache(), now) {
+            match read_snapshot(self.poller.cache(), self.poller.attachment_links(), now) {
                 Ok(data) => self.publish_snapshot(data).await,
                 Err(error) => {
                     self.emit(BackendEvent::Error(format!(
@@ -1349,7 +1353,13 @@ fn login_error(error: &LoginDriveError) -> LoginError {
     }
 }
 
-fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError> {
+/// Reads what the UI shows from the cache. `links` puts the attachment addresses of the latest
+/// work sync back on the cached attachments (the cache never stores them).
+fn read_snapshot(
+    cache: &Cache,
+    links: &AttachmentLinks,
+    now: DateTime,
+) -> Result<SnapshotData, CoreError> {
     // The whole fetch window (this week plus next) is loaded: the poller caches both weeks and
     // the UI shows them in full, on weekends and when paging, instead of a five-day slice that
     // goes blank outside Monday-Friday.
@@ -1372,12 +1382,20 @@ fn read_snapshot(cache: &Cache, now: DateTime) -> Result<SnapshotData, CoreError
             },
         )
         .collect();
+    let mut assignments = cache.load_assignments()?;
+    let mut homework = cache.load_homeworks()?;
+    links.fill(
+        assignments
+            .iter_mut()
+            .flat_map(|assignment| &mut assignment.attachments)
+            .chain(homework.iter_mut().flat_map(|item| &mut item.attachments)),
+    );
     Ok(SnapshotData {
         snapshot,
         changes,
         last_sync: cache.last_successful_sync()?,
-        assignments: cache.load_assignments()?,
-        homework: cache.load_homeworks()?,
+        assignments,
+        homework,
         absence: cache.load_absence()?,
         grades: cache.load_grades()?,
     })
@@ -1703,7 +1721,8 @@ mod tests {
                 exams: Vec::new(),
             })
             .unwrap();
-        let data = read_snapshot(&cache, local_now().unwrap()).unwrap();
+        let data =
+            read_snapshot(&cache, &AttachmentLinks::default(), local_now().unwrap()).unwrap();
         assert_eq!(data.snapshot.from, from);
         assert_eq!(
             data.snapshot.to, to,
@@ -2386,7 +2405,7 @@ mod tests {
                     due: from.at(12, 0, 0, 0),
                     status: AssignmentStatus::NotHandedIn,
                     grade: None,
-                    has_attachments: false,
+                    attachments: Vec::new(),
                 }],
                 homework: vec![Homework {
                     id: HomeworkId("h-1".to_owned()),
@@ -2395,6 +2414,7 @@ mod tests {
                     completed: false,
                     lesson_id: Some(LessonId("lesson-1".to_owned())),
                     due: None,
+                    attachments: Vec::new(),
                 }],
                 statistics: Some(StatisticsUpdate {
                     absence: AbsenceSummary {

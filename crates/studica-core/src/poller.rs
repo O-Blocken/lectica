@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use crate::alerts::{self, Alert, AlertOptions, Plan};
 use crate::cache::{Cache, CoreError};
 use crate::diff::{compare_events, diff};
-use crate::model::{Homework, ScheduleSnapshot, WorkUpdate};
+use crate::model::{AttachmentLinks, Homework, ScheduleSnapshot, WorkUpdate};
 use crate::notify::{Notification, coalesce};
 
 /// How much change history the weekly preview reads.
@@ -214,6 +214,8 @@ pub struct Poller<S> {
     work_paused: bool,
     microsoft_expired_emitted: bool,
     alert_options: AlertOptions,
+    /// Attachment addresses from the latest successful work sync (memory only).
+    attachment_links: AttachmentLinks,
 }
 
 impl<S: ScheduleSource> Poller<S> {
@@ -228,6 +230,7 @@ impl<S: ScheduleSource> Poller<S> {
             work_paused: false,
             microsoft_expired_emitted: false,
             alert_options: AlertOptions::default(),
+            attachment_links: AttachmentLinks::default(),
         }
     }
 
@@ -240,6 +243,17 @@ impl<S: ScheduleSource> Poller<S> {
     /// ones that passed meanwhile.
     pub fn set_alert_options(&mut self, options: AlertOptions) {
         self.alert_options = options;
+    }
+
+    /// Attachment addresses from the latest successful work sync, for
+    /// [`AttachmentLinks::fill`] on attachments loaded from the cache.
+    pub fn attachment_links(&self) -> &AttachmentLinks {
+        &self.attachment_links
+    }
+
+    /// Drops the attachment addresses, for when the cached work data is cleared.
+    pub fn forget_attachment_links(&mut self) {
+        self.attachment_links = AttachmentLinks::default();
     }
 
     pub fn cache(&self) -> &Cache {
@@ -355,6 +369,7 @@ impl<S: ScheduleSource> Poller<S> {
         }
         if let Some(work) = &work {
             self.cache.save_work(work)?;
+            self.attachment_links = AttachmentLinks::from_work(work);
         }
         self.cache.append_events(&events, now)?;
         self.cache.set_last_successful_sync(now)?;
@@ -839,7 +854,7 @@ mod tests {
                     due: datetime(2027, 3, 29, 12, 0, 0, 0),
                     status: AssignmentStatus::NotHandedIn,
                     grade: None,
-                    has_attachments: false,
+                    attachments: Vec::new(),
                 }],
                 ..WorkUpdate::default()
             })

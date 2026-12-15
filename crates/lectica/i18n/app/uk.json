@@ -93,6 +93,8 @@
   "detail.homework_attached": "Є домашнє завдання",
   "detail.homework_pending": "Щоб його прочитати, підключіть шкільний обліковий запис Microsoft у розділі «Завдання».",
   "detail.no_homework": "Домашнього завдання немає.",
+  "detail.attachment_unnamed": "Файл без назви",
+  "detail.attachment_pending": "Файли можна буде відкрити після наступної синхронізації.",
   "detail.history": "Історія змін",
   "detail.no_history": "Для цього уроку змін не виявлено.",
   "changes.feed_label": "Зміни в розкладі, спочатку нові",

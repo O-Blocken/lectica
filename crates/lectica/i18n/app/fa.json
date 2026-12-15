@@ -89,6 +89,8 @@
   "detail.homework_attached": "تکلیف پیوست شده",
   "detail.homework_pending": "برای خواندن آن، حساب Microsoft مدرسه‌تان را در بخش تکالیف وصل کنید.",
   "detail.no_homework": "تکلیفی پیوست نشده است.",
+  "detail.attachment_unnamed": "فایل بی‌نام",
+  "detail.attachment_pending": "فایل‌ها پس از همگام‌سازی بعدی باز می‌شوند.",
   "detail.history": "تاریخچهٔ تغییرات",
   "detail.no_history": "برای این درس تغییری پیدا نشده است.",
   "changes.feed_label": "تغییرات برنامه، جدیدترین در ابتدا",

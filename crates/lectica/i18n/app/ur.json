@@ -89,6 +89,8 @@
   "detail.homework_attached": "ہوم ورک موجود ہے",
   "detail.homework_pending": "اسے پڑھنے کے لیے اسائنمنٹس میں اپنا اسکول کا Microsoft اکاؤنٹ جوڑیں۔",
   "detail.no_homework": "کوئی ہوم ورک نہیں۔",
+  "detail.attachment_unnamed": "بے نام فائل",
+  "detail.attachment_pending": "فائلیں اگلے سنک کے بعد کھلیں گی۔",
   "detail.history": "تبدیلیوں کی تاریخ",
   "detail.no_history": "اس کلاس میں کوئی تبدیلی نہیں ملی۔",
   "changes.feed_label": "ٹائم ٹیبل کی تبدیلیاں، نئی پہلے",

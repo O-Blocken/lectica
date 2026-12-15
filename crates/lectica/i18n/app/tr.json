@@ -89,6 +89,8 @@
   "detail.homework_attached": "Ekli ev ödevi",
   "detail.homework_pending": "Okumak için Ödevler bölümünden okulunun Microsoft hesabını bağla.",
   "detail.no_homework": "Ekli ev ödevi yok.",
+  "detail.attachment_unnamed": "Adsız dosya",
+  "detail.attachment_pending": "Dosyalar bir sonraki eşitlemeden sonra açılabilir.",
   "detail.history": "Değişiklik geçmişi",
   "detail.no_history": "Bu derste değişiklik algılanmadı.",
   "changes.feed_label": "Program değişiklikleri, en yenisi önce",

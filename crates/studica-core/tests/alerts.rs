@@ -37,7 +37,7 @@ fn assignment(id: &str, due: &str, status: AssignmentStatus) -> Assignment {
         due: datetime(due),
         status,
         grade: None,
-        has_attachments: false,
+        attachments: Vec::new(),
     }
 }
 
@@ -49,6 +49,7 @@ fn homework(id: &str, due: Option<&str>, completed: bool) -> Homework {
         completed,
         lesson_id: None,
         due: due.map(datetime),
+        attachments: Vec::new(),
     }
 }
 

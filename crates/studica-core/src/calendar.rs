@@ -572,7 +572,7 @@ mod tests {
             due: from.at(0, 0, 0, 0),
             status: AssignmentStatus::NotHandedIn,
             grade: None,
-            has_attachments: false,
+            attachments: Vec::new(),
         };
         let mut reading = Homework {
             id: HomeworkId(task.id.0.clone()),
@@ -581,6 +581,7 @@ mod tests {
             lesson_id: Some(LessonId("private-lesson".into())),
             due: Some(to.at(23, 59, 0, 0)),
             completed: false,
+            attachments: Vec::new(),
         };
         let export = |a: &Assignment, h: &Homework| {
             deadlines_to_ical(
@@ -630,7 +631,7 @@ mod tests {
             due: day.at(12, 0, 0, 0),
             status: AssignmentStatus::NotHandedIn,
             grade: None,
-            has_attachments: false,
+            attachments: Vec::new(),
         };
         let output = deadlines_to_ical(
             &[task],

@@ -82,6 +82,8 @@
   "detail.homework_attached": "Atuagassanik ilalik",
   "detail.homework_pending": "Atuarniarlugit Suliassat ataanni atuarfiup Microsoft-kontua attaveqalersiguk.",
   "detail.no_homework": "Atuagassanik ilaqanngilaq.",
+  "detail.attachment_unnamed": "Fili ateqanngitsoq",
+  "detail.attachment_pending": "Filit nutarterinerup tulliuttup kingorna ammarneqarsinnaapput.",
   "detail.history": "Allannguutit allattorsimaffiat",
   "detail.no_history": "Atuartitsinermut matumunnga allannguutinik nalunaarsuisoqanngilaq.",
   "changes.feed_label": "Skemami allannguutit, nutaanerit siulliullutik",

@@ -84,6 +84,8 @@
   "detail.homework_attached": "Skúlating knýtt at",
   "detail.homework_pending": "Sambind Microsoft-kontuna hjá skúlanum undir Uppgávur fyri at lesa tey.",
   "detail.no_homework": "Eingi skúlating knýtt at.",
+  "detail.attachment_unnamed": "Fíla uttan navn",
+  "detail.attachment_pending": "Fílurnar kunnu latast upp eftir næstu samstilling.",
   "detail.history": "Broytingarsøga",
   "detail.no_history": "Eingjar broytingar skrásettar fyri hendan tíman.",
   "changes.feed_label": "Tímatalvubroytingar, nýggjastu fyrst",

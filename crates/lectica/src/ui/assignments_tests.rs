@@ -857,3 +857,76 @@ fn a_web_address_in_homework_is_a_link_in_the_list_and_the_lesson() {
         ["https://example.com/lorem"]
     );
 }
+
+/// Every `link` node under `node` (depth first): its name.
+fn link_names(node: &serde_json::Value) -> Vec<String> {
+    let mut found = Vec::new();
+    if node["role"] == "link" {
+        found.extend(node["name"].as_str().map(str::to_owned));
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        found.extend(link_names(child));
+    }
+    found
+}
+
+#[test]
+fn homework_attachments_are_links_in_the_lesson_and_marked_in_the_list() {
+    let mut rt = runtime_for(scenes::homework);
+    let t = rt.accessibility_json();
+    // The list marks homework with files like hand-ins.
+    assert!(
+        name(node(&t, "homework/demo-h-3"))
+            .ends_with("Has attachments. Press Enter to open the lesson")
+    );
+    assert!(!name(node(&t, "homework/demo-h-2")).contains("Has attachments"));
+
+    // The lesson's slide-over lists each file as a link named by the file, and each link is a
+    // full-size target.
+    rt.update(|s, _| s.select(demo::lesson_id(2, 2)));
+    settle(&mut rt);
+    let t = rt.accessibility_json();
+    let item = node(&t, "detail/homework/0");
+    assert!(name(item).ends_with("Has attachments"));
+    assert_eq!(
+        link_names(item),
+        ["Forsøgsvejledning – pendul.pdf", "Måleskema.xlsx"]
+    );
+    let links: Vec<ElementInfo> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting && e.role == "link" && e.focusable)
+        .filter(|e| {
+            e.label
+                .as_deref()
+                .is_some_and(|l| l.ends_with(".pdf") || l.ends_with(".xlsx"))
+        })
+        .collect();
+    assert_eq!(links.len(), 2);
+    assert!(links.iter().all(|e| e.rect[3] >= 24.0));
+    let shown = |rt: &Runtime<App>, wanted: &str| {
+        rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref().is_some_and(|t| t.contains(wanted)))
+    };
+    assert!(!shown(&rt, "Files open after the next sync."));
+
+    // Loaded from the cache before a sync, the files show without links, with a note; a file
+    // without a name gets a placeholder.
+    rt.update(|s, _| {
+        for h in &mut s.homework {
+            for file in &mut h.attachments {
+                file.url = None;
+            }
+            if h.id.0 == "demo-h-3" {
+                h.attachments[1].name.clear();
+            }
+        }
+    });
+    settle(&mut rt);
+    let t = rt.accessibility_json();
+    assert!(link_names(node(&t, "detail/homework/0")).is_empty());
+    assert!(shown(&rt, "Forsøgsvejledning – pendul.pdf"));
+    assert!(shown(&rt, "Unnamed file"));
+    assert!(shown(&rt, "Files open after the next sync."));
+}

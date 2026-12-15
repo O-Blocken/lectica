@@ -1148,7 +1148,7 @@ mod tests {
             due: datetime(2026, 12, day, 12, 0, 0, 0),
             status,
             grade: None,
-            has_attachments: false,
+            attachments: Vec::new(),
         };
         let list = vec![
             hand_in("late", 14, AssignmentStatus::NotHandedIn),

@@ -89,6 +89,8 @@
   "detail.homework_attached": "Shaqo guri ayaa ku lifaaqan",
   "detail.homework_pending": "Ku xidh akoonkaaga Microsoft ee dugsiga qaybta Hawlaha si aad u akhrido.",
   "detail.no_homework": "Shaqo guri ma laha.",
+  "detail.attachment_unnamed": "Fayl aan magac lahayn",
+  "detail.attachment_pending": "Faylasha waa la furi karaa cusboonaysiinta xigta kadib.",
   "detail.history": "Taariikhda isbeddellada",
   "detail.no_history": "Casharkan wax isbeddel ah laguma helin.",
   "changes.feed_label": "Isbeddellada jadwalka, kuwa ugu cusub marka hore",

@@ -297,7 +297,15 @@ pub struct Assignment {
     pub status: AssignmentStatus,
     /// The posted grade, when the assignment is graded.
     pub grade: Option<i64>,
-    pub has_attachments: bool,
+    /// Files the teacher attached to the assignment.
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
+}
+
+impl Assignment {
+    pub fn has_attachments(&self) -> bool {
+        !self.attachments.is_empty()
+    }
 }
 
 /// Stable identifier for a homework entry (Teams `id`, or a derived fallback).
@@ -318,6 +326,83 @@ pub struct Homework {
     pub lesson_id: Option<LessonId>,
     /// Danish wall-clock due moment (Teams `lessonDue`), when given.
     pub due: Option<DateTime>,
+    /// Files the teacher attached to the homework.
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file attached to homework or an assignment.
+///
+/// The cache keeps the id and the file name; `url` is never written to disk or logged (see
+/// [`AttachmentLinks`]), so attachments loaded from the cache have none until a work sync
+/// supplies it again.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attachment {
+    /// Teams attachment id, or `"<item id>#<index>"` when the wire carries none. Unique within
+    /// one work sync.
+    pub id: String,
+    /// File name as the teacher uploaded it (may be empty).
+    pub name: String,
+    /// The `https://` address that opens the file, held in memory only.
+    #[serde(skip)]
+    pub url: Option<String>,
+}
+
+impl std::fmt::Debug for Attachment {
+    // File names can carry personal names and the address can carry access tokens.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Attachment")
+            .field("id", &self.id)
+            .field("url", &self.url.as_ref().map(|_| "<redacted>"))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Attachment addresses from the latest work sync, by attachment id.
+///
+/// They live only in memory: the cache stores attachments without them, and
+/// [`AttachmentLinks::fill`] puts them back on what is loaded from it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct AttachmentLinks(std::collections::HashMap<String, String>);
+
+impl AttachmentLinks {
+    /// The addresses carried by one work sync.
+    pub fn from_work(work: &WorkUpdate) -> Self {
+        let attachments = work
+            .assignments
+            .iter()
+            .flat_map(|assignment| &assignment.attachments)
+            .chain(
+                work.homework
+                    .iter()
+                    .flat_map(|homework| &homework.attachments),
+            );
+        Self(
+            attachments
+                .filter_map(|attachment| Some((attachment.id.clone(), attachment.url.clone()?)))
+                .collect(),
+        )
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Puts the known addresses back on attachments loaded from the cache.
+    pub fn fill<'a>(&self, attachments: impl IntoIterator<Item = &'a mut Attachment>) {
+        for attachment in attachments {
+            if attachment.url.is_none() {
+                attachment.url = self.0.get(&attachment.id).cloned();
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for AttachmentLinks {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "AttachmentLinks({} redacted)", self.0.len())
+    }
 }
 
 /// Everything fetched by one work sync (assignments + homework + statistics), in domain form.

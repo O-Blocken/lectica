@@ -97,6 +97,8 @@
   "detail.homework_attached": "يوجد واجب منزلي",
   "detail.homework_pending": "اربط حساب Microsoft المدرسي في قسم الواجبات لقراءته.",
   "detail.no_homework": "لا يوجد واجب منزلي.",
+  "detail.attachment_unnamed": "ملف بلا اسم",
+  "detail.attachment_pending": "يمكن فتح الملفات بعد المزامنة التالية.",
   "detail.history": "سجل التغييرات",
   "detail.no_history": "لم تُرصد أي تغييرات لهذا الدرس.",
   "changes.feed_label": "تغييرات الجدول، الأحدث أولًا",

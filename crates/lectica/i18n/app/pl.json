@@ -93,6 +93,8 @@
   "detail.homework_attached": "Jest praca domowa",
   "detail.homework_pending": "Połącz szkolne konto Microsoft w zakładce Zadania, aby ją przeczytać.",
   "detail.no_homework": "Brak pracy domowej.",
+  "detail.attachment_unnamed": "Plik bez nazwy",
+  "detail.attachment_pending": "Pliki będzie można otworzyć po następnej synchronizacji.",
   "detail.history": "Historia zmian",
   "detail.no_history": "Nie wykryto zmian w tej lekcji.",
   "changes.feed_label": "Zmiany w planie, od najnowszych",

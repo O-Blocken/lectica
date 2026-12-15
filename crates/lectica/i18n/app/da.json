@@ -89,6 +89,8 @@
   "detail.homework_attached": "Lektier tilknyttet",
   "detail.homework_pending": "Forbind skolens Microsoft-konto under Opgaver for at læse dem.",
   "detail.no_homework": "Ingen lektier tilknyttet.",
+  "detail.attachment_unnamed": "Unavngiven fil",
+  "detail.attachment_pending": "Filerne kan åbnes efter næste synkronisering.",
   "detail.history": "Ændringshistorik",
   "detail.no_history": "Ingen ændringer registreret for denne lektion.",
   "changes.feed_label": "Skemaændringer, nyeste først",

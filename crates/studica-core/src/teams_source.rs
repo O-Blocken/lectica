@@ -33,6 +33,7 @@ use studica_api::models::teams::assignments::StudentAssignmentsBody;
 use studica_api::models::teams::classes::{
     STUDILY_SCHEDULE_ENTITY_ID, StudentOperationBody, StudentOperationResponse, TeamsClass,
 };
+use studica_api::models::teams::common::TeamsAttachment;
 use studica_api::models::teams::homework::{
     CalendarsClass, CalendarsRequest, ClassWithHomeworks, HomeWork, MemberInfo,
     REQUEST_TYPE_LESSONS_BY_PAGING,
@@ -40,8 +41,8 @@ use studica_api::models::teams::homework::{
 use studica_api::teams::{TeamsClient, TeamsError};
 
 use crate::model::{
-    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Grade, GradeKind, Homework,
-    HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, SubjectLevel, WorkUpdate,
+    AbsenceSummary, Assignment, AssignmentId, AssignmentStatus, Attachment, Grade, GradeKind,
+    Homework, HomeworkId, LessonId, StatisticsUpdate, SubjectAbsence, SubjectLevel, WorkUpdate,
 };
 use crate::poller::SourceError;
 
@@ -351,7 +352,6 @@ fn map_homeworks(class: &ClassWithHomeworks, out: &mut Vec<Homework>) {
         }
         let id = homework_id(entry, &class.id, index);
         out.push(Homework {
-            id: HomeworkId(id),
             class_name: class.display_name.clone(),
             text: crate::html::to_plain_text(&entry.description),
             completed: entry.is_completed_homework,
@@ -361,8 +361,40 @@ fn map_homeworks(class: &ClassWithHomeworks, out: &mut Vec<Homework>) {
                 .filter(|value| !value.is_empty())
                 .map(|value| LessonId(value.to_owned())),
             due: entry.lesson_due.as_deref().and_then(parse_civil),
+            attachments: map_attachments(&entry.attachments, &id),
+            id: HomeworkId(id),
         });
     }
+}
+
+/// Maps wire attachments to domain ones. Only `https://` addresses are kept, so nothing else is
+/// ever handed to the browser; an attachment without an id gets `"<item id>#<index>"`.
+fn map_attachments(attachments: &[TeamsAttachment], item_id: &str) -> Vec<Attachment> {
+    attachments
+        .iter()
+        .enumerate()
+        .map(|(index, attachment)| Attachment {
+            id: if attachment.id.is_empty() {
+                format!("{item_id}#{index}")
+            } else {
+                attachment.id.clone()
+            },
+            name: attachment.file_name.trim().to_owned(),
+            url: attachment
+                .url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| is_https(url))
+                .map(str::to_owned),
+        })
+        .collect()
+}
+
+fn is_https(url: &str) -> bool {
+    url.get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+        && url.len() > 8
+        && !url.chars().any(char::is_whitespace)
 }
 
 fn homework_id(entry: &HomeWork, class_id: &str, index: usize) -> String {
@@ -393,7 +425,7 @@ fn map_assignment(
         due,
         status,
         grade,
-        has_attachments: !assignment.attachments.is_empty(),
+        attachments: map_attachments(&assignment.attachments, &assignment.id),
     })
 }
 

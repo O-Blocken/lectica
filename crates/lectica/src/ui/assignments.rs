@@ -4,7 +4,7 @@
 //! actual due date inside each group. Homework whose lesson has passed is Earlier, not Overdue:
 //! it was reading for that lesson, and few students tick it off, so it would otherwise pile up
 //! as red alarms all year. Each row says the class, the title, the due date (absolute and
-//! relative, localized), the status and whether the hand-in has attachments. A switch hides
+//! relative, localized), the status and whether the item has attachments. A switch hides
 //! finished work.
 //!
 //! The list is one roving group: a single Tab stop, arrows move between rows. A homework entry
@@ -155,6 +155,13 @@ impl Work<'_> {
         match self {
             Work::HandIn(a) => &a.title,
             Work::Homework(h) => &h.text,
+        }
+    }
+
+    fn has_attachments(&self) -> bool {
+        match self {
+            Work::HandIn(a) => a.has_attachments(),
+            Work::Homework(h) => !h.attachments.is_empty(),
         }
     }
 
@@ -726,7 +733,7 @@ fn work_row(s: &App, t: &Theme, m: &Metrics, work: Work<'_>, group: Group, first
         Work::Homework(_) => (k::ASSIGNMENTS_KIND_HOMEWORK, Glyph::Book, t.homework),
     };
     let kind = i18n::t(tr, kind_key);
-    let attachments = matches!(work, Work::HandIn(a) if a.has_attachments);
+    let attachments = work.has_attachments();
     let due_text = due_line(tr, s.now, work.due());
     let linked = work
         .lesson()
@@ -1066,7 +1073,7 @@ mod tests {
             due,
             status,
             grade: None,
-            has_attachments: false,
+            attachments: Vec::new(),
         }
     }
 
@@ -1078,6 +1085,7 @@ mod tests {
             completed,
             lesson_id: None,
             due,
+            attachments: Vec::new(),
         }
     }
 
