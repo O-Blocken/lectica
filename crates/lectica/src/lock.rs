@@ -190,6 +190,7 @@ impl App {
 
 /// `rune::App::on_focus` hook.
 pub fn on_focus(app: &mut App, focused: bool, tx: &mut Tx) {
+    crate::focus::set_in_front(focused);
     app.lock_focus(focused, tx);
 }
 

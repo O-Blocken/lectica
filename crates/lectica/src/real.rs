@@ -1074,6 +1074,15 @@ where
         }
     }
     emit_login(&events, &wake, BackendEvent::LoginApproved { attempt }).await;
+    // On a phone the approval usually arrives while the MitID app is in front, and Android
+    // restricts the network of an app behind it: the requests below then failed or stalled and
+    // lost an approved sign-in. MitID keeps the approval, so they wait until Lectica is back in
+    // front. The login's overall deadline still bounds the wait.
+    #[cfg(target_os = "android")]
+    if !crate::focus::in_front() {
+        tracing::info!("MitID approved behind another app; finishing once Lectica is in front");
+        crate::focus::wait_until_in_front().await;
+    }
     let response = login.finish().await?;
     if !constant_time_eq(response.state(), authorize.state()) {
         tracing::warn!("oauth callback state mismatch; authorization code rejected locally");

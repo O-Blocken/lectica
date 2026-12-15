@@ -16,6 +16,7 @@ mod android_widget_cache;
 mod app;
 mod backend;
 mod demo;
+mod focus;
 mod i18n;
 mod links;
 mod lock;
