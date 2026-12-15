@@ -114,6 +114,7 @@
   "assignments.due_today": "Bugün teslim",
   "assignments.this_week": "Bu hafta",
   "assignments.upcoming": "Yaklaşan",
+  "assignments.earlier": "Önceki",
   "assignments.done": "Tamamlandı",
   "assignments.list_label": "Teslimler, teslim tarihine göre sıralı",
   "assignments.hide_done": "Bitenleri gizle",

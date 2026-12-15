@@ -118,6 +118,7 @@
   "assignments.due_today": "Здати сьогодні",
   "assignments.this_week": "Цього тижня",
   "assignments.upcoming": "Незабаром",
+  "assignments.earlier": "Попередні",
   "assignments.done": "Виконано",
   "assignments.list_label": "Завдання за терміном здачі",
   "assignments.hide_done": "Сховати виконані",

@@ -122,6 +122,7 @@
   "assignments.due_today": "مستحقة اليوم",
   "assignments.this_week": "هذا الأسبوع",
   "assignments.upcoming": "قادمة",
+  "assignments.earlier": "سابقة",
   "assignments.done": "منجزة",
   "assignments.list_label": "الواجبات، مرتبة حسب موعد التسليم",
   "assignments.hide_done": "إخفاء المنجز",

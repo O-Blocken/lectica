@@ -114,6 +114,7 @@
   "assignments.due_today": "مهلت امروز",
   "assignments.this_week": "این هفته",
   "assignments.upcoming": "پیش رو",
+  "assignments.earlier": "گذشته",
   "assignments.done": "انجام‌شده",
   "assignments.list_label": "تکالیف تحویلی، به ترتیب مهلت تحویل",
   "assignments.hide_done": "پنهان کردن انجام‌شده‌ها",
