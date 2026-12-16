@@ -304,7 +304,7 @@ expected and should be mentioned in the release notes. To sign later (owner call
 ## Nightly builds
 
 `.github/workflows/nightly.yml` runs on every push to the `nightly` branch (and from the
-Actions tab, *Run workflow*). It builds everything an x86_64 Linux machine can produce
+Actions tab, *Run workflow*). It builds Linux, Windows, Android and macOS artifacts
 and publishes it as a GitHub pre-release tagged `nightly-YYYYMMDD-<short sha>`, with
 `SHA256SUMS.txt`; it keeps the newest 14 nightly pre-releases and deletes older ones with
 their tags. A newer push cancels a build in progress.
@@ -314,15 +314,14 @@ their tags. A newer push cancels a build in progress.
 | `linux-x86_64`, `linux-aarch64` | `lectica-<version>-linux-<arch>.AppImage` | `packaging/linux/package.py` in an `ubuntu:24.04` container (glibc 2.39 floor); aarch64 is cross-compiled with Ubuntu's `gcc-aarch64-linux-gnu`. appimagetool 1.9.1 and type2-runtime 20251108 are downloaded and checked against pinned SHA-256 hashes |
 | `windows-x86_64` | `-setup.exe`, `-portable.zip` | `cargo build --target x86_64-pc-windows-gnu` and `packaging/windows/package.py` inside `nix develop .#windows` (MinGW-w64, NSIS) |
 | `android-arm64-v8a`, `android-x86_64` | `lectica-<version>-android-<abi>.apk` | `scripts/android.sh` inside `nix develop .#android` |
-
-macOS is not built: it needs Apple hardware.
+| `macos-universal` | `lectica-macos-universal.tar.gz` | An unsigned executable for Intel and Apple silicon, combined and verified with `lipo` on a disposable `ci-lectica-macos-x64` VM |
 
 If a target fails, the others are still published and the release notes name the
 missing ones. Nightlies are unsigned on Windows and untested; they are not releases.
 
 ### Runner
 
-The jobs run on self-hosted disposable single-job KVM VMs labelled `self-hosted`,
+The remaining jobs run on self-hosted disposable single-job KVM VMs labelled `self-hosted`,
 `Linux`, `X64` and `ci-lectica-x64`. Three runners share the label, so three build jobs
 run at once and the rest queue. Each job boots a fresh VM (4 vCPUs, 8 GiB) with Docker
 and Nix, so nothing (Cargo, Nix store, Android SDK) is cached between jobs, and every job
