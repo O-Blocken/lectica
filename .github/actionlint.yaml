@@ -2,3 +2,4 @@
 self-hosted-runner:
   labels:
     - ci-lectica-x64
+    - ci-lectica-macos-x64

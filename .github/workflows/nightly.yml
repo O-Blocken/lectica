@@ -1,10 +1,4 @@
-# Nightly builds: every push to `nightly` builds every target the self-hosted Linux runner
-# can produce and publishes them as one GitHub pre-release (`nightly-YYYYMMDD-<sha>`).
-#
-# Runs on the repository's disposable self-hosted runner pool (label `ci-lectica-x64`):
-# each job gets a fresh x86_64 Linux VM with Docker and Nix that is thrown away afterwards,
-# so nothing is cached between jobs. Only pushes trigger it (no pull requests), so it never
-# runs code from forks. See docs/RELEASING.md, "Nightly builds".
+# Disposable Linux and macOS runners build the nightly pre-release.
 name: nightly
 
 on:
@@ -191,11 +185,75 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+  macos:
+    name: macos-universal
+    runs-on: [self-hosted, macOS, X64, ci-lectica-macos-x64]
+    timeout-minutes: 110
+    steps:
+      - name: Show the machine
+        run: |
+          sw_vers
+          uname -a
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          xcrun --show-sdk-path
+          clang --version
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Reads rust-toolchain.toml.
+          rustup toolchain install
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      # Both architectures, combined with lipo into an ad-hoc-signed Lectica.app, zipped.
+      - name: Build and package
+        run: packaging/macos/package.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-universal
+          path: dist/*-macos-universal.zip
+          if-no-files-found: error
+
+  ios:
+    name: ios-arm64
+    # The same single macOS VM pool, so this runs after (or before) the macOS job.
+    runs-on: [self-hosted, macOS, X64, ci-lectica-macos-x64]
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Reads rust-toolchain.toml.
+          rustup toolchain install
+          rustup target add aarch64-apple-ios
+
+      # Cross-compiled for arm64 iPhones and iPads with the iOS SDK, bundled by Rune's
+      # scripts/ios-app into an unsigned .ipa.
+      - name: Build and package
+        run: packaging/ios/package.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-arm64
+          path: dist/*-ios-unsigned.ipa
+          if-no-files-found: error
+
   release:
-    needs: [linux, windows, android]
+    needs: [linux, windows, android, macos, ios]
     # Publish whatever built: one broken target should not hold back the others. The
     # release notes name the targets that failed.
-    if: ${{ !cancelled() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success') }}
+    if: ${{ !cancelled() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.android.result == 'success' || needs.macos.result == 'success' || needs.ios.result == 'success') }}
     runs-on: [self-hosted, Linux, X64, ci-lectica-x64]
     timeout-minutes: 20
     permissions:
@@ -210,21 +268,32 @@ jobs:
       - name: Put nix on PATH
         run: echo /run/current-system/sw/bin >> "$GITHUB_PATH"
 
+      # Only the AltStore source generator; the artifacts below are the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          sparse-checkout: scripts/altstore.py
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
 
       - name: Publish the pre-release
+        id: publish
         env:
           LINUX_RESULT: ${{ needs.linux.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
           ANDROID_RESULT: ${{ needs.android.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
         run: |
           nix shell nixpkgs#gh -c bash -euo pipefail -c '
             short=${GITHUB_SHA:0:7}
             day=$(date -u +%Y-%m-%d)
             tag="nightly-$(date -u +%Y%m%d)-$short"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
             cd dist
             sha256sum ./* | sed "s| \./| |" > SHA256SUMS.txt
             {
@@ -233,10 +302,20 @@ jobs:
               echo "Unsigned and untested: expect bugs. Windows SmartScreen warns on first run"
               echo "(More info, then Run anyway). The Linux AppImages need glibc 2.39 or newer"
               echo "(Ubuntu 24.04 or later)."
+              echo
+              echo "macOS: the app is not notarized, so macOS says it is damaged or from an"
+              echo "unidentified developer. Unzip it, move Lectica.app to Applications, then run"
+              echo "\`xattr -dr com.apple.quarantine /Applications/Lectica.app\` once."
+              echo
+              echo "iOS: the .ipa is unsigned and has never run on a device. It installs only"
+              echo "through a sideloading tool (AltStore, SideStore, Sideloadly) that signs it"
+              echo "with your own Apple ID."
               failed=""
               [ "$LINUX_RESULT" = success ] || failed="$failed Linux"
               [ "$WINDOWS_RESULT" = success ] || failed="$failed Windows"
+              [ "$MACOS_RESULT" = success ] || failed="$failed macOS"
               [ "$ANDROID_RESULT" = success ] || failed="$failed Android"
+              [ "$IOS_RESULT" = success ] || failed="$failed iOS"
               if [ -n "$failed" ]; then
                 echo
                 echo "**Missing from this build (it failed):**$failed. See the workflow run:"
@@ -255,4 +334,26 @@ jobs:
               | while read -r old; do
                   gh release delete "$old" --cleanup-tag --yes
                 done
+          '
+
+      # The AltStore/SideStore source at
+      # https://raw.githubusercontent.com/O-Blocken/lectica/altstore/altstore.json lists this
+      # nightly's .ipa. Only when iOS built, so a failed iOS build keeps the last good one.
+      - name: Update the AltStore source
+        if: ${{ success() && needs.ios.result == 'success' }}
+        env:
+          TAG: ${{ steps.publish.outputs.tag }}
+        run: |
+          # shellcheck disable=SC2016 # expanded by the inner bash, inside nix shell
+          nix shell nixpkgs#gh nixpkgs#python3 -c bash -euo pipefail -c '
+            ipa=$(ls dist/*-ios-unsigned.ipa)
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ipa")"
+            python3 -I src/scripts/altstore.py --ipa "$ipa" --download-url "$url" \
+              --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --out "$RUNNER_TEMP/altstore.json"
+            args=(-X PUT "repos/$GH_REPO/contents/altstore.json" -f branch=altstore
+              -f "message=altstore: $TAG"
+              -f "content=$(base64 -w0 "$RUNNER_TEMP/altstore.json")")
+            sha=$(gh api "repos/$GH_REPO/contents/altstore.json?ref=altstore" --jq .sha || true)
+            [ -z "$sha" ] || args+=(-f "sha=$sha")
+            gh api "${args[@]}" --jq .commit.html_url
           '

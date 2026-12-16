@@ -304,8 +304,8 @@ expected and should be mentioned in the release notes. To sign later (owner call
 ## Nightly builds
 
 `.github/workflows/nightly.yml` runs on every push to the `nightly` branch (and from the
-Actions tab, *Run workflow*). It builds everything an x86_64 Linux machine can produce
-and publishes it as a GitHub pre-release tagged `nightly-YYYYMMDD-<short sha>`, with
+Actions tab, *Run workflow*). It builds Linux, Windows, Android, macOS and iOS artifacts
+and publishes them as a GitHub pre-release tagged `nightly-YYYYMMDD-<short sha>`, with
 `SHA256SUMS.txt`; it keeps the newest 14 nightly pre-releases and deletes older ones with
 their tags. A newer push cancels a build in progress.
 
@@ -314,15 +314,30 @@ their tags. A newer push cancels a build in progress.
 | `linux-x86_64`, `linux-aarch64` | `lectica-<version>-linux-<arch>.AppImage` | `packaging/linux/package.py` in an `ubuntu:24.04` container (glibc 2.39 floor); aarch64 is cross-compiled with Ubuntu's `gcc-aarch64-linux-gnu`. appimagetool 1.9.1 and type2-runtime 20251108 are downloaded and checked against pinned SHA-256 hashes |
 | `windows-x86_64` | `-setup.exe`, `-portable.zip` | `cargo build --target x86_64-pc-windows-gnu` and `packaging/windows/package.py` inside `nix develop .#windows` (MinGW-w64, NSIS) |
 | `android-arm64-v8a`, `android-x86_64` | `lectica-<version>-android-<abi>.apk` | `scripts/android.sh` inside `nix develop .#android` |
-
-macOS is not built: it needs Apple hardware.
+| `macos-universal` | `lectica-<version>-macos-universal.zip` | `packaging/macos/package.sh` on a disposable `ci-lectica-macos-x64` VM: both architectures combined with `lipo` into `Lectica.app` (Info.plist, `.icns` from the PNG icons), signed ad hoc, zipped with `ditto` |
+| `ios-arm64` | `lectica-<version>-ios-unsigned.ipa` | `packaging/ios/package.sh` on the same macOS pool: the `lectica` binary for `aarch64-apple-ios` (iOS 15+), bundled by the pinned Rune's `scripts/ios-app` with `--no-sign`. `CFBundleVersion` is the workflow run number |
 
 If a target fails, the others are still published and the release notes name the
 missing ones. Nightlies are unsigned on Windows and untested; they are not releases.
 
+The macOS app is signed ad hoc and not notarized: macOS reports a downloaded copy as
+damaged until its quarantine attribute is removed
+(`xattr -dr com.apple.quarantine /Applications/Lectica.app`). The iOS `.ipa` is unsigned and
+has never run on a device; nothing iOS-specific has been tested beyond compiling and linking.
+
+### AltStore source
+
+When the iOS job succeeds, the release job rewrites `altstore.json` on the orphan `altstore`
+branch with `scripts/altstore.py`, through the contents API. AltStore and SideStore users add
+`https://raw.githubusercontent.com/O-Blocken/lectica/altstore/altstore.json` as a source; they
+re-sign the `.ipa` with their own Apple ID on install. The source lists only the newest
+nightly, because older nightly releases and their `.ipa` are deleted. Its version, build
+number, bundle ID and minimum iOS are read from the `.ipa`'s `Info.plist`, since AltStore
+rejects an `.ipa` that disagrees with its source.
+
 ### Runner
 
-The jobs run on self-hosted disposable single-job KVM VMs labelled `self-hosted`,
+The remaining jobs run on self-hosted disposable single-job KVM VMs labelled `self-hosted`,
 `Linux`, `X64` and `ci-lectica-x64`. Three runners share the label, so three build jobs
 run at once and the rest queue. Each job boots a fresh VM (4 vCPUs, 8 GiB) with Docker
 and Nix, so nothing (Cargo, Nix store, Android SDK) is cached between jobs, and every job
