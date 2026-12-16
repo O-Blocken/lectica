@@ -1,0 +1,33 @@
+{
+  "name": "Lectica",
+  "subtitle": "Nightly builds of Lectica",
+  "description": "Unofficial, local-first Studica client: your schedule, homework and messages, with notifications when lessons change. Nightly builds, unsigned and untested on real devices: expect bugs.",
+  "iconURL": "https://raw.githubusercontent.com/O-Blocken/lectica/main/assets/icons/lectica-512.png",
+  "website": "https://github.com/O-Blocken/lectica",
+  "tintColor": "#3B82F6",
+  "apps": [
+    {
+      "name": "Lectica",
+      "bundleIdentifier": "dk.lectica.app",
+      "developerName": "O-Blocken",
+      "subtitle": "Unofficial Studica client",
+      "localizedDescription": "Unofficial, local-first Studica client: your schedule, homework and messages, with notifications when lessons change. Nightly builds, unsigned and untested on real devices: expect bugs.",
+      "iconURL": "https://raw.githubusercontent.com/O-Blocken/lectica/main/assets/icons/lectica-512.png",
+      "tintColor": "#3B82F6",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "6",
+          "date": "2026-12-16T20:24:48Z",
+          "downloadURL": "https://github.com/O-Blocken/lectica/releases/download/nightly-20261216-b3b97e6/lectica-0.1.0-ios-unsigned.ipa",
+          "size": 19436964,
+          "localizedDescription": "Nightly build.",
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {}
+    }
+  ],
+  "news": []
+}
