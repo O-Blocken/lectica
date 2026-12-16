@@ -1,0 +1,64 @@
+# Smoke test for the self-hosted macOS runner on desu: one disposable macOS VM per job
+# (label `ci-lectica-macos-x64`), thrown away afterwards. Builds the desktop app for Intel
+# and Apple silicon Macs and joins them into one universal binary. Only pushes to this
+# branch trigger it (no pull requests), so it never runs code from forks.
+name: macos-smoke
+
+on:
+  push:
+    branches: [ci/macos-smoke]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Every VM starts empty, so incremental compilation only costs time.
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  macos:
+    name: macos-universal
+    runs-on: [self-hosted, macOS, X64, ci-lectica-macos-x64]
+    timeout-minutes: 110
+    steps:
+      - name: Show the machine
+        run: |
+          sw_vers
+          uname -a
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          xcrun --show-sdk-path
+          clang --version
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Reads rust-toolchain.toml.
+          rustup toolchain install
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+      - name: Build
+        run: |
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --locked -p lectica --release --features rune/tooling --target "$target"
+          done
+
+      - name: Make a universal binary
+        run: |
+          mkdir -p dist
+          lipo -create -output dist/lectica \
+            target/x86_64-apple-darwin/release/lectica \
+            target/aarch64-apple-darwin/release/lectica
+          lipo -info dist/lectica
+          file dist/lectica
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-universal
+          path: dist/lectica
+          if-no-files-found: error
