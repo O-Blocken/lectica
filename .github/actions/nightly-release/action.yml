@@ -1,0 +1,98 @@
+name: Nightly release
+description: Publish this run's artifacts under the project's nightly policy
+inputs:
+  results:
+    description: Build results from the caller
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        path: dist
+        merge-multiple: true
+
+    - name: Publish the pre-release
+      id: publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        KEEP_NIGHTLIES: "14"
+        LINUX_RESULT: ${{ fromJSON(inputs.results).linux.result }}
+        WINDOWS_RESULT: ${{ fromJSON(inputs.results).windows.result }}
+        MACOS_RESULT: ${{ fromJSON(inputs.results).macos.result }}
+        ANDROID_RESULT: ${{ fromJSON(inputs.results).android.result }}
+        IOS_RESULT: ${{ fromJSON(inputs.results).ios.result }}
+      shell: bash
+      run: |
+        nix shell nixpkgs#gh -c bash -euo pipefail -c '
+          short=${GITHUB_SHA:0:7}
+          day=$(date -u +%Y-%m-%d)
+          tag="nightly-$NIGHTLY_DATE-$short"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          cd dist
+          sha256sum ./* | sed "s| \./| |" > SHA256SUMS.txt
+          {
+            echo "Automated nightly build of \`nightly\` at $GITHUB_SHA."
+            echo
+            echo "Unsigned and untested: expect bugs. Windows SmartScreen warns on first run"
+            echo "(More info, then Run anyway). The Linux AppImages need glibc 2.39 or newer"
+            echo "(Ubuntu 24.04 or later)."
+            echo
+            echo "macOS: the app is not notarized, so macOS says it is damaged or from an"
+            echo "unidentified developer. Unzip it, move Lectica.app to Applications, then run"
+            echo "\`xattr -dr com.apple.quarantine /Applications/Lectica.app\` once."
+            echo
+            echo "iOS: the .ipa is unsigned and has never run on a device. It installs only"
+            echo "through a sideloading tool (AltStore, SideStore, Sideloadly) that signs it"
+            echo "with your own Apple ID."
+            failed=""
+            [ "$LINUX_RESULT" = success ] || failed="$failed Linux"
+            [ "$WINDOWS_RESULT" = success ] || failed="$failed Windows"
+            [ "$MACOS_RESULT" = success ] || failed="$failed macOS"
+            [ "$ANDROID_RESULT" = success ] || failed="$failed Android"
+            [ "$IOS_RESULT" = success ] || failed="$failed iOS"
+            if [ -n "$failed" ]; then
+              echo
+              echo "**Missing from this build (it failed):**$failed. See the workflow run:"
+              echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" \
+            --target "$GITHUB_SHA" \
+            --title "Nightly $day ($short)" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease --latest=false \
+            ./*
+          gh release list --limit 200 --json tagName,isPrerelease,createdAt \
+            --jq "[.[] | select(.isPrerelease and (.tagName | startswith(\"nightly-\")))]
+                  | sort_by(.createdAt) | reverse | .[$KEEP_NIGHTLIES:] | .[].tagName" \
+            | while read -r old; do
+                gh release delete "$old" --cleanup-tag --yes
+              done
+        '
+
+    # The AltStore/SideStore source at
+    # https://raw.githubusercontent.com/O-Blocken/lectica/altstore/altstore.json lists this
+    # nightly's .ipa. Only when iOS built, so a failed iOS build keeps the last good one.
+    - name: Update the AltStore source
+      if: ${{ success() && fromJSON(inputs.results).ios.result == 'success' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ steps.publish.outputs.tag }}
+      shell: bash
+      run: |
+        # shellcheck disable=SC2016 # expanded by the inner bash, inside nix shell
+        nix shell nixpkgs#gh nixpkgs#python3 -c bash -euo pipefail -c '
+          ipa=$(ls dist/*-ios-unsigned.ipa)
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ipa")"
+          python3 -I scripts/altstore.py --ipa "$ipa" --download-url "$url" \
+            --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --out "$RUNNER_TEMP/altstore.json"
+          args=(-X PUT "repos/$GH_REPO/contents/altstore.json" -f branch=altstore
+            -f "message=altstore: $TAG"
+            -f "content=$(base64 -w0 "$RUNNER_TEMP/altstore.json")")
+          sha=$(gh api "repos/$GH_REPO/contents/altstore.json?ref=altstore" --jq .sha || true)
+          [ -z "$sha" ] || args+=(-f "sha=$sha")
+          gh api "${args[@]}" --jq .commit.html_url
+        '
