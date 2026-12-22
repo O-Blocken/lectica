@@ -13,7 +13,7 @@
 
 | Path | Purpose | Current contents |
 | --- | --- | --- |
-| `README.md` | Project intro, in English and Danish, with links to the docs below | Includes Ubuntu build, desktop service, and AppImage runtime requirements and headless snapshot prerequisites |
+| `README.md` | Project intro, in English and Danish, with links to the docs below | Centered Lectica logo (`assets/icons/lectica.svg`), status/platform/license badges, updated feature overview, nightly download table (Windows, macOS, Linux, Android, iOS), workspace architecture, Ubuntu/Nix/Android build and test instructions, and documentation links |
 | `AGENTS.md` | Rules for AI coding agents: crate boundaries, constraints, commands, conventions | Written |
 | `CHANGELOG.md` | Release history | Keep a Changelog format; maintained with user-visible changes and contributor-relevant improvements |
 | `LICENSE` | GPL-3.0, covering the app (`lectica`, `studica-core`) and, for now, `mitid-auth` | Standard GPL-3.0 text |
