@@ -17,7 +17,8 @@ use std::time::Duration;
 use jiff::Span;
 use jiff::civil::{Date, DateTime, Time};
 use rusqlite::{
-    Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter,
+    Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
+    params_from_iter,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -120,6 +121,8 @@ pub enum CoreError {
     InvalidWindow { from: Date, to: Date },
     #[error("database schema version {found} is newer than supported version {supported}")]
     UnsupportedSchemaVersion { found: i32, supported: i32 },
+    #[error("database schema version {found} is older than {supported}; open the app to update it")]
+    OutdatedSchemaVersion { found: i32, supported: i32 },
     #[error("change-log limit does not fit SQLite's integer type")]
     InvalidLimit,
     #[error("the cache was cleared, but a database reader prevented journal cleanup")]
@@ -179,6 +182,29 @@ impl Cache {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         }
         Self::from_connection(connection)
+    }
+
+    /// Open an existing cache for reading only, for a second process beside the running app.
+    ///
+    /// Never creates the file, migrates it or changes its journal mode, and every write through
+    /// the returned cache fails. A schema this build does not know exactly is an error: only the
+    /// app may migrate. Keep the connection short-lived, because an open reader can hold up the
+    /// journal cleanup of [`Cache::purge`].
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, CoreError> {
+        let connection = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        let found: i32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        let supported = MIGRATIONS.last().map_or(0, |migration| migration.0);
+        if found > supported {
+            return Err(CoreError::UnsupportedSchemaVersion { found, supported });
+        }
+        if found < supported {
+            return Err(CoreError::OutdatedSchemaVersion { found, supported });
+        }
+        Ok(Self { connection })
     }
 
     /// Open an isolated in-memory cache and apply all migrations.
