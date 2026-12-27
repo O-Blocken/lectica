@@ -6,7 +6,7 @@ Policy is enforced by [`deny.toml`](../deny.toml) at the workspace root.
 
 ## Licence policy and per-crate summary
 
-- **Workspace app crates (`lectica`, `studica-core`, and currently `mitid-auth`)** are licensed under **GPL-3.0-only**. Every dependency in the workspace graph must be GPL-3.0-compatible.
+- **Workspace app crates (`lectica`, `lectica-mcp`, `studica-core`, and currently `mitid-auth`)** are licensed under **GPL-3.0-only**. Every dependency in the workspace graph must be GPL-3.0-compatible.
 - **`studica-api`** is licensed under **MIT** and intended to stay standalone and publishable. Its own dependency closure must contain **no copyleft** (no GPL, LGPL-only, or MPL-2.0).
 
 Counts below come from `cargo deny --locked ... list -f json -l crate` across all target platforms (excluding dev-dependencies for per-crate rows, plus the full workspace including dev-dependencies).
@@ -16,6 +16,7 @@ Counts below come from `cargo deny --locked ... list -f json -l crate` across al
 | `studica-api` | `MIT` | 179 crates (182 with dev-deps) | **None** | `Unicode-3.0` (18 ICU4X crates via `idna`/`url`), `CDLA-Permissive-2.0` (`webpki-root-certs`), `ISC` (`rustls-webpki`, `untrusted`, `aws-lc-rs`/`aws-lc-sys`), `BSD-3-Clause` (`subtle`, `encoding_rs`), `BSL-1.0` (`ryu`, dual with Apache-2.0), `Unlicense` (dual with MIT), `CC0-1.0`/`MIT-0` (`dunce`, dual with Apache-2.0). `r-efi` is `MIT OR Apache-2.0 OR LGPL-2.1-or-later` and is satisfied under MIT/Apache-2.0. |
 | `mitid-auth` | `GPL-3.0-only` | 191 crates | **None** (other than `mitid-auth` itself) | Same permissive set as `studica-api` (shares `reqwest`/`rustls`/`url`). |
 | `studica-core` | `GPL-3.0-only` | 190 crates | **None** (other than `studica-core` itself) | Same permissive set as `studica-api`, plus `Zlib` (`foldhash` via `hashbrown`) and `MIT` (`rusqlite` / `libsqlite3-sys`, bundled SQLite is public domain). |
+| `lectica-mcp` | `GPL-3.0-only` | 230 crates | **MPL-2.0** (`option-ext` via `directories`, file-level weak copyleft, GPL-3.0-compatible) | Same as `studica-core`; `rmcp` and `schemars` add only permissive licences. |
 | `lectica` | `GPL-3.0-only` | 571 crates (572 workspace total) | **MPL-2.0** (16 crates, file-level weak copyleft, GPL-3.0-compatible per MPL-2.0 §3.3) | `Unicode-3.0` (22 ICU4X crates), `MPL-2.0` (`option-ext` via `directories`, plus `opuscule`, `spellbook`, and 13 `symphonia*` crates via Rune), `Zlib` (`foldhash`, `slotmap`), `BSD-2-Clause` (`arrayref`), `BSD-3-Clause` (`tiny-skia*`, `rune-tiny-skia-path`, `subtle`), `BSL-1.0` (`clipboard-win`, `error-code`), `Apache-2.0 WITH LLVM-exception` (`ar_archive_writer`), `ISC` (`libloading`, `rustls-webpki`, `untrusted`), `CDLA-Permissive-2.0` (`webpki-root-certs`). |
 
 ### Notes on unusual licences

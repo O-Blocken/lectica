@@ -6,13 +6,14 @@ Instructions for AI coding agents working on **Lectica** — an unofficial, loca
 
 **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the source of truth for the project's current state.** It describes the structure and contents of the repository well enough that you do not need to read the rest of the project to orient yourself. Read it first, and trust it. Its accuracy depends on every agent keeping it up to date (see Git Workflow).
 
-Lectica is a Cargo workspace with four strictly separated crates, plus the thin Android wrapper `crates/lectica-android`:
+Lectica is a Cargo workspace with four strictly separated crates, plus the thin Android wrapper `crates/lectica-android` and the MCP server `crates/lectica-mcp`:
 
 - `crates/mitid-auth` — Pure-HTTP MitID (4096-bit SRP-6a + alternating QR frame stream) and Unilogin broker handshake. Zero UI dependencies.
 - `crates/studica-api` — Async `reqwest` HTTP client and typed Studica DTOs. **MIT licensed.** Zero UI or database dependencies; must remain standalone and testable against offline JSON fixtures.
 - `crates/studica-core` — Local SQLite cache (`rusqlite`), deterministic schedule diff engine, notification coalescing, and adaptive background poller.
 - `crates/lectica` — Desktop binary and Android library using [Rune](https://github.com/anomalyco/rune) (native GPU UI with software renderer fallback) plus OS plumbing through Rune's built-in tray, credentials, login-item and single-instance APIs and `rune-notify` for toasts (they integrate with Rune's event loop; do not add `tray-icon`, `notify-rust`, `keyring` or `auto-launch`). Rune has no Android credential store or notifications: on Android only, `TokenStore` uses `android-native-keyring-store` (Android Keystore) and notifications go through the Kotlin host. See [`docs/ANDROID.md`](docs/ANDROID.md).
 - `crates/lectica-android` — The `cdylib` the Android APK loads: JNI entry points and the Gradle-free Kotlin host. It is the only crate allowed `unsafe` (JNI exports only, each with a `SAFETY` comment). Build it with `nix develop .#android -c scripts/android.sh build`.
+- `crates/lectica-mcp` — Read-only MCP server (stdio) that lets a local AI assistant read the cache. It depends on `studica-core` only: no network, credentials, Rune or writes, and nothing is shared unless the user turned it on. See [`docs/MCP.md`](docs/MCP.md).
 
 ## Non-Negotiable Constraints
 

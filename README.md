@@ -66,6 +66,7 @@ Lectica is organized as a Cargo workspace with strict crate boundaries:
 | **Auth** | [`mitid-auth`](crates/mitid-auth) | Pure-HTTP MitID (4096-bit SRP-6a + alternating QR / app-switch) & Unilogin broker handshake |
 | **API** | [`studica-api`](crates/studica-api) (`reqwest` + `serde`) | Standalone **MIT-licensed** async HTTP client & typed DTOs for Studica, KMD OAuth2, and Studica Teams |
 | **Core** | [`studica-core`](crates/studica-core) (`rusqlite` + `tokio`) | Local SQLite cache, deterministic schedule diffing, notification coalescing, `.ics` export, calculators & adaptive poller |
+| **AI assistants** | [`lectica-mcp`](crates/lectica-mcp) (`rmcp`) | Opt-in, read-only [MCP server](docs/MCP.md) over the local cache. In development; built from source only |
 
 ```text
 crates/
@@ -73,6 +74,7 @@ crates/
 ├── studica-api/      # Standalone MIT-licensed Studica & Teams API client
 ├── studica-core/     # SQLite cache, diff engine, alerts, calculators & poller
 ├── lectica/          # Rune desktop & mobile UI, i18n & OS integrations
+├── lectica-mcp/      # Read-only MCP server for local AI assistants (in development)
 └── lectica-android/  # Android JNI bridge & Gradle-free Kotlin host
 tools/
 ├── fake-studica/     # Local loopback fake server for development & E2E tests
@@ -148,7 +150,7 @@ python3 -I -m unittest discover -s scripts/tests
 
 Lectica is an independent, unofficial open-source project and is **not affiliated with, endorsed by, or connected to KMD A/S, Studica, STIL, or MitID**.
 
-- The **Lectica** application (`lectica`, `lectica-android`, `studica-core`, `mitid-auth`) is licensed under [GPL-3.0](LICENSE).
+- The **Lectica** application (`lectica`, `lectica-android`, `lectica-mcp`, `studica-core`, `mitid-auth`) is licensed under [GPL-3.0](LICENSE).
 - The **`studica-api`** crate is licensed under [MIT](crates/studica-api/LICENSE) so other developers can freely build their own tools on top of it.
 
 ---
@@ -200,6 +202,7 @@ Projektet er opbygget som et Cargo workspace med skarp adskillelse mellem crates
 | **Auth** | [`mitid-auth`](crates/mitid-auth) | Pure-HTTP MitID (4096-bit SRP-6a + QR-kode / app-switch) & Unilogin-handshake |
 | **API** | [`studica-api`](crates/studica-api) (`reqwest` + `serde`) | Selvstændig **MIT-licenseret** asynkron HTTP-klient & typede modeller til Studica, KMD OAuth2 og Studica Teams |
 | **Core** | [`studica-core`](crates/studica-core) (`rusqlite` + `tokio`) | Lokal SQLite-cache, deterministisk skema-diffing, notifikationsgruppering, `.ics`-eksport, beregnere & adaptiv poller |
+| **AI-assistenter** | [`lectica-mcp`](crates/lectica-mcp) (`rmcp`) | Valgfri [MCP-server](docs/MCP.md) med læseadgang til den lokale cache. Under udvikling; kan kun bygges fra kildekode |
 
 ### Byg fra kildekode
 
@@ -272,5 +275,5 @@ Brugervejledningen findes på både dansk og engelsk; øvrig teknisk dokumentati
 
 Lectica er et uafhængigt, uofficielt open source-projekt og er **ikke tilknyttet, godkendt af eller forbundet med KMD A/S, Studica, STIL eller MitID**.
 
-- **Lectica**-applikationen (`lectica`, `lectica-android`, `studica-core`, `mitid-auth`) er udgivet under [GPL-3.0](LICENSE).
+- **Lectica**-applikationen (`lectica`, `lectica-android`, `lectica-mcp`, `studica-core`, `mitid-auth`) er udgivet under [GPL-3.0](LICENSE).
 - **`studica-api`**-craten er udgivet under [MIT](crates/studica-api/LICENSE), så andre udviklere frit kan bygge deres egne værktøjer oven på den.
