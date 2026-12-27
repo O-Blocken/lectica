@@ -71,6 +71,9 @@ This is the project's only roadmap. Other docs (e.g. [`DESIGN.md`](DESIGN.md)) f
 - **Calendar Sync (`.ics` Export):**
   - Shipped on the desktop: Settings > Calendar saves the next eight cached weeks as an `.ics` file; Android sharing and a local feed are still open.
   - One-click `.ics` export (or local feed) for Proton Calendar, Apple Calendar, and Google Calendar.
+- **AI Assistants (MCP):**
+  - A local, read-only, opt-in MCP server so an assistant can answer questions about the schedule, assignments and homework (built, not released; see [`MCP.md`](MCP.md)).
+  - Open before release: packaging, and whether an assistant may ask for a sync. Handing in work always needs the student's confirmation in Lectica.
 - **Command Palette (`Ctrl+K`):** *(shipped)*
   - Instant keyboard jump to any class, room, assignment, or grade.
 - **Theming & Density:**

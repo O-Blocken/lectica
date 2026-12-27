@@ -597,5 +597,12 @@
   "settings.calendar_deadlines_desc": "Bu hafta veya izleyen yedi hafta içinde teslim edilecek tamamlanmamış görevleri ve ev ödevlerini ayrı bir .ics dosyasına kaydedin. Sınıf adlarını, başlıkları ve ev ödevi metnini içerir.",
   "settings.calendar_empty": "Bu dönemde dışa aktarılacak etkinlik yok.",
   "settings.calendar_failed": "Takvim dosyası kaydedilemedi.",
-  "settings.calendar_file_type": "iCalendar dosyası"
+  "settings.calendar_file_type": "iCalendar dosyası",
+  "settings.ai": "Yapay zekâ asistanları",
+  "settings.ai_access": "Yapay zekâ asistanları okul verilerimi okuyabilsin",
+  "settings.ai_access_desc": "Bu bilgisayarda bağladığın bir yapay zekâ uygulaması ders programını, değişiklikleri, sınavları, görevleri ve ödevleri okuyabilir. Okudukları, uygulamanın arkasındaki şirkete gönderilebilir. Hiçbir şeyi değiştiremez ve ödev teslim edemez.",
+  "settings.ai_absence": "Devamsızlığı dahil et",
+  "settings.ai_absence_desc": "Toplam ve ders bazında devamsızlık.",
+  "settings.ai_grades": "Notları dahil et",
+  "settings.ai_grades_desc": "Öğretmen yorumları olmadan notların."
 }

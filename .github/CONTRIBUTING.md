@@ -14,6 +14,7 @@ Lectica is a Cargo workspace with four strictly separated crates:
 | `studica-api` | Async HTTP client and typed Studica models. MIT licensed, standalone, tested against offline fixtures. |
 | `studica-core` | Local SQLite cache, schedule diff engine, notification coalescing, background poller. |
 | `lectica` | The desktop app: Rune UI plus tray, notifications, keyring and autostart. |
+| `lectica-mcp` | Read-only MCP server that lets a local AI assistant read the cache. Not released yet, see [`docs/MCP.md`](../docs/MCP.md). |
 
 ## Using AI coding agents
 

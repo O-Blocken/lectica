@@ -597,5 +597,12 @@
   "phone.more_current": "{{more}}, vísir {{view}}",
   "phone.more_title": "Fleiri vísingar",
   "sidebar.footer": "Samstilling og seta",
-  "view.dashboard": "Yvirlit"
+  "view.dashboard": "Yvirlit",
+  "settings.ai": "AI-hjálparar",
+  "settings.ai_access": "Lat AI-hjálparar lesa skúladáturnar hjá tær",
+  "settings.ai_access_desc": "Ein AI-app, sum tú hevur knýtt at á hesi telduni, kann lesa tímatalvuna, broytingar, próvtøkur, innlatingar og skúlating. Tað, hon lesur, kann verða sent til fyritøkuna aftan fyri. Hon kann ikki broyta nakað ella lata uppgávur inn.",
+  "settings.ai_absence": "Tak fráveru við",
+  "settings.ai_absence_desc": "Samlað frávera og frávera í hvørjum lærugreini.",
+  "settings.ai_grades": "Tak próvtøl við",
+  "settings.ai_grades_desc": "Próvtølini hjá tær uttan viðmerkingar frá lærarunum."
 }

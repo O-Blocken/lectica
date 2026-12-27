@@ -6,6 +6,7 @@ members = [
     "crates/studica-core",
     "crates/lectica",
     "crates/lectica-android",
+    "crates/lectica-mcp",
     "tools/fake-studica",
     "tools/mitid-pp-probe",
 ]
@@ -15,6 +16,7 @@ default-members = [
     "crates/mitid-auth",
     "crates/studica-api",
     "crates/studica-core",
+    "crates/lectica-mcp",
     "tools/fake-studica",
 ]
 exclude = ["crates/mitid-auth/fuzz"]
@@ -31,6 +33,7 @@ mitid-auth = { path = "crates/mitid-auth" }
 studica-api = { path = "crates/studica-api" }
 studica-core = { path = "crates/studica-core" }
 lectica = { path = "crates/lectica" }
+lectica-mcp = { path = "crates/lectica-mcp" }
 
 # Shared.
 thiserror = "2.0"
@@ -80,6 +83,11 @@ rcgen = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 tokio-rustls = "0.26"
 tower = "0.5"
+
+# lectica-mcp (MCP server over stdio; no HTTP transport, and no `chrono`, which rmcp enables by
+# default).
+rmcp = { version = "3.17", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
+schemars = "1.0"
 
 # lectica (desktop app).
 # lectica (Windows exe icon/version resource; used by crates/lectica/build.rs only).
