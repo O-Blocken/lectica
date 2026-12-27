@@ -651,5 +651,12 @@
   "settings.calendar_deadlines_desc": "Zapisz nieukończone zadania i prace domowe na ten tydzień i siedem kolejnych w osobnym pliku .ics. Plik zawiera nazwy zajęć, tytuły i treść prac domowych.",
   "settings.calendar_empty": "Brak wydarzeń do wyeksportowania w tym okresie.",
   "settings.calendar_failed": "Nie udało się zapisać pliku kalendarza.",
-  "settings.calendar_file_type": "Plik iCalendar"
+  "settings.calendar_file_type": "Plik iCalendar",
+  "settings.ai": "Asystenci AI",
+  "settings.ai_access": "Pozwól asystentom AI czytać Twoje dane szkolne",
+  "settings.ai_access_desc": "Aplikacja AI połączona na tym komputerze może czytać Twój plan lekcji, zmiany, egzaminy, zadania i prace domowe. To, co przeczyta, może trafić do firmy, która ją tworzy. Nie może niczego zmieniać ani oddawać prac.",
+  "settings.ai_absence": "Uwzględnij nieobecności",
+  "settings.ai_absence_desc": "Nieobecności łącznie i z każdego przedmiotu.",
+  "settings.ai_grades": "Uwzględnij oceny",
+  "settings.ai_grades_desc": "Twoje oceny bez komentarzy nauczycieli."
 }

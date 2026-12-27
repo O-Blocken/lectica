@@ -89,6 +89,9 @@ window
             button "حفظ ملف .ics" #settings/calendar-export
             label "احفظ الواجبات والتكليفات غير المكتملة المستحقة هذا الأسبوع أو خلال الأسابيع السبعة التالية في ملف \u{200e}.ics منفصل. يتضمن أسماء الصفوف والعناوين ونص الواجبات."
             button "حفظ المواعيد" #settings/calendar-deadlines
+          heading "مساعدو الذكاء الاصطناعي" level=2
+          group "مساعدو الذكاء الاصطناعي" #settings/section/ai
+            switch "السماح لمساعدي الذكاء الاصطناعي بقراءة بياناتك المدرسية" #settings/ai-access [unchecked]
           heading "الرسوميات" level=2
           group "الرسوميات" #settings/section/graphics
             switch "استخدام العرض البرمجي" #settings/software-renderer [unchecked]

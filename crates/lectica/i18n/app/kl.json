@@ -570,5 +570,12 @@
   "phone.more_current": "{{more}}, {{view}} takutinneqarpoq",
   "phone.more_title": "Takussutissat allat",
   "sidebar.footer": "Nutarterineq isernerlu",
-  "view.dashboard": "Eqikkarneq"
+  "view.dashboard": "Eqikkarneq",
+  "settings.ai": "AI-mik ikiortit",
+  "settings.ai_access": "AI-mik ikiortit atuarfimmi paasissutissatit atuarsinnaatikkit",
+  "settings.ai_access_desc": "AI-app qarasaasiami uani atassusersimasat skemannik, allannguutinik, misilitsinnernik, tunniussassanik atuagassanillu atuarsinnaavoq. Atuagai suliffeqarfimmut pigisaasumut nassiunneqarsinnaapput. Allannguisinnaanngilaq suliassanillu tunniussisinnaanani.",
+  "settings.ai_absence": "Ilaannginneq ilanngutiguk",
+  "settings.ai_absence_desc": "Ilaannginneq tamarmiusoq fagimullu ataatsimut ilaannginneq.",
+  "settings.ai_grades": "Karakterit ilanngutikkit",
+  "settings.ai_grades_desc": "Karakteritit, ilinniartitsisut oqaaseqaataat ilanngunnagit."
 }

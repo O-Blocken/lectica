@@ -141,6 +141,7 @@ pub fn settings(s: &App, t: &Theme, narrow: bool) -> El {
     if !cfg!(target_os = "android") {
         page = page
             .child(calendar_section(s, tr, t, narrow))
+            .child(ai_section(s, tr, t))
             .child(graphics_section(s, tr, t));
     }
     let page = page.child(about_section(tr, t));
@@ -304,6 +305,38 @@ fn calendar_section(s: &App, tr: &I18n, t: &Theme, narrow: bool) -> El {
         );
     }
     section(t, "calendar", &i18n::t(tr, k::SETTINGS_CALENDAR), rows)
+}
+
+/// What `lectica-mcp` may show an AI assistant (desktop). Absence and grades are separate
+/// switches, shown once access is on, because nothing is shared without it.
+fn ai_section(s: &App, tr: &I18n, t: &Theme) -> El {
+    let mut rows = vec![toggle_row(
+        t,
+        "settings/ai-access",
+        &i18n::t(tr, k::SETTINGS_AI_ACCESS),
+        &i18n::t(tr, k::SETTINGS_AI_ACCESS_DESC),
+        s.settings.ai_access,
+        |s: &mut App| s.settings.ai_access = !s.settings.ai_access,
+    )];
+    if s.settings.ai_access {
+        rows.push(toggle_row(
+            t,
+            "settings/ai-absence",
+            &i18n::t(tr, k::SETTINGS_AI_ABSENCE),
+            &i18n::t(tr, k::SETTINGS_AI_ABSENCE_DESC),
+            s.settings.ai_absence,
+            |s: &mut App| s.settings.ai_absence = !s.settings.ai_absence,
+        ));
+        rows.push(toggle_row(
+            t,
+            "settings/ai-grades",
+            &i18n::t(tr, k::SETTINGS_AI_GRADES),
+            &i18n::t(tr, k::SETTINGS_AI_GRADES_DESC),
+            s.settings.ai_grades,
+            |s: &mut App| s.settings.ai_grades = !s.settings.ai_grades,
+        ));
+    }
+    section(t, "ai", &i18n::t(tr, k::SETTINGS_AI), rows)
 }
 
 /// Software rendering (desktop). Rune reads it once at launch, so the description says it

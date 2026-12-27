@@ -597,5 +597,12 @@
   "settings.calendar_deadlines_desc": "Save unfinished assignments and homework due this week or in the next seven weeks to a separate .ics file. Includes class names, titles and homework text.",
   "settings.calendar_empty": "No events to export in this period.",
   "settings.calendar_failed": "The calendar file could not be saved.",
-  "settings.calendar_file_type": "iCalendar file"
+  "settings.calendar_file_type": "iCalendar file",
+  "settings.ai": "AI assistants",
+  "settings.ai_access": "Let AI assistants read your school data",
+  "settings.ai_access_desc": "An AI app you have connected on this computer can read your schedule, changes, exams, assignments and homework. What it reads may be sent to the company behind it. It cannot change anything or hand in work.",
+  "settings.ai_absence": "Include absence",
+  "settings.ai_absence_desc": "Total absence and absence per subject.",
+  "settings.ai_grades": "Include grades",
+  "settings.ai_grades_desc": "Your grades, without the teachers' comments."
 }

@@ -89,6 +89,14 @@ pub struct Settings {
     /// Ask for the fingerprint, face or device credential before showing a saved session
     /// (Android only; the setting is hidden elsewhere). Off until the user turns it on.
     pub biometric_lock: bool,
+    /// Let an AI assistant on this computer read the cached schedule, assignments and homework
+    /// through `lectica-mcp` (desktop only). Off until the user turns it on. `lectica-mcp` reads
+    /// the three `ai_*` keys from the settings file by name.
+    pub ai_access: bool,
+    /// Also let it read absence. Only counts together with `ai_access`.
+    pub ai_absence: bool,
+    /// Also let it read grades. Only counts together with `ai_access`.
+    pub ai_grades: bool,
     /// Non-secret Studica school selection. Refresh tokens never belong in this file.
     pub school_code: Option<String>,
     /// Non-secret student schedule entity ID, verified through StudentProfileForStudent.
@@ -227,6 +235,9 @@ impl Default for Settings {
             language: LanguagePref::System,
             theme: ThemePref::System,
             biometric_lock: false,
+            ai_access: false,
+            ai_absence: false,
+            ai_grades: false,
             school_code: None,
             student_entity_id: None,
         }
@@ -292,6 +303,9 @@ mod tests {
             language: LanguagePref::Danish,
             theme: ThemePref::Light,
             biometric_lock: true,
+            ai_access: true,
+            ai_absence: true,
+            ai_grades: true,
             school_code: Some("<school-code>".to_owned()),
             student_entity_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
         };
@@ -318,6 +332,46 @@ mod tests {
         assert!(!loaded.notifications_paused);
         assert!(!loaded.start_with_os);
         assert!(!loaded.software_renderer, "the GPU stays the default");
+    }
+
+    /// `lectica-mcp` reads the settings file and the cache on its own, by key and file name.
+    #[test]
+    fn the_mcp_server_reads_the_switches_and_paths_this_app_writes() {
+        use lectica_mcp::access::{Access, Paths};
+
+        let dir = TestDir::new();
+        let path = dir.settings();
+        assert_eq!(Access::load(&path), Access::default());
+        save(&path, &Settings::default()).unwrap();
+        assert_eq!(Access::load(&path), Access::default(), "off by default");
+        for (ai_access, ai_absence, ai_grades) in [
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
+        ] {
+            let settings = Settings {
+                ai_access,
+                ai_absence,
+                ai_grades,
+                ..Settings::default()
+            };
+            save(&path, &settings).unwrap();
+            let expected = Access {
+                enabled: ai_access,
+                absence: ai_absence,
+                grades: ai_grades,
+            };
+            assert_eq!(Access::load(&path), expected);
+        }
+
+        let app = crate::backend::AppPaths::discover().unwrap();
+        for demo in [false, true] {
+            let server = Paths::discover(demo).unwrap();
+            assert_eq!(server.cache_db, app.cache_path(demo));
+            assert_eq!(server.settings_toml, app.settings_toml);
+            let marker = (!demo).then(|| app.signed_out_marker.clone());
+            assert_eq!(server.signed_out_marker, marker);
+        }
     }
 
     #[test]

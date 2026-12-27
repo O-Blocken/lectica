@@ -597,5 +597,12 @@
   "settings.calendar_deadlines_desc": "Hawlaha iyo shaqada guriga ee aan dhammaan ee ku eg toddobaadkan ama toddobada toddobaad ee xiga ku kaydi fayl .ics oo gaar ah. Waxaa ku jira magacyada fasallada, cinwaannada iyo qoraalka shaqada guriga.",
   "settings.calendar_empty": "Ma jiraan dhacdooyin la dhoofin karo muddadan.",
   "settings.calendar_failed": "Faylka kalandarka lama keydin karin.",
-  "settings.calendar_file_type": "Faylka iCalendar"
+  "settings.calendar_file_type": "Faylka iCalendar",
+  "settings.ai": "Kaaliyeyaasha AI",
+  "settings.ai_access": "U oggolow kaaliyeyaasha AI inay akhriyaan xogtaada dugsiga",
+  "settings.ai_access_desc": "App AI ah oo aad ku xirtay kombiyuutarkan ayaa akhrin kara jadwalkaaga, isbeddellada, imtixaannada, hawlaha iyo shaqada guriga. Waxa uu akhriyo waxaa laga yaabaa in loo diro shirkadda leh. Waxba ma beddeli karo, shaqana ma gudbin karo.",
+  "settings.ai_absence": "Ku dar maqnaanshaha",
+  "settings.ai_absence_desc": "Wadarta maqnaanshaha iyo maqnaanshaha maaddo kasta.",
+  "settings.ai_grades": "Ku dar dhibcaha",
+  "settings.ai_grades_desc": "Dhibcahaaga, iyada oo aan lahayn faallooyinka macallimiinta."
 }

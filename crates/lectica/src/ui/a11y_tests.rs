@@ -489,6 +489,11 @@ fn settings_switches_have_names_descriptions_and_state() {
             "Use software rendering",
             false,
         ),
+        (
+            "settings/ai-access",
+            "Let AI assistants read your school data",
+            false,
+        ),
         ("settings/week-view", "Week view by default", true),
     ];
     for (key, label, on) in switches {
@@ -670,6 +675,7 @@ fn tab_order_in_the_other_views() {
                 "settings/microsoft",
                 "settings/calendar-export",
                 "settings/calendar-deadlines",
+                "settings/ai-access",
                 "settings/software-renderer",
             ]
             .map(str::to_owned),

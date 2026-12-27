@@ -597,5 +597,12 @@
   "settings.calendar_deadlines_desc": "Gem ufærdige afleveringer og lektier med frist i denne uge eller de næste syv uger i en separat .ics-fil. Indeholder holdnavne, titler og lektietekst.",
   "settings.calendar_empty": "Der er ingen begivenheder at eksportere i perioden.",
   "settings.calendar_failed": "Kalenderfilen kunne ikke gemmes.",
-  "settings.calendar_file_type": "iCalendar-fil"
+  "settings.calendar_file_type": "iCalendar-fil",
+  "settings.ai": "AI-assistenter",
+  "settings.ai_access": "Lad AI-assistenter læse dine skoledata",
+  "settings.ai_access_desc": "En AI-app, du har forbundet på denne computer, kan læse dit skema, ændringer, prøver, afleveringer og lektier. Det, den læser, kan blive sendt til firmaet bag. Den kan ikke ændre noget eller aflevere for dig.",
+  "settings.ai_absence": "Medtag fravær",
+  "settings.ai_absence_desc": "Samlet fravær og fravær pr. fag.",
+  "settings.ai_grades": "Medtag karakterer",
+  "settings.ai_grades_desc": "Dine karakterer uden lærernes kommentarer."
 }

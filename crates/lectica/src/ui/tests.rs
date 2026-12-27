@@ -577,6 +577,33 @@ fn the_sidebar_button_opens_settings_and_escape_returns() {
 }
 
 #[test]
+fn ai_access_is_opt_in_and_absence_and_grades_are_asked_for_separately() {
+    let mut rt = tall_settings();
+    assert!(!rt.state.settings.ai_access);
+    let shown = |rt: &Runtime<App>, key: &str| rt.accessibility_json().to_string().contains(key);
+    assert!(!shown(&rt, "settings/ai-absence") && !shown(&rt, "settings/ai-grades"));
+
+    rt.click("settings/ai-access");
+    settle(&mut rt);
+    let s = &rt.state.settings;
+    assert!(s.ai_access && !s.ai_absence && !s.ai_grades);
+
+    rt.click("settings/ai-grades");
+    settle(&mut rt);
+    let s = &rt.state.settings;
+    assert!(s.ai_grades && !s.ai_absence);
+
+    rt.click("settings/ai-absence");
+    settle(&mut rt);
+    assert!(rt.state.settings.ai_absence);
+
+    rt.click("settings/ai-access");
+    settle(&mut rt);
+    assert!(!rt.state.settings.ai_access);
+    assert!(!shown(&rt, "settings/ai-absence"));
+}
+
+#[test]
 fn settings_toggles_flip_the_state() {
     let mut rt = tall_settings();
     assert_eq!(rt.state.settings, Settings::default());
