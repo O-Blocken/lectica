@@ -1,0 +1,28 @@
+[package]
+name = "lectica-mcp"
+description = "Read-only MCP server that gives a local AI assistant the schedule Lectica has cached."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+studica-core = { workspace = true }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+jiff = { workspace = true }
+toml = { workspace = true }
+directories = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
+
+[dev-dependencies]
+rmcp = { workspace = true, features = ["client"] }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
